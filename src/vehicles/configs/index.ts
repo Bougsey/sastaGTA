@@ -1,0 +1,231 @@
+import type { BoatConfig } from '../../world/harborLogic';
+/** Vehicle tuning data. Vehicle.ts reads everything from here, with no magic numbers in the controller. */
+export interface VehicleConfig {
+  id: string;
+  name: string;
+  /** chassis collider half-extents (m): x = half width, y = half height, z = half length */
+  halfExtents: [number, number, number];
+  mass: number;
+  /** centre-of-mass drop below the chassis centre (m), lower = more stable */
+  comDrop: number;
+  engineForce: number;
+  reverseForce: number;
+  brakeForce: number;
+  handbrakeForce: number;
+  maxSpeed: number; // m/s
+  maxSteer: number; // radians
+  /** steering reduction at max speed (0..1) */
+  steerSpeedFalloff: number;
+  steerRate: number; // radians/s
+  wheelRadius: number;
+  wheelWidth: number;
+  /** wheel positions relative to chassis center */
+  wheelX: number;
+  wheelFrontZ: number;
+  wheelRearZ: number;
+  wheelY: number;
+  suspensionRest: number;
+  suspensionStiffness: number;
+  suspensionCompression: number;
+  suspensionRelaxation: number;
+  maxSuspensionTravel: number;
+  frictionSlip: number;
+  sideFriction: number;
+  /** rear side-friction multiplier while the handbrake is held (drift) */
+  driftSideFriction: number;
+  /** extra downforce per (m/s)^2 */
+  downforce: number;
+  /** yaw-rate assist toward the steering intent, makes drifts controllable */
+  yawAssist: number;
+  drive: 'rear' | 'front' | 'all';
+  toughness: number;
+  /** body styling */
+  body: { color: number; cabinColor: number; cabinLength: number; cabinHeight: number; cabinOffsetZ: number; style: 'sedan' | 'sports' | 'super' | 'muscle' | 'truck' | 'police' | 'heli' | 'bike' | 'boat' };
+  /** present = this is a helicopter (arcade flight model instead of wheels) */
+  heli?: HeliConfig;
+  /** motorbike: narrow physics base held upright, two visible wheels, leans into turns, throws its rider in a crash */
+  bike?: boolean;
+  /** present = this is a boat (floats on the harbor, arcade hull model, see harborLogic) */
+  boat?: BoatConfig;
+  /** emergency service vehicle (light bar, livery; dispatched by ai/Emergency) */
+  service?: 'fire' | 'medical';
+}
+
+export interface HeliConfig {
+  /** top forward speed (m/s) */
+  maxSpeed: number;
+  /** climb / descent rate (m/s) */
+  climb: number;
+  /** yaw rate at full stick (rad/s) */
+  yawRate: number;
+  /** how fast velocity follows the stick (1/s) */
+  response: number;
+  /** police helicopter: light bar + searchlight */
+  police?: boolean;
+}
+
+const base = {
+  comDrop: 0.35,
+  steerSpeedFalloff: 0.55,
+  steerRate: 2.6,
+  suspensionStiffness: 26,
+  suspensionCompression: 2.3,
+  suspensionRelaxation: 3.0,
+  maxSuspensionTravel: 0.25,
+  frictionSlip: 2.2,
+  sideFriction: 1.0,
+  driftSideFriction: 0.32,
+  downforce: 1.2,
+  yawAssist: 0.9,
+};
+
+export const VEHICLE_CONFIGS: Record<string, VehicleConfig> = {
+  sedan: {
+    ...base,
+    id: 'sedan', name: 'Corvo Sedan',
+    halfExtents: [0.92, 0.38, 2.15], mass: 1250,
+    engineForce: 6200, reverseForce: 3200, brakeForce: 55, handbrakeForce: 70,
+    maxSpeed: 44, maxSteer: 0.55,
+    wheelRadius: 0.36, wheelWidth: 0.24, wheelX: 0.82, wheelFrontZ: 1.38, wheelRearZ: -1.32, wheelY: -0.18,
+    suspensionRest: 0.32, drive: 'rear', toughness: 1,
+    body: { color: 0x2f6fd6, cabinColor: 0x1b2a3a, cabinLength: 2.1, cabinHeight: 0.55, cabinOffsetZ: -0.15, style: 'sedan' },
+  },
+  sports: {
+    ...base,
+    id: 'sports', name: 'Vespera GT',
+    halfExtents: [0.95, 0.32, 2.2], mass: 1150, comDrop: 0.4,
+    engineForce: 8800, reverseForce: 3600, brakeForce: 70, handbrakeForce: 80,
+    maxSpeed: 62, maxSteer: 0.5, steerRate: 3.2,
+    wheelRadius: 0.35, wheelWidth: 0.3, wheelX: 0.85, wheelFrontZ: 1.42, wheelRearZ: -1.3, wheelY: -0.12,
+    suspensionRest: 0.26, suspensionStiffness: 34, frictionSlip: 2.6, downforce: 2.2,
+    drive: 'rear', toughness: 0.85,
+    body: { color: 0xe23a2e, cabinColor: 0x151a20, cabinLength: 1.7, cabinHeight: 0.42, cabinOffsetZ: -0.3, style: 'sports' },
+  },
+  truck: {
+    ...base,
+    id: 'truck', name: 'Mulehaul Van',
+    halfExtents: [1.1, 0.75, 2.7], mass: 2600, comDrop: 0.45,
+    engineForce: 11000, reverseForce: 5200, brakeForce: 86, handbrakeForce: 120,
+    maxSpeed: 32, maxSteer: 0.5, steerRate: 2.0,
+    wheelRadius: 0.45, wheelWidth: 0.3, wheelX: 0.95, wheelFrontZ: 1.85, wheelRearZ: -1.75, wheelY: -0.5,
+    suspensionRest: 0.35, suspensionStiffness: 30, frictionSlip: 2.0, driftSideFriction: 0.5, yawAssist: 0.5,
+    drive: 'rear', toughness: 1.8,
+    body: { color: 0xe8e2d0, cabinColor: 0x22303a, cabinLength: 1.3, cabinHeight: 0.6, cabinOffsetZ: 1.55, style: 'truck' },
+  },
+  police: {
+    ...base,
+    id: 'police', name: 'Patrol Interceptor',
+    halfExtents: [0.95, 0.38, 2.25], mass: 1400,
+    engineForce: 8200, reverseForce: 3800, brakeForce: 70, handbrakeForce: 80,
+    maxSpeed: 52, maxSteer: 0.55, steerRate: 3.0,
+    wheelRadius: 0.37, wheelWidth: 0.26, wheelX: 0.84, wheelFrontZ: 1.42, wheelRearZ: -1.35, wheelY: -0.18,
+    suspensionRest: 0.3, suspensionStiffness: 30, frictionSlip: 2.5, downforce: 1.8,
+    drive: 'all', toughness: 1.4,
+    body: { color: 0x101418, cabinColor: 0xf2f2f2, cabinLength: 2.1, cabinHeight: 0.55, cabinOffsetZ: -0.15, style: 'police' },
+  },
+};
+
+// Original designs (fictional makes), not replicas of real cars.
+VEHICLE_CONFIGS.super = {
+  ...base,
+  id: 'super', name: 'Furia V12',
+  halfExtents: [1.0, 0.3, 2.3], mass: 1350, comDrop: 0.45,
+  engineForce: 11500, reverseForce: 3800, brakeForce: 66, handbrakeForce: 85,
+  maxSpeed: 74, maxSteer: 0.48, steerRate: 3.4, steerSpeedFalloff: 0.6,
+  wheelRadius: 0.36, wheelWidth: 0.34, wheelX: 0.88, wheelFrontZ: 1.45, wheelRearZ: -1.38, wheelY: -0.1,
+  suspensionRest: 0.24, suspensionStiffness: 38, frictionSlip: 2.9, downforce: 3.0, driftSideFriction: 0.3,
+  drive: 'all', toughness: 0.8,
+  body: { color: 0xf2b705, cabinColor: 0x111111, cabinLength: 1.6, cabinHeight: 0.4, cabinOffsetZ: -0.1, style: 'super' },
+};
+VEHICLE_CONFIGS.muscle = {
+  ...base,
+  id: 'muscle', name: 'Bruto RT',
+  halfExtents: [0.97, 0.4, 2.35], mass: 1500, comDrop: 0.35,
+  engineForce: 9200, reverseForce: 3600, brakeForce: 60, handbrakeForce: 80,
+  maxSpeed: 56, maxSteer: 0.52, steerRate: 2.6,
+  wheelRadius: 0.38, wheelWidth: 0.3, wheelX: 0.85, wheelFrontZ: 1.5, wheelRearZ: -1.42, wheelY: -0.2,
+  suspensionRest: 0.3, suspensionStiffness: 28, frictionSlip: 2.3, downforce: 1.4, driftSideFriction: 0.26, yawAssist: 1.0,
+  drive: 'rear', toughness: 1.15,
+  body: { color: 0x1d3f8a, cabinColor: 0x111111, cabinLength: 1.9, cabinHeight: 0.5, cabinOffsetZ: -0.35, style: 'muscle' },
+};
+
+VEHICLE_CONFIGS.bike = {
+  ...base,
+  id: 'bike', name: 'Saetta 600', bike: true,
+  // physics uses a narrow 4-wheel base kept upright; only two wheels are drawn
+  halfExtents: [0.32, 0.42, 1.05], mass: 280, comDrop: 0.45,
+  engineForce: 2900, reverseForce: 900, brakeForce: 16, handbrakeForce: 20,
+  maxSpeed: 58, maxSteer: 0.62, steerRate: 3.6, steerSpeedFalloff: 0.7,
+  wheelRadius: 0.33, wheelWidth: 0.13, wheelX: 0.22, wheelFrontZ: 0.74, wheelRearZ: -0.72, wheelY: -0.22,
+  suspensionRest: 0.24, suspensionStiffness: 30, frictionSlip: 2.5, sideFriction: 1.15, downforce: 0.5, yawAssist: 1.1,
+  drive: 'rear', toughness: 0.6,
+  body: { color: 0xd8262b, cabinColor: 0x111111, cabinLength: 0.6, cabinHeight: 0.3, cabinOffsetZ: -0.2, style: 'bike' },
+};
+
+const heliBase = {
+  ...base,
+  mass: 1600, comDrop: 0.3,
+  engineForce: 0, reverseForce: 0, brakeForce: 0, handbrakeForce: 0, maxSteer: 0,
+  wheelRadius: 0.3, wheelWidth: 0.2, wheelX: 0.9, wheelFrontZ: 1, wheelRearZ: -1, wheelY: -1, suspensionRest: 0.2,
+  drive: 'all' as const, toughness: 1.3,
+};
+
+VEHICLE_CONFIGS.heli = {
+  ...heliBase,
+  id: 'heli', name: 'Skylark H2',
+  // fuselage + skids (the tail boom and rotor are visual only)
+  halfExtents: [1.05, 1.0, 2.3], maxSpeed: 44,
+  body: { color: 0xf2f2f2, cabinColor: 0x1b2a3a, cabinLength: 1.6, cabinHeight: 0.6, cabinOffsetZ: 0.9, style: 'heli' },
+  heli: { maxSpeed: 44, climb: 9, yawRate: 1.6, response: 1.3 },
+};
+VEHICLE_CONFIGS.policeHeli = {
+  ...heliBase,
+  id: 'policeHeli', name: 'Air Patrol', toughness: 1.6,
+  halfExtents: [1.05, 1.0, 2.3], maxSpeed: 40,
+  body: { color: 0x14223a, cabinColor: 0x1b2a3a, cabinLength: 1.6, cabinHeight: 0.6, cabinOffsetZ: 0.9, style: 'heli' },
+  heli: { maxSpeed: 40, climb: 10, yawRate: 1.8, response: 1.5, police: true },
+};
+
+// Emergency services (original liveries): a box ambulance and a ladder fire engine.
+VEHICLE_CONFIGS.ambulance = {
+  ...VEHICLE_CONFIGS.truck,
+  id: 'ambulance', name: 'Lifeline Ambulance', service: 'medical',
+  engineForce: 12000, maxSpeed: 38, toughness: 1.7,
+  body: { color: 0xf4f4f0, cabinColor: 0x22303a, cabinLength: 1.3, cabinHeight: 0.6, cabinOffsetZ: 1.55, style: 'truck' },
+};
+VEHICLE_CONFIGS.firetruck = {
+  ...VEHICLE_CONFIGS.truck,
+  id: 'firetruck', name: 'Engine 9', service: 'fire',
+  halfExtents: [1.2, 0.85, 3.5], mass: 5200, comDrop: 0.5,
+  engineForce: 21000, reverseForce: 9000, brakeForce: 190, handbrakeForce: 200,
+  maxSpeed: 31, maxSteer: 0.45, steerRate: 1.8,
+  wheelRadius: 0.5, wheelX: 1.02, wheelFrontZ: 2.45, wheelRearZ: -2.3, wheelY: -0.55,
+  toughness: 2.6,
+  body: { color: 0xc4231b, cabinColor: 0x22303a, cabinLength: 1.4, cabinHeight: 0.7, cabinOffsetZ: 2.15, style: 'truck' },
+};
+
+const boatBase = {
+  ...base,
+  comDrop: 0.2,
+  engineForce: 0, reverseForce: 0, brakeForce: 0, handbrakeForce: 0, maxSteer: 0,
+  wheelRadius: 0.3, wheelWidth: 0.2, wheelX: 0.9, wheelFrontZ: 1, wheelRearZ: -1, wheelY: -1, suspensionRest: 0.2,
+  drive: 'all' as const,
+};
+// Original designs: an open-deck speedboat and a harbor patrol launch.
+VEHICLE_CONFIGS.boat = {
+  ...boatBase,
+  id: 'boat', name: 'Marlin 24', mass: 1100, toughness: 1.1,
+  halfExtents: [1.15, 0.5, 3.0], maxSpeed: 32,
+  body: { color: 0xf4f4f0, cabinColor: 0x1b2a3a, cabinLength: 1, cabinHeight: 0.5, cabinOffsetZ: 0.4, style: 'boat' },
+  boat: { maxSpeed: 32, accel: 8.5, turnRate: 1.35, grip: 2.4, draft: 0.2 },
+};
+VEHICLE_CONFIGS.policeBoat = {
+  ...boatBase,
+  id: 'policeBoat', name: 'Harbor Patrol', mass: 1400, toughness: 1.5,
+  halfExtents: [1.2, 0.55, 3.2], maxSpeed: 30,
+  body: { color: 0x14223a, cabinColor: 0x1b2a3a, cabinLength: 1.2, cabinHeight: 0.7, cabinOffsetZ: 0.3, style: 'boat' },
+  boat: { maxSpeed: 30, accel: 8, turnRate: 1.3, grip: 2.6, draft: 0.22, police: true },
+};
+
+export const CIVILIAN_TYPES = ['sedan', 'sedan', 'sedan', 'sports', 'truck', 'muscle', 'sedan', 'super', 'bike'] as const;
+export const CIVILIAN_COLORS = [0x2f6fd6, 0xe23a2e, 0xf2c14e, 0x3fae6a, 0xd9d9d9, 0x2b2b2b, 0x8a4fff, 0xff7a2f, 0x5ac8fa, 0x6b4f3a];

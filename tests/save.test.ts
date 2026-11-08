@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest';
+import { SAVE_KEY, SaveSystem, validateSave, type SaveData } from '../src/save/SaveSystem';
+import { loadSettings, saveSettings, DEFAULT_SETTINGS } from '../src/core/Settings';
+
+class MemStorage {
+  m = new Map<string, string>();
+  getItem(k: string) {
+    return this.m.get(k) ?? null;
+  }
+  setItem(k: string, v: string) {
+    this.m.set(k, v);
+  }
+  removeItem(k: string) {
+    this.m.delete(k);
+  }
+}
+
+const sample: SaveData = {
+  version: 1,
+  savedAt: 123,
+  player: { x: 1, y: 2, z: 3, yaw: 0.5, health: 80 },
+  weapons: { pistol: { owned: true, mag: 10, reserve: 40 }, rifle: { owned: true, mag: 30, reserve: 90 }, shotgun: { owned: true, mag: 4, reserve: 12 } },
+  currentWeapon: 'rifle',
+  timeOfDay: 21.5,
+  weather: 'rain',
+  money: 50,
+  missionsDone: ['race'],
+  coins: 12,
+  shop: { owned: ['paint-red'], equipped: { paint: 'paint-red' } },
+  progress: { xp: 40, level: 2, stats: { bestDrift: 1200 }, achievements: ['badge'], stashes: [4] },
+  garage: { id: 'muscle', color: 1949578 },
+  daily: null,
+};
+
+describe('save system', () => {
+  it('loads older saves without a shotgun entry', () => {
+    const old = { ...sample, currentWeapon: 'shotgun', weapons: { pistol: sample.weapons.pistol, rifle: sample.weapons.rifle } };
+    const v = validateSave(old)!;
+    expect(v.weapons.shotgun).toEqual({ owned: false, mag: 0, reserve: 0 });
+    expect(v.currentWeapon).toBe('pistol'); // can't hold a gun you don't own
+  });
+
+  it('loads older saves without missionsDone', () => {
+    const { missionsDone: _omit, ...old } = sample;
+    expect(validateSave(old)?.missionsDone).toEqual([]);
+    expect(validateSave({ ...sample, missionsDone: ['a', 3, null] })?.missionsDone).toEqual(['a']);
+  });
+
+  it('round-trips', () => {
+    const s = new SaveSystem(new MemStorage());
+    expect(s.hasSave()).toBe(false);
+    expect(s.save(sample)).toBe(true);
+    expect(s.load()).toEqual(sample);
+    s.clear();
+    expect(s.load()).toBeNull();
+  });
+
+  it('rejects corrupt or wrong-version data', () => {
+    const st = new MemStorage();
+    st.setItem(SAVE_KEY, '{not json');
+    expect(new SaveSystem(st).load()).toBeNull();
+    expect(validateSave({ ...sample, version: 99 })).toBeNull();
+    expect(validateSave({ ...sample, player: { x: 'a' } })).toBeNull();
+    expect(validateSave(null)).toBeNull();
+  });
+
+  it('sanitizes out-of-range values', () => {
+    const v = validateSave({ ...sample, timeOfDay: 50, player: { ...sample.player, health: 500 } })!;
+    expect(v.timeOfDay).toBe(2);
+    expect(v.player.health).toBe(100);
+  });
+
+  it('works without storage', () => {
+    const s = new SaveSystem(null);
+    expect(s.save(sample)).toBe(false);
+    expect(s.load()).toBeNull();
+  });
+});
+
+describe('settings', () => {
+  it('defaults and clamps', () => {
+    const st = new MemStorage();
+    expect(loadSettings(st)).toEqual(DEFAULT_SETTINGS);
+    saveSettings({ ...DEFAULT_SETTINGS, fov: 500, quality: 'ultra' as never }, st);
+    const s = loadSettings(st);
+    expect(s.fov).toBe(90);
+    expect(s.quality).toBe('medium');
+  });
+});
+
+import { detectQuality, DynamicRes } from '../src/core/deviceProbe';
+import { resolveQuality, sanitizeSettings as sanitize2, DEFAULT_SETTINGS as D2 } from '../src/core/Settings';
+
+describe('graphics auto-detect', () => {
+  const dev = (o: Partial<Parameters<typeof detectQuality>[0]> = {}) => ({ memoryGB: 8, cores: 8, mobile: false, gpu: 'ANGLE (NVIDIA GeForce RTX 3060)', ...o });
+  it('picks presets from device hints', () => {
+    expect(detectQuality(dev())).toBe('high');
+    expect(detectQuality(dev({ gpu: 'ANGLE (Intel(R) Iris(R) Xe Graphics)' }))).toBe('medium');
+    expect(detectQuality(dev({ gpu: 'Intel(R) HD Graphics 520' }))).toBe('low');
+    expect(detectQuality(dev({ memoryGB: 2 }))).toBe('low');
+    expect(detectQuality(dev({ gpu: 'Google SwiftShader' }))).toBe('low');
+    expect(detectQuality(dev({ mobile: true, memoryGB: 4, gpu: 'Adreno (TM) 619' }))).toBe('low');
+    expect(detectQuality(dev({ mobile: true, memoryGB: 8, cores: 8, gpu: 'Adreno (TM) 740' }))).toBe('medium');
+    expect(detectQuality({ memoryGB: null, cores: null, mobile: false, gpu: '' })).toBe('medium');
+  });
+  it('manual choice wins over auto', () => {
+    expect(resolveQuality({ ...D2, qualityMode: 'auto' }, 'low').quality).toBe('low');
+    expect(resolveQuality({ ...D2, qualityMode: 'high' }, 'low').quality).toBe('high');
+    expect(sanitize2({ ...D2, qualityMode: 'ultra' as never }).qualityMode).toBe('auto');
+  });
+  it('dynamic resolution drops fast on low FPS and recovers slowly', () => {
+    const r = new DynamicRes();
+    for (let i = 0; i < 40; i++) r.update(1 / 30); // ~1.3 s at 30 fps
+    expect(r.scale).toBeLessThan(1);
+    const dropped = r.scale;
+    for (let i = 0; i < 60 * 3; i++) r.update(1 / 60); // 3 s at 60 fps: not yet
+    expect(r.scale).toBe(dropped);
+    for (let i = 0; i < 60 * 6; i++) r.update(1 / 60);
+    expect(r.scale).toBeGreaterThan(dropped);
+    for (let i = 0; i < 60 * 60; i++) r.update(1 / 10); // terrible
+    expect(r.scale).toBe(r.min);
+  });
+});

@@ -1,0 +1,113 @@
+import { WEAPON_ORDER, type WeaponId } from '../combat/weapons/configs';
+import { validateShop, type ShopState } from '../shop/shopLogic';
+import { validateProgress, type ProgressState } from '../progress/progressLogic';
+import { validateGarage, type StoredCar } from '../world/garageLogic';
+import { validateStuntJumps } from '../world/stuntParkLogic';
+
+export const SAVE_KEY = 'sastacity.save.v1';
+export const SAVE_VERSION = 1;
+
+export interface SaveData {
+  version: number;
+  savedAt: number;
+  player: { x: number; y: number; z: number; yaw: number; health: number };
+  weapons: Record<WeaponId, { owned: boolean; mag: number; reserve: number }>;
+  currentWeapon: WeaponId;
+  timeOfDay: number;
+  weather: 'clear' | 'rain' | 'fog';
+  money: number;
+  /** ids of completed jobs (optional: older saves don't have it) */
+  missionsDone?: string[];
+  /** collectible coins (optional: older saves don't have it) */
+  coins?: number;
+  /** coin-shop purchases (optional) */
+  shop?: ShopState;
+  /** XP, level, secret achievements, stashes found (optional) */
+  progress?: ProgressState;
+  /** the car stored in the safehouse garage (optional) */
+  garage?: StoredCar | null;
+  /** today's challenge progress (optional; re-validated against the date on load) */
+  daily?: unknown;
+  /** ids of completed unique stunt jumps (optional: older saves don't have it) */
+  stuntJumps?: number[];
+}
+
+type KV = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/** Validates untrusted JSON (localStorage can be edited or corrupted). */
+export function validateSave(obj: unknown): SaveData | null {
+  if (!obj || typeof obj !== 'object') return null;
+  const o = obj as Record<string, unknown>;
+  if (o.version !== SAVE_VERSION) return null;
+  const p = o.player as Record<string, unknown> | undefined;
+  if (!p || !num(p.x) || !num(p.y) || !num(p.z) || !num(p.yaw) || !num(p.health)) return null;
+  const w = o.weapons as Record<string, Record<string, unknown>> | undefined;
+  if (!w) return null;
+  const weapons = {} as SaveData['weapons'];
+  for (const id of WEAPON_ORDER) {
+    const e = w[id];
+    // weapons added after v1 (shotgun) may be missing from older saves
+    if (!e && id !== 'pistol' && id !== 'rifle') {
+      weapons[id] = { owned: false, mag: 0, reserve: 0 };
+      continue;
+    }
+    if (!e || !num(e.mag) || !num(e.reserve)) return null;
+    weapons[id] = { owned: e.owned !== false, mag: Math.max(0, Math.floor(e.mag)), reserve: Math.max(0, Math.floor(e.reserve)) };
+  }
+  const cw: WeaponId = WEAPON_ORDER.includes(o.currentWeapon as WeaponId) && weapons[o.currentWeapon as WeaponId].owned ? (o.currentWeapon as WeaponId) : 'pistol';
+  const weather = o.weather === 'rain' || o.weather === 'fog' ? o.weather : 'clear';
+  return {
+    version: SAVE_VERSION,
+    savedAt: num(o.savedAt) ? o.savedAt : 0,
+    player: { x: p.x as number, y: p.y as number, z: p.z as number, yaw: p.yaw as number, health: Math.min(100, Math.max(1, p.health as number)) },
+    weapons,
+    currentWeapon: cw,
+    timeOfDay: num(o.timeOfDay) ? ((o.timeOfDay % 24) + 24) % 24 : 12,
+    weather,
+    money: num(o.money) ? Math.max(0, Math.floor(o.money)) : 0,
+    coins: num(o.coins) ? Math.max(0, Math.floor(o.coins)) : 0,
+    shop: validateShop(o.shop),
+    progress: validateProgress(o.progress),
+    garage: validateGarage(o.garage),
+    daily: o.daily ?? null,
+    stuntJumps: o.stuntJumps === undefined ? undefined : validateStuntJumps(o.stuntJumps),
+    missionsDone: Array.isArray(o.missionsDone) ? o.missionsDone.filter((x): x is string => typeof x === 'string').slice(0, 64) : [],
+  };
+}
+
+export class SaveSystem {
+  constructor(private storage: KV | null) {}
+
+  save(data: SaveData): boolean {
+    try {
+      this.storage?.setItem(SAVE_KEY, JSON.stringify(data));
+      return !!this.storage;
+    } catch {
+      return false;
+    }
+  }
+
+  load(): SaveData | null {
+    try {
+      const raw = this.storage?.getItem(SAVE_KEY);
+      if (!raw) return null;
+      return validateSave(JSON.parse(raw));
+    } catch {
+      return null;
+    }
+  }
+
+  hasSave(): boolean {
+    return this.load() !== null;
+  }
+
+  clear(): void {
+    try {
+      this.storage?.removeItem(SAVE_KEY);
+    } catch {
+      /* ignore */
+    }
+  }
+}

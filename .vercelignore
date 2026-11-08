@@ -1,0 +1,7 @@
+# local-only files: not part of the site
+.playwright-mcp
+.claude
+.mcp.json
+dist
+node_modules
+*.log

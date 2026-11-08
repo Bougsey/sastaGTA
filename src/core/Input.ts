@@ -1,0 +1,224 @@
+/**
+ * Keyboard + mouse + gamepad input, mapped to abstract actions.
+ * - Held actions are sampled whenever they're read.
+ * - "Pressed" actions latch until a fixed step consumes them, so a tap can't fall between physics steps.
+ * - Look deltas accumulate per render frame and are consumed by the camera rig.
+ */
+export type Action =
+  | 'forward' | 'back' | 'left' | 'right'
+  | 'sprint' | 'jump' | 'interact' | 'fire' | 'aim' | 'reload'
+  | 'weapon1' | 'weapon2' | 'weapon3' | 'nextWeapon' | 'prevWeapon' | 'map' | 'weaponWheel' | 'handbrake' | 'horn' | 'pause' | 'debug' | 'camera' | 'photo' | 'stunt';
+
+const KEYMAP: Record<string, Action> = {
+  KeyW: 'forward', ArrowUp: 'forward',
+  KeyS: 'back', ArrowDown: 'back',
+  KeyA: 'left', ArrowLeft: 'left',
+  KeyD: 'right', ArrowRight: 'right',
+  ShiftLeft: 'sprint', ShiftRight: 'sprint',
+  Space: 'jump',
+  KeyF: 'interact', KeyE: 'interact', Enter: 'interact',
+  KeyR: 'reload',
+  Digit1: 'weapon1', Digit2: 'weapon2', Digit3: 'weapon3', KeyQ: 'nextWeapon',
+  KeyH: 'horn',
+  Escape: 'pause', KeyP: 'pause',
+  F3: 'debug', Backquote: 'debug',
+  KeyV: 'camera',
+  KeyM: 'map',
+  KeyO: 'photo',
+  KeyX: 'stunt',
+  Tab: 'weaponWheel',
+};
+
+const DEADZONE = 0.18;
+const dz = (v: number) => (Math.abs(v) < DEADZONE ? 0 : (v - Math.sign(v) * DEADZONE) / (1 - DEADZONE));
+
+export class Input {
+  private held = new Set<Action>();
+  private latched = new Set<Action>();
+  private simulated = new Set<Action>();
+  private padPrev: boolean[] = [];
+  lookDX = 0;
+  lookDY = 0;
+  /** analog values from gamepad, merged with keyboard in the getters */
+  private pad = { moveX: 0, moveY: 0, lookX: 0, lookY: 0, throttle: 0, brake: 0, fire: false, aim: false, handbrake: false, sprint: false };
+  gamepadConnected = false;
+  pointerLocked = false;
+  enabled = true;
+
+  constructor(private canvas: HTMLElement) {
+    window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('keyup', this.onKeyUp);
+    window.addEventListener('blur', this.onBlur);
+    canvas.addEventListener('mousedown', this.onMouseDown);
+    window.addEventListener('mouseup', this.onMouseUp);
+    window.addEventListener('mousemove', this.onMouseMove);
+    canvas.addEventListener('contextmenu', this.preventDefault);
+    canvas.addEventListener('wheel', this.onWheel, { passive: true });
+    document.addEventListener('pointerlockchange', this.onPointerLockChange);
+  }
+
+  // ---------- queries ----------
+  isHeld(a: Action): boolean {
+    if (this.held.has(a) || this.simulated.has(a)) return true;
+    switch (a) {
+      case 'fire': return this.pad.fire;
+      case 'aim': return this.pad.aim;
+      case 'handbrake': return this.pad.handbrake || this.held.has('jump');
+      case 'sprint': return this.pad.sprint;
+      default: return false;
+    }
+  }
+
+  /** Returns true once per physical press. */
+  consume(a: Action): boolean {
+    if (this.latched.has(a)) {
+      this.latched.delete(a);
+      return true;
+    }
+    return false;
+  }
+
+  /** Movement on foot: x = strafe right, y = forward. */
+  get moveX(): number { return clamp1((this.held.has('right') || this.simulated.has('right') ? 1 : 0) - (this.held.has('left') || this.simulated.has('left') ? 1 : 0) + this.pad.moveX); }
+  get moveY(): number { return clamp1((this.held.has('forward') || this.simulated.has('forward') ? 1 : 0) - (this.held.has('back') || this.simulated.has('back') ? 1 : 0) + this.pad.moveY); }
+  get steer(): number { return this.moveX; }
+  get throttle(): number { return Math.max(this.isHeld('forward') ? 1 : 0, this.pad.throttle); }
+  get brake(): number { return Math.max(this.isHeld('back') ? 1 : 0, this.pad.brake); }
+  get padLookX(): number { return this.pad.lookX; }
+  get padLookY(): number { return this.pad.lookY; }
+
+  /** For automated playtests: hold an action for `ms` milliseconds (or until release). */
+  simulate(a: Action, ms = 0): void {
+    this.simulated.add(a);
+    this.latched.add(a);
+    if (ms > 0) setTimeout(() => this.simulated.delete(a), ms);
+  }
+  release(a: Action): void { this.simulated.delete(a); }
+
+  /** Drop every pending (latched) press, e.g. after a menu that used the same keys. */
+  clearLatched(): void {
+    this.latched.clear();
+  }
+
+  consumeLook(): [number, number] {
+    const r: [number, number] = [this.lookDX, this.lookDY];
+    this.lookDX = 0;
+    this.lookDY = 0;
+    return r;
+  }
+
+  requestPointerLock(): void {
+    if (document.pointerLockElement !== this.canvas) {
+      const p = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined;
+      p?.catch?.(() => { /* user gesture required; ignore */ });
+    }
+  }
+
+  // ---------- gamepad ----------
+  pollGamepad(): void {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    const gp = Array.from(pads).find((p) => p && p.connected) ?? null;
+    this.gamepadConnected = !!gp;
+    if (!gp) {
+      this.pad.moveX = this.pad.moveY = this.pad.lookX = this.pad.lookY = this.pad.throttle = this.pad.brake = 0;
+      this.pad.fire = this.pad.aim = this.pad.handbrake = this.pad.sprint = false;
+      return;
+    }
+    const ax = gp.axes;
+    const b = (i: number) => !!gp.buttons[i]?.pressed;
+    const bv = (i: number) => gp.buttons[i]?.value ?? 0;
+    this.pad.moveX = dz(ax[0] ?? 0);
+    this.pad.moveY = -dz(ax[1] ?? 0);
+    this.pad.lookX = dz(ax[2] ?? 0);
+    this.pad.lookY = dz(ax[3] ?? 0);
+    this.pad.throttle = bv(7); // RT
+    this.pad.brake = bv(6); // LT
+    this.pad.fire = bv(7) > 0.5;
+    this.pad.aim = bv(6) > 0.5;
+    this.pad.handbrake = b(2); // X
+    this.pad.sprint = b(0) || b(10); // A or L3
+    // Standard mapping edge-triggered buttons
+    const edges: [number, Action][] = [
+      [3, 'interact'], // Y
+      [1, 'jump'], // B
+      [5, 'reload'], // RB
+      [4, 'nextWeapon'], // LB
+      [9, 'pause'], // Start
+      [8, 'debug'], // Select
+      [11, 'camera'], // R3
+    ];
+    for (const [i, action] of edges) {
+      const now = b(i);
+      if (now && !this.padPrev[i]) this.latched.add(action);
+      this.padPrev[i] = now;
+    }
+  }
+
+  // ---------- DOM handlers ----------
+  private onKeyDown = (e: KeyboardEvent) => {
+    const a = KEYMAP[e.code];
+    if (!a) return;
+    if (a !== 'pause' && !this.enabled) return;
+    if (e.code === 'Space' || e.code.startsWith('Arrow') || e.code === 'F3' || e.code === 'Tab') e.preventDefault();
+    if (!e.repeat) this.latched.add(a);
+    this.held.add(a);
+  };
+  private onKeyUp = (e: KeyboardEvent) => {
+    const a = KEYMAP[e.code];
+    if (a) this.held.delete(a);
+  };
+  private onBlur = () => {
+    this.held.clear();
+  };
+  private onMouseDown = (e: MouseEvent) => {
+    if (!this.enabled) return;
+    if (!this.pointerLocked) {
+      this.requestPointerLock();
+      return;
+    }
+    if (e.button === 0) { this.held.add('fire'); this.latched.add('fire'); }
+    if (e.button === 2) this.held.add('aim');
+  };
+  /** mouse wheel: next / previous weapon (one step per notch, trackpad scrolls accumulate) */
+  private wheelAcc = 0;
+  private onWheel = (e: WheelEvent) => {
+    if (!this.enabled || !this.pointerLocked) return;
+    this.wheelAcc += e.deltaMode === 0 ? e.deltaY : e.deltaY * 40;
+    if (Math.abs(this.wheelAcc) < 40) return;
+    this.latched.add(this.wheelAcc > 0 ? 'nextWeapon' : 'prevWeapon');
+    this.wheelAcc = 0;
+  };
+  private onMouseUp = (e: MouseEvent) => {
+    if (e.button === 0) this.held.delete('fire');
+    if (e.button === 2) this.held.delete('aim');
+  };
+  private onMouseMove = (e: MouseEvent) => {
+    if (!this.pointerLocked || !this.enabled) return;
+    this.lookDX += e.movementX;
+    this.lookDY += e.movementY;
+  };
+  private onPointerLockChange = () => {
+    this.pointerLocked = document.pointerLockElement === this.canvas;
+    if (!this.pointerLocked) {
+      this.held.delete('fire');
+      this.held.delete('aim');
+    }
+  };
+  private preventDefault = (e: Event) => e.preventDefault();
+
+  dispose(): void {
+    window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('keyup', this.onKeyUp);
+    window.removeEventListener('blur', this.onBlur);
+    this.canvas.removeEventListener('mousedown', this.onMouseDown);
+    window.removeEventListener('mouseup', this.onMouseUp);
+    window.removeEventListener('mousemove', this.onMouseMove);
+    this.canvas.removeEventListener('contextmenu', this.preventDefault);
+    this.canvas.removeEventListener('wheel', this.onWheel);
+    document.removeEventListener('pointerlockchange', this.onPointerLockChange);
+  }
+}
+
+function clamp1(v: number): number {
+  return v > 1 ? 1 : v < -1 ? -1 : v;
+}

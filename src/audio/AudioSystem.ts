@@ -1,0 +1,520 @@
+import * as THREE from 'three';
+import type { GameContext } from '../core/GameContext';
+import { Radio } from './Radio';
+import { STATIONS } from './radioLogic';
+import { driveCurveData, engineRpm, engineVoice, firingHz, pulseHarmonics, screechLevel } from './engineLogic';
+
+/** Soft-clip curve for the engine's distortion stage (cached per drive amount). */
+const curves = new Map<number, Float32Array<ArrayBuffer>>();
+function driveCurve(drive: number): Float32Array<ArrayBuffer> {
+  const key = Math.round(drive * 100);
+  let c = curves.get(key);
+  if (!c) {
+    c = new Float32Array(driveCurveData(drive, 1024));
+    curves.set(key, c);
+  }
+  return c;
+}
+
+/**
+ * Fully synthesized audio (Web Audio API), with no asset downloads.
+ * One-shots are positional (distance attenuation + stereo pan relative to the camera).
+ * Loops: player engine, police siren, rain.
+ */
+export class AudioSystem {
+  private ac: AudioContext | null = null;
+  private master: GainNode | null = null;
+  private noise: AudioBuffer | null = null;
+  /**
+   * Player engine: combustion-pulse oscillator (+ a half-order sub for uneven firing) →
+   * three fixed exhaust resonances + a dry path → load low-pass → amp (lope / limiter /
+   * shift dips) → gain. Intake roar is band-passed noise rising with revs and throttle.
+   */
+  private engine: {
+    osc: OscillatorNode; saw: OscillatorNode; sawGain: GainNode; oct: OscillatorNode; octGain: GainNode;
+    sub: OscillatorNode; subGain: GainNode;
+    bands: BiquadFilterNode[]; shaper: WaveShaperNode; pre: GainNode;
+    filter: BiquadFilterNode; amp: GainNode; gain: GainNode;
+    lope: OscillatorNode; lopeDepth: GainNode;
+    jitter: OscillatorNode; jitterDepth: GainNode;
+    intakeF: BiquadFilterNode; intakeG: GainNode;
+    whine: OscillatorNode; whineGain: GainNode;
+  } | null = null;
+  private lastGear = 0;
+  private lastThrottle = 0;
+  private crackleT = 0;
+  private crackleLeft = 0;
+  /** tyre screech (filtered noise loop) and helicopter rotor thump (noise, chopped by an LFO) */
+  private screech: { gain: GainNode; filter: BiquadFilterNode } | null = null;
+  private rotor: { gain: GainNode; chop: OscillatorNode; filter: BiquadFilterNode } | null = null;
+  private voiceId = '';
+  private siren: { osc: OscillatorNode; gain: GainNode } | null = null;
+  private rain: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private budget = 0;
+  /** car radio (created with the AudioContext) */
+  radio: Radio | null = null;
+  private wasDriving = false;
+  /** the player picked a station (or off) themselves: don't auto-tune any more */
+  private radioChosen = false;
+  private _v = new THREE.Vector3();
+  private _r = new THREE.Vector3();
+
+  constructor(private ctx: GameContext) {}
+
+  /** Must be called from a user gesture. */
+  unlock(): void {
+    if (this.ac) {
+      if (this.ac.state === 'suspended') void this.ac.resume();
+      return;
+    }
+    try {
+      this.ac = new AudioContext();
+    } catch {
+      return;
+    }
+    const ac = this.ac;
+    this.master = ac.createGain();
+    this.master.gain.value = this.ctx.settings.volume;
+    this.master.connect(ac.destination);
+    // white noise buffer
+    const len = ac.sampleRate * 2;
+    this.noise = ac.createBuffer(1, len, ac.sampleRate);
+    const d = this.noise.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+
+    // Engine loop: pulse + detuned saw (+ octave scream) → serial peaking EQ at the exhaust
+    // resonances → soft-clip drive → load low-pass → amp → gain. Intake roar, a half-order
+    // sub for uneven firing, fast pitch jitter and a turbo whine for nitro ride along.
+    {
+      const osc = ac.createOscillator();
+      osc.frequency.value = 40;
+      const saw = ac.createOscillator();
+      saw.type = 'sawtooth';
+      saw.detune.value = 9;
+      const sawGain = ac.createGain();
+      sawGain.gain.value = 0.45;
+      const oct = ac.createOscillator();
+      oct.type = 'sawtooth';
+      oct.detune.value = -6;
+      const octGain = ac.createGain();
+      octGain.gain.value = 0;
+      const sub = ac.createOscillator();
+      sub.type = 'sine';
+      const subGain = ac.createGain();
+      subGain.gain.value = 0;
+      // combustion roughness: a fast wobble on the pitch (depth set per frame, in Hz)
+      const jitter = ac.createOscillator();
+      jitter.type = 'triangle';
+      jitter.frequency.value = 23;
+      const jitterDepth = ac.createGain();
+      jitterDepth.gain.value = 0;
+      jitter.connect(jitterDepth);
+      jitterDepth.connect(osc.frequency);
+      jitterDepth.connect(saw.frequency);
+      const pre = ac.createGain();
+      pre.gain.value = 0.8;
+      osc.connect(pre);
+      saw.connect(sawGain).connect(pre);
+      oct.connect(octGain).connect(pre);
+      sub.connect(subGain).connect(pre);
+      // exhaust resonances as peaking EQ in series: boost those bands, keep the full sound
+      const bands: BiquadFilterNode[] = [];
+      let node: AudioNode = pre;
+      for (let k = 0; k < 3; k++) {
+        const f = ac.createBiquadFilter();
+        f.type = 'peaking';
+        node.connect(f);
+        node = f;
+        bands.push(f);
+      }
+      const shaper = ac.createWaveShaper();
+      shaper.oversample = '2x';
+      node.connect(shaper);
+      const sum = ac.createGain();
+      shaper.connect(sum);
+      // turbo / nitro whine
+      const whine = ac.createOscillator();
+      whine.type = 'sine';
+      whine.frequency.value = 2400;
+      const whineGain = ac.createGain();
+      whineGain.gain.value = 0;
+      whine.connect(whineGain).connect(sum);
+      // intake roar
+      const nsrc = ac.createBufferSource();
+      nsrc.buffer = this.noise;
+      nsrc.loop = true;
+      const intakeF = ac.createBiquadFilter();
+      intakeF.type = 'bandpass';
+      intakeF.Q.value = 1.4;
+      const intakeG = ac.createGain();
+      intakeG.gain.value = 0;
+      nsrc.connect(intakeF).connect(intakeG).connect(sum);
+      const filter = ac.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 1200;
+      const amp = ac.createGain();
+      amp.gain.value = 1;
+      const lope = ac.createOscillator();
+      lope.frequency.value = 6;
+      const lopeDepth = ac.createGain();
+      lopeDepth.gain.value = 0;
+      lope.connect(lopeDepth).connect(amp.gain);
+      const gain = ac.createGain();
+      gain.gain.value = 0;
+      sum.connect(filter).connect(amp).connect(gain).connect(this.master);
+      for (const o of [osc, saw, oct, sub, lope, jitter, whine]) o.start();
+      nsrc.start();
+      this.engine = { osc, saw, sawGain, oct, octGain, sub, subGain, bands, shaper, pre, filter, amp, gain, lope, lopeDepth, jitter, jitterDepth, intakeF, intakeG, whine, whineGain };
+    }
+
+    // tyre screech: band-passed noise
+    {
+      const src = ac.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      const f = ac.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = 2300;
+      f.Q.value = 4;
+      const g = ac.createGain();
+      g.gain.value = 0;
+      src.connect(f).connect(g).connect(this.master);
+      src.start();
+      this.screech = { gain: g, filter: f };
+    }
+    // rotor: low noise, amplitude chopped at the blade rate
+    {
+      const src = ac.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      const f = ac.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = 380;
+      const chopGain = ac.createGain();
+      chopGain.gain.value = 0.5;
+      const chop = ac.createOscillator();
+      chop.type = 'square';
+      chop.frequency.value = 11;
+      const depth = ac.createGain();
+      depth.gain.value = 0.5;
+      chop.connect(depth).connect(chopGain.gain);
+      const g = ac.createGain();
+      g.gain.value = 0;
+      src.connect(f).connect(chopGain).connect(g).connect(this.master);
+      src.start();
+      chop.start();
+      this.rotor = { gain: g, chop, filter: f };
+    }
+
+    // Siren loop
+    const so = ac.createOscillator();
+    so.type = 'triangle';
+    const sg = ac.createGain();
+    sg.gain.value = 0;
+    so.connect(sg).connect(this.master);
+    so.start();
+    this.siren = { osc: so, gain: sg };
+
+    // Rain loop
+    const rs = ac.createBufferSource();
+    rs.buffer = this.noise;
+    rs.loop = true;
+    const rf = ac.createBiquadFilter();
+    rf.type = 'highpass';
+    rf.frequency.value = 1800;
+    const rg = ac.createGain();
+    rg.gain.value = 0;
+    rs.connect(rf).connect(rg).connect(this.master);
+    rs.start();
+    this.rain = { src: rs, gain: rg };
+
+    this.radio = new Radio(ac, this.master, this.noise);
+  }
+
+  /** R while driving: next station. Returns the station name for the HUD. */
+  radioNext(): string {
+    this.radioChosen = true;
+    return this.radio ? this.radio.next() : 'Radio unavailable';
+  }
+
+  setVolume(v: number): void {
+    if (this.master) this.master.gain.value = v;
+  }
+
+  suspend(on: boolean): void {
+    if (!this.ac) return;
+    if (on) void this.ac.suspend();
+    else void this.ac.resume();
+  }
+
+  /** returns [gain, pan] for a world position */
+  private spatial(pos: THREE.Vector3 | null, range = 80): [number, number] {
+    if (!pos) return [1, 0];
+    const cam = this.ctx.camera;
+    const d = cam.position.distanceTo(pos);
+    if (d > range) return [0, 0];
+    const g = 1 / (1 + (d / 8) ** 1.6);
+    this._v.subVectors(pos, cam.position).normalize();
+    this._r.set(1, 0, 0).applyQuaternion(cam.quaternion);
+    return [g, Math.max(-1, Math.min(1, this._v.dot(this._r)))];
+  }
+
+  private out(gain: number, pan: number): AudioNode | null {
+    if (!this.ac || !this.master || gain <= 0.005) return null;
+    // cap the number of overlapping one-shots per frame
+    if (this.budget > 12) return null;
+    this.budget++;
+    const g = this.ac.createGain();
+    g.gain.value = gain;
+    const p = this.ac.createStereoPanner();
+    p.pan.value = pan;
+    g.connect(p).connect(this.master);
+    return g;
+  }
+
+  private noiseBurst(pos: THREE.Vector3 | null, opts: { gain: number; dur: number; type: BiquadFilterType; freq: number; q?: number; range?: number; sweepTo?: number }): void {
+    if (!this.ac || !this.noise) return;
+    const [g, pan] = this.spatial(pos, opts.range);
+    const out = this.out(g * opts.gain, pan);
+    if (!out) return;
+    const ac = this.ac;
+    const t = ac.currentTime;
+    const src = ac.createBufferSource();
+    src.buffer = this.noise;
+    src.playbackRate.value = 0.8 + Math.random() * 0.4;
+    const f = ac.createBiquadFilter();
+    f.type = opts.type;
+    f.frequency.setValueAtTime(opts.freq, t);
+    if (opts.sweepTo) f.frequency.exponentialRampToValueAtTime(opts.sweepTo, t + opts.dur);
+    f.Q.value = opts.q ?? 1;
+    const env = ac.createGain();
+    env.gain.setValueAtTime(1, t);
+    env.gain.exponentialRampToValueAtTime(0.001, t + opts.dur);
+    src.connect(f).connect(env).connect(out);
+    src.start(t, Math.random(), opts.dur + 0.05);
+  }
+
+  private tone(pos: THREE.Vector3 | null, freq: number, dur: number, gain: number, type: OscillatorType = 'sine', toFreq?: number): void {
+    if (!this.ac) return;
+    const [g, pan] = this.spatial(pos);
+    const out = this.out(g * gain, pan);
+    if (!out) return;
+    const t = this.ac.currentTime;
+    const o = this.ac.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    if (toFreq) o.frequency.exponentialRampToValueAtTime(toFreq, t + dur);
+    const env = this.ac.createGain();
+    env.gain.setValueAtTime(1, t);
+    env.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(env).connect(out);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+
+  gunshot(pos: THREE.Vector3, weapon: string, byPlayer: boolean): void {
+    if (weapon === 'shotgun') {
+      this.noiseBurst(pos, { gain: byPlayer ? 1.15 : 0.9, dur: 0.42, type: 'lowpass', freq: 2600, sweepTo: 160, range: 190 });
+      this.tone(pos, 75, 0.25, 0.8, 'square', 30);
+      return;
+    }
+    const rifle = weapon === 'rifle';
+    this.noiseBurst(pos, { gain: byPlayer ? 0.9 : 0.7, dur: rifle ? 0.16 : 0.22, type: 'lowpass', freq: rifle ? 5200 : 3800, sweepTo: 300, range: 160 });
+    this.tone(pos, rifle ? 140 : 110, 0.12, 0.5, 'square', 40);
+  }
+  explosion(pos: THREE.Vector3): void {
+    this.noiseBurst(pos, { gain: 1.4, dur: 1.6, type: 'lowpass', freq: 1400, sweepTo: 60, range: 300 });
+    this.tone(pos, 70, 0.9, 1, 'sine', 25);
+  }
+  impact(pos: THREE.Vector3, strength: number): void {
+    this.noiseBurst(pos, { gain: 0.3 + strength * 0.7, dur: 0.18 + strength * 0.2, type: 'lowpass', freq: 700, sweepTo: 120 });
+    this.tone(pos, 90, 0.15, strength * 0.6, 'triangle', 50);
+  }
+  ricochet(pos: THREE.Vector3, metal: boolean): void {
+    if (metal) this.tone(pos, 1800 + Math.random() * 800, 0.12, 0.15, 'sine', 900);
+    else this.noiseBurst(pos, { gain: 0.15, dur: 0.06, type: 'bandpass', freq: 2500, q: 2 });
+  }
+  footstep(pos: THREE.Vector3, run: boolean): void {
+    this.noiseBurst(pos, { gain: run ? 0.12 : 0.07, dur: 0.05, type: 'bandpass', freq: 900, q: 1.5, range: 20 });
+  }
+  /** A hydrant bursting, or something hitting the water: a hissy splash (+ a thump when big). */
+  splash(pos: THREE.Vector3, strength = 1): void {
+    this.noiseBurst(pos, { gain: 0.7 * strength, dur: 0.9, type: 'highpass', freq: 1800, sweepTo: 900, range: 60 });
+    if (strength > 0.6) this.noiseBurst(pos, { gain: 0.5 * strength, dur: 0.5, type: 'lowpass', freq: 400, sweepTo: 120, range: 80 });
+  }
+
+  door(pos: THREE.Vector3): void {
+    this.tone(pos, 220, 0.08, 0.25, 'square', 120);
+    this.noiseBurst(pos, { gain: 0.15, dur: 0.1, type: 'lowpass', freq: 900 });
+  }
+  horn(pos: THREE.Vector3): void {
+    this.tone(pos, 392, 0.4, 0.25, 'sawtooth');
+    this.tone(pos, 494, 0.4, 0.2, 'sawtooth');
+  }
+  reload(): void {
+    this.tone(null, 600, 0.05, 0.15, 'square', 300);
+    setTimeout(() => this.tone(null, 900, 0.05, 0.15, 'square', 500), 160);
+  }
+  dryFire(): void {
+    this.tone(null, 1200, 0.03, 0.12, 'square');
+  }
+  click(): void {
+    this.tone(null, 800, 0.04, 0.1, 'square');
+  }
+  grunt(pos: THREE.Vector3, death: boolean): void {
+    this.tone(pos, death ? 180 : 230, death ? 0.35 : 0.15, 0.25, 'sawtooth', death ? 70 : 150);
+  }
+  nitro(pos: THREE.Vector3): void {
+    this.noiseBurst(pos, { gain: 0.7, dur: 0.9, type: 'bandpass', freq: 900, q: 0.8, sweepTo: 2400 });
+    this.tone(pos, 90, 0.6, 0.3, 'sawtooth', 160);
+  }
+
+  pickup(kind: 'cash' | 'health' | 'ammo' | 'coin'): void {
+    if (kind === 'coin') {
+      this.tone(null, 988, 0.07, 0.11, 'square');
+      this.tone(null, 1319, 0.16, 0.1, 'square');
+    } else if (kind === 'cash') {
+      this.tone(null, 1320, 0.06, 0.12, 'square');
+      this.tone(null, 1760, 0.12, 0.1, 'square');
+    } else if (kind === 'health') this.tone(null, 660, 0.25, 0.15, 'sine', 990);
+    else this.tone(null, 300, 0.08, 0.2, 'square', 200);
+  }
+
+  hitmarker(): void {
+    this.tone(null, 1500, 0.04, 0.12, 'sine');
+  }
+
+  /** Per-frame: engine/siren/rain loops. */
+  update(): void {
+    this.budget = 0;
+    if (!this.ac || !this.engine || !this.siren || !this.rain) return;
+    const ctx = this.ctx;
+    const t = this.ac.currentTime;
+    const v = ctx.player.inVehicle ? ctx.player.vehicle : null;
+    const car = v && !v.exploded && !v.cfg.heli ? v : null;
+    if (car) {
+      const e = this.engine;
+      const vid = car.cfg.body.style === 'police' ? 'police' : car.cfg.id;
+      const voice = engineVoice(vid);
+      if (this.voiceId !== vid) {
+        this.voiceId = vid;
+        const h = pulseHarmonics(voice, 48);
+        e.osc.setPeriodicWave(this.ac.createPeriodicWave(h.real, h.imag, { disableNormalization: false }));
+        voice.formants.forEach(([f0, q, g], k) => {
+          e.bands[k].frequency.setValueAtTime(f0, t);
+          e.bands[k].Q.setValueAtTime(q, t);
+          e.bands[k].gain.setValueAtTime(3 + g * 8, t); // dB
+        });
+        e.shaper.curve = driveCurve(voice.drive);
+        this.lastGear = 0;
+      }
+      const thr = car.controls.throttle;
+      const boost = car.boost ? 1 : 0;
+      const { rpm, gear } = engineRpm(car.speed, car.cfg.maxSpeed * (car.boost ? 1.2 : 1), voice.gears, thr);
+      const fire = firingHz(rpm, voice);
+      e.osc.frequency.setTargetAtTime(fire, t, 0.035);
+      e.saw.frequency.setTargetAtTime(fire, t, 0.035);
+      e.oct.frequency.setTargetAtTime(fire * 2, t, 0.035);
+      // the scream opens up in the top third of the rev range (fully on nitro)
+      const screamAmt = voice.scream * Math.max(0, (rpm - 0.55) / 0.45) * (0.5 + 0.5 * thr) + boost * voice.scream * 0.5;
+      e.octGain.gain.setTargetAtTime(Math.min(0.8, screamAmt * 0.6), t, 0.08);
+      e.sawGain.gain.setTargetAtTime(0.3 + voice.drive * 0.35, t, 0.1);
+      e.jitterDepth.gain.setTargetAtTime(fire * (0.004 + voice.roughness * 0.01), t, 0.05);
+      // drive harder on load and on nitro
+      e.pre.gain.setTargetAtTime(0.55 + 0.45 * thr + boost * 0.6, t, 0.06);
+      e.whine.frequency.setTargetAtTime(1800 + rpm * 2600, t, 0.06);
+      e.whineGain.gain.setTargetAtTime(boost * 0.04 + rpm * thr * voice.scream * 0.006, t, 0.1);
+      // half-order component: the uneven "lope" of a cross-plane V8 / single-pin burble
+      e.sub.frequency.setTargetAtTime(fire / 2, t, 0.035);
+      e.subGain.gain.setTargetAtTime(voice.roughness * 0.5 * (1 - 0.6 * rpm), t, 0.1);
+      e.lope.frequency.setTargetAtTime(fire / Math.max(2, voice.cylinders), t, 0.05);
+      e.lopeDepth.gain.setTargetAtTime(voice.roughness * 0.45 * (1 - rpm), t, 0.1);
+      // load: on throttle the engine opens up (brighter); off throttle it's muffled
+      e.filter.frequency.setTargetAtTime(500 + rpm * 3800 * (0.35 + 0.65 * thr) + voice.pulse * 600, t, 0.08);
+      // intake roar rises with revs and throttle (the bike's airbox howl)
+      e.intakeF.frequency.setTargetAtTime(700 + rpm * 2600, t, 0.08);
+      e.intakeG.gain.setTargetAtTime(voice.intake * (0.15 + 0.85 * rpm) * (0.3 + 0.7 * thr) * 0.5, t, 0.08);
+      // rev limiter: bouncing off the redline at full throttle
+      const limiter = rpm > 0.97 && thr > 0.9 ? (Math.floor(t * 16) % 2 ? 0.35 : 1) : 1;
+      e.gain.gain.setTargetAtTime(voice.gain * (0.55 + 0.45 * thr) * (0.7 + 0.6 * rpm) * limiter, t, limiter < 1 ? 0.005 : 0.08);
+      // upshift: a quick dip in the sound as the clutch goes in
+      if (gear > this.lastGear && thr > 0.3) {
+        e.amp.gain.cancelScheduledValues(t);
+        e.amp.gain.setValueAtTime(1, t);
+        e.amp.gain.linearRampToValueAtTime(0.35, t + 0.05);
+        e.amp.gain.linearRampToValueAtTime(1, t + 0.16);
+      }
+      this.lastGear = gear;
+      // overrun: lifting off at high revs pops and crackles for a moment
+      if (this.lastThrottle > 0.6 && thr < 0.1 && rpm > 0.45 && voice.crackle > 0) this.crackleLeft = 0.5 + rpm * 0.6;
+      this.lastThrottle = thr;
+      if (this.crackleLeft > 0) {
+        const dtA = 1 / 60;
+        this.crackleLeft -= dtA;
+        this.crackleT -= dtA;
+        if (this.crackleT <= 0 && thr < 0.1) {
+          this.crackleT = 0.03 + Math.random() * 0.12;
+          if (Math.random() < voice.crackle) this.noiseBurst(null, { gain: 0.2 + Math.random() * 0.25, dur: 0.035 + Math.random() * 0.04, type: 'lowpass', freq: 900 + Math.random() * 1600 });
+        }
+      }
+      if (car.cfg.boat) {
+        // boats: the same noise loop, low-passed, is the hull rushing through the water
+        const w = car.afloat ? Math.min(1, Math.abs(car.speed) / car.cfg.boat.maxSpeed + Math.abs(car.slip) * 0.8) : 0;
+        this.screech!.gain.gain.setTargetAtTime(w * 0.07, t, 0.15);
+        this.screech!.filter.frequency.setTargetAtTime(500 + w * 700, t, 0.2);
+      } else {
+        const sc = screechLevel(Math.abs(car.slip), Math.abs(car.speed), car.drifting) * (car.wheelsInContact >= 2 ? 1 : 0);
+        this.screech!.gain.gain.setTargetAtTime(sc * 0.09, t, 0.06);
+        this.screech!.filter.frequency.setTargetAtTime(1800 + sc * 900, t, 0.1);
+      }
+    } else {
+      this.engine.gain.gain.setTargetAtTime(0, t, 0.15);
+      this.screech!.gain.gain.setTargetAtTime(0, t, 0.1);
+    }
+    // rotor thump: your own helicopter, or the loudest one around (police helicopter overhead)
+    let rotorVol = 0, rotorRate = 11;
+    const cam = ctx.camera.position;
+    for (const h of ctx.vehicles.list) {
+      if (!h.cfg.heli || h.rotor < 0.05) continue;
+      const own = h === v;
+      const vol = (own ? 0.16 : 0.22 / (1 + h.position.distanceTo(cam) / 30)) * h.rotor;
+      if (vol > rotorVol) {
+        rotorVol = vol;
+        rotorRate = 4 + h.rotor * 9;
+      }
+    }
+    this.rotor!.gain.gain.setTargetAtTime(rotorVol, t, 0.15);
+    this.rotor!.chop.frequency.setTargetAtTime(rotorRate, t, 0.2);
+
+    // siren from the nearest police car with lights on
+    let nearest = Infinity;
+    for (const pc of ctx.police.cars) if (pc.sirenOn) nearest = Math.min(nearest, pc.position.distanceTo(ctx.camera.position));
+    // ambulances and fire engines on a call
+    for (const u of ctx.emergency.units) if (u.v.sirenOn) nearest = Math.min(nearest, u.v.position.distanceTo(ctx.camera.position));
+    if (nearest < 150) {
+      const wail = 650 + Math.sin(t * 3.2) * 250;
+      this.siren.osc.frequency.setTargetAtTime(wail, t, 0.02);
+      this.siren.gain.gain.setTargetAtTime(0.09 / (1 + nearest / 25), t, 0.1);
+    } else this.siren.gain.gain.setTargetAtTime(0, t, 0.2);
+
+    // radio: tune to a random station the first time you get in a car (until you pick one)
+    const driving = ctx.player.mode === 'driving';
+    if (this.radio) {
+      if (driving && !this.wasDriving) {
+        if (!this.radioChosen && this.radio.station < 0) this.radio.setStation(Math.floor(Math.random() * STATIONS.length));
+        if (this.radio.station >= 0) ctx.bus.emit('toast', { text: `Radio: ${this.radio.name}  (R to change)`, kind: 'info' });
+      }
+      this.radio.update(driving && !ctx.paused);
+    }
+    this.wasDriving = driving;
+
+    const rainG = ctx.interiors.inside ? 0 : ctx.env.rain * 0.08;
+    this.rain.gain.gain.setTargetAtTime(rainG, t, 0.3);
+  }
+
+  dispose(): void {
+    this.radio?.dispose();
+    void this.ac?.close();
+    this.ac = null;
+  }
+}

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <link rel="icon" href="data:," />
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sasta City</title>
+    <meta name="description" content="A browser open-world driving and action game." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <section id="title">
+      <div class="title-inner">
+        <h1><span>SASTA</span> CITY</h1>
+        <p class="tag">Open world &middot; Drive &middot; Run &middot; Shoot</p>
+        <div class="title-buttons">
+          <button id="btn-continue" hidden>Continue</button>
+          <button id="btn-play" class="primary">New game</button>
+        </div>
+        <p class="hint">WASD move &middot; Mouse look &middot; F enter/exit &middot; RMB aim &middot; LMB fire &middot; Space handbrake &middot; Esc pause</p>
+      </div>
+    </section>
+
+    <section id="loader">
+      <div class="label">Loading</div>
+      <div class="bar"><i></i></div>
+    </section>
+
+    <section id="click-to-play">
+      <div>
+        <h2>Click to play</h2>
+        <p>Your mouse will be captured. Press Esc to release it.</p>
+      </div>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

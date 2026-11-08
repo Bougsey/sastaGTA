@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.vite/
+*.log
+.DS_Store
+.claude/settings.local.json
+
+.vercel
+
+# local test artefacts (screenshots, logs from the Playwright MCP)
+.playwright-mcp/

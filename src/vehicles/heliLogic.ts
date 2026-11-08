@@ -1,0 +1,82 @@
+/**
+ * Pure arcade helicopter flight math (unit tested). No real aerodynamics: the stick sets
+ * a target velocity and the airframe eases toward it, while pitch and roll are cosmetic
+ * tilts that sell the motion.
+ * Player ("mouse flight", like modern games): the nose turns toward `yawTarget` (the camera
+ * direction), W/S = forward/back, A/D = strafe (bank) left/right, Space/Shift = up/down.
+ * Autopilot (police): no yawTarget, `steer` turns the nose directly.
+ */
+import type { HeliConfig } from './configs';
+
+export interface HeliState {
+  yaw: number;
+  /** + = nose down (flying forward) */
+  pitch: number;
+  /** + = banking right */
+  roll: number;
+}
+
+export interface HeliInput {
+  throttle: number; // 0..1 (W)
+  brake: number; // 0..1 (S)
+  steer: number; // -1..1, + = right
+  lift: number; // -1..1, + = up
+  /** sideways flight (-1..1, + = right); player only */
+  strafe?: number;
+  /** heading to turn toward (rad, the camera's), or NaN/undefined to steer with `steer` */
+  yawTarget?: number;
+}
+
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** Turns and tilts the airframe for one step. `fwdSpeed` = current forward speed (m/s). */
+export function heliStep(s: HeliState, i: HeliInput, dt: number, cfg: HeliConfig, fwdSpeed: number): void {
+  // yaw increases toward local +X (left), so a right turn (steer > 0) lowers it
+  let turn = clamp(i.steer, -1, 1);
+  if (i.yawTarget !== undefined && Number.isFinite(i.yawTarget)) {
+    // mouse flight: swing the nose toward the camera heading, easing in near it
+    const diff = wrap(i.yawTarget - s.yaw);
+    turn = clamp(-diff * 2.2, -1, 1);
+  }
+  s.yaw = wrap(s.yaw - turn * cfg.yawRate * dt);
+  const strafe = clamp(i.strafe ?? 0, -1, 1);
+  const tp = 0.22 * (clamp(i.throttle, 0, 1) - clamp(i.brake, 0, 1));
+  // bank into turns at speed, and into sideways flight
+  const tr = 0.3 * turn * Math.min(1, Math.abs(fwdSpeed) / 15 + 0.25) * (i.yawTarget !== undefined ? 0.5 : 1) + 0.26 * strafe;
+  const k = 1 - Math.exp(-4 * dt);
+  s.pitch += (tp - s.pitch) * k;
+  s.roll += (tr - s.roll) * k;
+}
+
+/** Velocity the stick asks for (world space). Backwards flight is slower than forward. */
+export function heliTargetVelocity(yaw: number, i: HeliInput, cfg: HeliConfig, out: { x: number; y: number; z: number }): void {
+  const f = clamp(clamp(i.throttle, 0, 1) - clamp(i.brake, 0, 1) * 0.7, -0.35, 1) * cfg.maxSpeed;
+  // right = forward rotated -90° about Y: (-cos yaw, sin yaw)
+  const side = clamp(i.strafe ?? 0, -1, 1) * cfg.maxSpeed * 0.55;
+  out.x = Math.sin(yaw) * f - Math.cos(yaw) * side;
+  out.z = Math.cos(yaw) * f + Math.sin(yaw) * side;
+  out.y = clamp(i.lift, -1, 1) * cfg.climb;
+}
+
+/** Blend factor for easing velocity toward the target (frame-rate independent). */
+export function heliBlend(response: number, dt: number): number {
+  return 1 - Math.exp(-response * dt);
+}
+
+/**
+ * Autopilot (police helicopter): fly toward (tx, tz) and hold altitude ty. Turns first, then
+ * speeds up once roughly facing the target, slowing down close in so it hovers over it.
+ */
+export function heliAutopilot(px: number, py: number, pz: number, yaw: number, tx: number, ty: number, tz: number, out: HeliInput): void {
+  const dx = tx - px, dz = tz - pz;
+  const dist = Math.hypot(dx, dz);
+  const diff = wrap(Math.atan2(dx, dz) - yaw);
+  out.steer = dist < 4 ? 0 : clamp(-diff * 1.6, -1, 1);
+  const facing = Math.abs(diff) < 0.7;
+  out.throttle = dist < 6 ? 0 : facing ? clamp((dist - 6) / 35, 0, 1) : 0.1;
+  // well below the target altitude (e.g. a tower ahead): climb first, crawl forward
+  if (ty - py > 8) out.throttle *= 0.15;
+  out.brake = dist < 5 ? 0.4 : 0;
+  out.lift = clamp((ty - py) / 4, -1, 1);
+}

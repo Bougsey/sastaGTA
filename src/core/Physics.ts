@@ -1,0 +1,66 @@
+import type RAPIER_NS from '@dimforge/rapier3d-compat';
+
+export type Rapier = typeof RAPIER_NS;
+export type World = RAPIER_NS.World;
+export type RigidBody = RAPIER_NS.RigidBody;
+export type Collider = RAPIER_NS.Collider;
+
+/** Collision membership bits (low 16 bits of InteractionGroups are the filter). */
+export const G = {
+  STATIC: 1 << 0,
+  VEHICLE: 1 << 1,
+  PLAYER: 1 << 2,
+  DEBRIS: 1 << 3,
+  ALL: 0xffff,
+} as const;
+
+export const groups = (membership: number, filter: number): number => ((membership & 0xffff) << 16) | (filter & 0xffff);
+
+/** Thin wrapper owning the Rapier world. Loaded lazily (the WASM is large). */
+export class Physics {
+  readonly ray: RAPIER_NS.Ray;
+  /** collider handle -> owner object (Vehicle, etc.) for hit lookups */
+  readonly owners = new Map<number, unknown>();
+
+  private constructor(
+    readonly R: Rapier,
+    readonly world: World,
+  ) {
+    world.timestep = 1 / 60;
+    this.ray = new R.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
+  }
+
+  static async create(): Promise<Physics> {
+    const mod = await import('@dimforge/rapier3d-compat');
+    const R = mod.default;
+    await R.init();
+    const world = new R.World({ x: 0, y: -9.81, z: 0 });
+    return new Physics(R, world);
+  }
+
+  step(): void {
+    this.world.step();
+  }
+
+  /**
+   * Raycast that reuses one Ray object. Returns distance or -1. Writes the hit collider to `out.collider`.
+   */
+  castRay(
+    ox: number, oy: number, oz: number,
+    dx: number, dy: number, dz: number,
+    maxDist: number,
+    filter: number = groups(G.ALL, G.STATIC | G.VEHICLE),
+    out?: { collider: Collider | null },
+    excludeBody?: RigidBody,
+  ): number {
+    this.ray.origin.x = ox; this.ray.origin.y = oy; this.ray.origin.z = oz;
+    this.ray.dir.x = dx; this.ray.dir.y = dy; this.ray.dir.z = dz;
+    const hit = this.world.castRay(this.ray, maxDist, true, undefined, filter, undefined, excludeBody);
+    if (out) out.collider = hit ? hit.collider : null;
+    return hit ? hit.timeOfImpact : -1;
+  }
+
+  dispose(): void {
+    this.world.free();
+  }
+}

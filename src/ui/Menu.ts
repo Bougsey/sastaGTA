@@ -1,0 +1,228 @@
+import type { Settings } from '../core/Settings';
+
+export interface MenuCallbacks {
+  resume(): void;
+  save(): boolean;
+  load(): boolean;
+  quit(): void;
+  refillAd(): void;
+  settingsChanged(s: Settings, needsReload: boolean): void;
+  /** fills the Shop tab */
+  renderShop(panel: HTMLElement): void;
+  /** fills the Progress tab */
+  renderProgress(panel: HTMLElement): void;
+  /** fills the Jobs tab */
+  renderJobs(panel: HTMLElement): void;
+}
+
+const CONTROLS: [string, string][] = [
+  ['Move / Drive', 'W A S D  ·  Left stick'],
+  ['Look', 'Mouse  ·  Right stick'],
+  ['Sprint / Nitro (in a car)', 'Shift  ·  A'],
+  ['Jump / Handbrake (tap + steer to drift)', 'Space  ·  B / X'],
+  ['Camera view (incl. first person)', 'V  ·  R3'],
+  ['Enter / exit vehicle, doors, start a job', 'F or E  ·  Y'],
+  ['Aim (ADS), also from a car', 'Right mouse  ·  LT'],
+  ['Fire, also from a car', 'Left mouse  ·  RT'],
+  ['Reload', 'R  ·  RB'],
+  ['Pistol / Rifle / Shotgun / Next', '1 / 2 / 3 / Q / mouse wheel  ·  LB'],
+  ['Weapon wheel (slow motion)', 'Hold Tab'],
+  ['City map + waypoint', 'M'],
+  ['Photo mode (free camera, filters, save PNG)', 'O'],
+  ['Helicopter: steer (nose follows the camera)', 'Mouse'],
+  ['Helicopter: forward / back · strafe left / right', 'W S  ·  A D'],
+  ['Helicopter: up / down', 'Space  ·  Shift'],
+  ['Bike: front + rear brake · rear brake (slide)', 'S  ·  Space'],
+  ['Bike: wheelie (hold, balance with W / S) · in the air: flips / spins', 'X  ·  W S / A D'],
+  ['Parachute (while falling from height)', 'Space'],
+  ['Horn', 'H'],
+  ['Radio station (in a car)', 'R'],
+  ['Pause', 'Esc / P  ·  Start'],
+  ['Debug overlay (dev)', 'F3 / `  ·  Select'],
+];
+
+/** The rules of the city (pause menu → How to play). */
+const HELP: [string, string][] = [
+  ['Getting around', 'Walk up to any car and press F to get in (you can pull drivers out, and take police cars once they have stopped). Helicopters wait on the helipads at the edge of town (cyan on the map). Press M for the city map: click to set a waypoint and follow the purple GPS line.'],
+  ['Wanted level', 'Crimes give you stars: shooting, hurting people, stealing cars, hitting cops. More stars bring more police; at 4 stars a helicopter with a searchlight joins in, and roadblocks appear.'],
+  ['Losing the cops', 'Police only chase you while they can see you. Once they lose sight of you they search the red zone on the minimap (where they last saw you). Leave that zone and the stars drop twice as fast.'],
+  ['Switching rides', 'Police look for the car they last saw you in. Swap cars (or get out and walk) while nobody is watching and they keep hunting the old one. Up close, or after a long look, they still recognise you. The helicopter’s searchlight follows you no matter what you drive, so break line of sight: get under cover, go indoors, or outrun the spot.'],
+  ['Your garage', 'The blue bay outside your safehouse (blue on the map) is your garage: stop any car or bike on it to keep it. It waits there whenever you come back.'],
+  ['Spray & Go', 'Drive into a Spray & Go garage (green on the map) while the cops can’t see you: new paint, full repair, and the wanted level is gone. $150 plus $100 per star.'],
+  ['Jobs & story arcs', 'Orange beacons are jobs. They come in three stories (Street Cred, Harbor Business, Loud Money): finishing one job unlocks the next, and finishing a whole story pays a bonus. Finish all three to unlock The Big Score. The Jobs tab here lists everything and can set a waypoint to any open job.'],
+  ['Emergency services', 'Explosions, burning cars and people down get a 911 call: a fire engine or an ambulance drives over with lights and sirens. Firefighters hose down burning cars and wrecks, paramedics get people back on their feet, and patch you up if you’re hurt and standing close. You can steal either one (it’s a crime).'],
+  ['Street races', 'Teal beacons with a checkered band (teal on the map) are street races. Drive in with any car or bike, with no stars, and press F: you line up with three rivals, 3-2-1-GO, then hit the teal checkpoints in order (the GPS shows the way). 1st pays $800, 2nd $300, 3rd $100, plus XP. Leave your ride for over 10 s or pick up 3★ and the race is off.'],
+  ['Police tactics','Some cruisers don’t chase you: they race down side streets to the next junction you’re heading for and park across it. Turn off early, or ram through (it hurts).'],
+  ['Photo mode', 'Press O anywhere: the game freezes and you get a free camera. WASD + mouse to move, Q/E down/up, wheel to zoom, Z/X to tilt, F for filters, [ and ] for time of day, Space saves a PNG to your downloads.'],
+  ['Boats & the harbor', 'South of the seawall is the bay. Two piers (white blips on the map) have speedboats moored beside them. Hold Space while turning to power-slide. Far out on the water the cops on shore lose you, but from 2★ a harbor patrol boat comes after you. Fall in and you swim: Space climbs out next to a pier, the seawall or the island. Cars that go off the end of a pier sink.'],
+  ['Motorbike', 'There’s a bike next to your starting car. S squeezes both brakes (the nose dives, at the limit the rear lifts), Space is the rear brake: lock it with some steering and the back steps out into a slide, then feed the throttle to power out. Grip is shared between turning and braking: grab a fistful of front brake while leaned over and the front tucks, you go down and get thrown. Brake before the corner. Full throttle off the line pulls a wheelie. Get back on a fallen bike to pick it up.'],
+  ['Bike stunts', 'Hold X to pull a wheelie: the throttle lifts the front, the brake drops it. Balance it and the distance pays out, but lean back too far and you loop it. Off a jump, hold W for a front flip, S (or X) for a backflip, A/D to spin. Land on your wheels to get paid; land on your head and you go flying. Crashes throw you clear: you tumble, lie there a moment and get back up.'],
+  ['Parachute & big jumps', 'Falling from height (out of a helicopter, off the tallest tower)? Press Space to open your parachute: it slows you to a gentle sink, W glides faster, S flares, A/D steer. Launch anything off a ramp fast enough and time slows down for a moment mid-air.'],
+  ['Stunt park & unique jumps', 'The stunt park (pink on the map) fills the grass strip north-west of town: kickers, a mega ramp over a gap, a half-pipe, a canyon gap, a table-top, a quarter-pipe and a banked turn linking the two lanes. Ramps with pink flags are unique stunt jumps (seven in all, some out on the other grass strips): hit one fast enough, fly, and land in the right spot (past the gap) for a cash and XP bonus. The flags turn green once done.'],
+  ['Helicopter', 'The mouse flies it: the nose turns to wherever you look. W/S forward and back, A/D slide sideways, Space/Shift climb and descend. Altitude shows under the speedometer. Jumping out up high hurts: falls of more than about 3–4 m cost health, and much over 15 m is fatal.'],
+  ['Damage', 'Cars wear down in stages: lights shatter, bumpers drop, the hood and trunk come loose and fly off. Smoke means the engine is struggling; fire means get out now.'],
+  ['Weapons', 'Hold Tab for the weapon wheel (or use 1/2/3, Q, the mouse wheel). Downed cops and armed people drop their guns: walk over them to grab them. Hold right mouse in a car to aim out of the window.'],
+  ['XP, coins and secrets', 'Drifts, jumps, escapes, jobs and wrecks give XP. Each level pays coins for the Shop. There are 12 secret achievements and 10 hidden coin stashes: corners of the map, mid-air over the big jumps, and one on the tallest roof in town.'],
+  ['Jobs', 'Orange markers start jobs: races, deliveries, an insurance scam and a heat challenge. Cash rewards, with a bonus for being quick.'],
+];
+
+/** Pause menu with Settings and Controls tabs. */
+export class Menu {
+  readonly root: HTMLDivElement;
+  private panel: HTMLDivElement;
+  private open = false;
+
+  constructor(container: HTMLElement, private settings: Settings, private cb: MenuCallbacks) {
+    this.root = document.createElement('div');
+    this.root.className = 'menu';
+    this.root.innerHTML = `
+      <div class="menu-card">
+        <h2>Paused</h2>
+        <nav>
+          <button data-tab="main" class="active">Game</button>
+          <button data-tab="jobs">Jobs</button>
+          <button data-tab="progress">Progress</button>
+          <button data-tab="help">How to play</button>
+          <button data-tab="shop">Shop</button>
+          <button data-tab="settings">Settings</button>
+          <button data-tab="controls">Controls</button>
+        </nav>
+        <div class="menu-panel"></div>
+      </div>`;
+    container.appendChild(this.root);
+    this.panel = this.root.querySelector('.menu-panel')!;
+    this.root.querySelector('nav')!.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest('button');
+      if (!b) return;
+      this.root.querySelectorAll('nav button').forEach((x) => x.classList.toggle('active', x === b));
+      this.show(b.dataset.tab as 'main' | 'jobs' | 'progress' | 'help' | 'shop' | 'settings' | 'controls');
+    });
+    this.show('main');
+  }
+
+  get isOpen(): boolean {
+    return this.open;
+  }
+
+  setOpen(o: boolean): void {
+    this.open = o;
+    this.root.classList.toggle('show', o);
+    if (o) {
+      this.root.querySelectorAll('nav button').forEach((x, i) => x.classList.toggle('active', i === 0));
+      this.show('main');
+    }
+  }
+
+  private flash(msg: string): void {
+    const f = this.panel.querySelector('.menu-flash');
+    if (f) {
+      f.textContent = msg;
+      f.classList.add('show');
+      setTimeout(() => f.classList.remove('show'), 1600);
+    }
+  }
+
+  private show(tab: 'main' | 'jobs' | 'progress' | 'help' | 'shop' | 'settings' | 'controls'): void {
+    const s = this.settings;
+    if (tab === 'jobs') {
+      this.cb.renderJobs(this.panel);
+      return;
+    }
+    if (tab === 'help') {
+      this.panel.innerHTML = `<div class="help">${HELP.map(([h, p]) => `<h3>${h}</h3><p>${p}</p>`).join('')}</div>`;
+      return;
+    }
+    if (tab === 'progress') {
+      this.cb.renderProgress(this.panel);
+      return;
+    }
+    if (tab === 'shop') {
+      this.cb.renderShop(this.panel);
+      return;
+    }
+    if (tab === 'main') {
+      this.panel.innerHTML = `
+        <div class="menu-buttons">
+          <button data-a="resume" class="primary">Resume</button>
+          <button data-a="save">Save game</button>
+          <button data-a="load">Load last save</button>
+          <button data-a="ad">▶ Watch ad &middot; refill ammo</button>
+          <button data-a="quit">Quit to title</button>
+        </div>
+        <div class="menu-flash"></div>`;
+      this.panel.querySelector('.menu-buttons')!.addEventListener('click', (e) => {
+        const a = (e.target as HTMLElement).closest('button')?.dataset.a;
+        if (a === 'resume') this.cb.resume();
+        else if (a === 'save') this.flash(this.cb.save() ? 'Saved.' : 'Saving failed (storage blocked?)');
+        else if (a === 'load') this.flash(this.cb.load() ? 'Loaded.' : 'No save found.');
+        else if (a === 'ad') {
+          this.cb.refillAd();
+          this.flash('Ammo refilled (placeholder ad)');
+        } else if (a === 'quit') this.cb.quit();
+      });
+    } else if (tab === 'settings') {
+      this.panel.innerHTML = `
+        <form class="menu-settings">
+          <label>Graphics quality
+            <select name="quality">
+              <option value="auto">Auto (detect my device)</option>
+              <option value="low">Low (fastest)</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" name="dynamicResolution"> Dynamic resolution (keeps FPS smooth)</label>
+          <label>Field of view <span data-o="fov"></span><input type="range" name="fov" min="55" max="90" step="1"></label>
+          <label>Mouse sensitivity <span data-o="mouseSensitivity"></span><input type="range" name="mouseSensitivity" min="0.2" max="3" step="0.05"></label>
+          <label class="check"><input type="checkbox" name="invertY"> Invert Y axis</label>
+          <label>Volume <span data-o="volume"></span><input type="range" name="volume" min="0" max="1" step="0.05"></label>
+          <label>Weather
+            <select name="weather">
+              <option value="auto">Dynamic</option><option value="clear">Clear</option><option value="rain">Rain</option><option value="fog">Fog</option>
+            </select>
+          </label>
+          <label>Day length <span data-o="timeScale"></span><input type="range" name="timeScale" min="0" max="10" step="0.5"></label>
+          <label class="check"><input type="checkbox" name="showFps"> Show FPS</label>
+          <p class="hint">Quality changes apply after a reload of the city (the game restarts from your last save point).</p>
+        </form>`;
+      const form = this.panel.querySelector('form')!;
+      const q = (n: string) => form.elements.namedItem(n) as HTMLInputElement | HTMLSelectElement;
+      q('quality').value = s.qualityMode;
+      (q('dynamicResolution') as HTMLInputElement).checked = s.dynamicResolution;
+      q('fov').value = String(s.fov);
+      q('mouseSensitivity').value = String(s.mouseSensitivity);
+      (q('invertY') as HTMLInputElement).checked = s.invertY;
+      q('volume').value = String(s.volume);
+      q('weather').value = s.weather;
+      q('timeScale').value = String(s.timeScale);
+      (q('showFps') as HTMLInputElement).checked = s.showFps;
+      const label = () => {
+        form.querySelector('[data-o="fov"]')!.textContent = `${s.fov}°`;
+        form.querySelector('[data-o="mouseSensitivity"]')!.textContent = s.mouseSensitivity.toFixed(2);
+        form.querySelector('[data-o="volume"]')!.textContent = `${Math.round(s.volume * 100)}%`;
+        form.querySelector('[data-o="timeScale"]')!.textContent = s.timeScale === 0 ? 'frozen' : `${Math.round(24 / s.timeScale)} min`;
+      };
+      label();
+      form.addEventListener('input', () => {
+        const prevQuality = s.qualityMode;
+        s.qualityMode = q('quality').value as Settings['qualityMode'];
+        s.dynamicResolution = (q('dynamicResolution') as HTMLInputElement).checked;
+        s.fov = Number(q('fov').value);
+        s.mouseSensitivity = Number(q('mouseSensitivity').value);
+        s.invertY = (q('invertY') as HTMLInputElement).checked;
+        s.volume = Number(q('volume').value);
+        s.weather = q('weather').value as Settings['weather'];
+        s.timeScale = Number(q('timeScale').value);
+        s.showFps = (q('showFps') as HTMLInputElement).checked;
+        label();
+        this.cb.settingsChanged(s, prevQuality !== s.qualityMode);
+      });
+    } else {
+      this.panel.innerHTML = `<table class="menu-controls">${CONTROLS.map(([a, k]) => `<tr><td>${a}</td><td>${k}</td></tr>`).join('')}</table>`;
+    }
+  }
+
+  dispose(): void {
+    this.root.remove();
+  }
+}

@@ -1,0 +1,237 @@
+import { report, type ServiceKind } from '../ai/emergencyLogic';
+import * as THREE from 'three';
+import type { GameContext, DebugFlags } from './GameContext';
+import { VEHICLE_CONFIGS } from '../vehicles/configs';
+import { addCrime, clearWanted } from '../ai/wanted';
+import { DISTRICT_NAMES, type DistrictId } from '../world/CityGen';
+
+/**
+ * Dev-only debug overlay: FPS/perf counters, feature toggles, spawners.
+ * Enabled in dev builds (F3 / backtick) or with ?debug=1 in any build.
+ */
+export class Debug {
+  readonly root: HTMLDivElement;
+  private fpsEl: HTMLDivElement;
+  private statsEl: HTMLPreElement;
+  private visible = false;
+  private frames = 0;
+  private acc = 0;
+  fps = 0;
+  private lines: THREE.LineSegments | null = null;
+  readonly allowed: boolean;
+
+  constructor(private ctx: GameContext, container: HTMLElement, startVisible: boolean) {
+    this.allowed = import.meta.env.DEV || startVisible;
+    this.root = document.createElement('div');
+    this.root.className = 'debug';
+    this.root.innerHTML = `
+      <div id="debug-fps" class="debug-fps">-- fps</div>
+      <div class="debug-panel">
+        <pre class="debug-stats"></pre>
+        <div class="debug-row">${(['godMode', 'infiniteAmmo', 'noPolice', 'noIntercept', 'freezeTime', 'physicsLines'] as (keyof DebugFlags)[])
+          .map((k) => `<label><input type="checkbox" data-flag="${k}"> ${k}</label>`)
+          .join('')}</div>
+        <div class="debug-row">Spawn: ${Object.keys(VEHICLE_CONFIGS).map((k) => `<button data-spawn="${k}">${k}</button>`).join('')}</div>
+        <div class="debug-row">Wanted: <button data-w="+">+★</button><button data-w="0">clear</button>
+          Weather: <button data-weather="clear">clear</button><button data-weather="rain">rain</button><button data-weather="fog">fog</button></div>
+        <div class="debug-row">Jobs: ${ctx.missions.defs.map((m) => `<button data-mission="${m.id}">${m.title}</button>`).join('')}<button data-mission-skip>skip obj</button><button data-mission-fail>fail</button></div>
+        <div class="debug-row">Races: <button data-race>start race</button><button data-race-abort>abort race</button></div>
+        <div class="debug-row">Stunts: <button data-nitro>fill nitro</button><button data-stuntpark>go to stunt park</button><button data-sjnext>next stunt jump (at speed)</button><button data-sjzones>jump zones</button><button data-sjreset>reset stunt jumps</button></div>
+        <div class="debug-row">Shop: <button data-coins>+100 coins</button> Props: <button data-unbreak>restore streetlights</button> Camera: <button data-camview>next view</button> Radio: <button data-radio>next station</button></div>
+        <div class="debug-row">Pickups: <button data-pickup="cash">cash</button><button data-pickup="health">health</button><button data-pickup="ammo">ammo</button><button data-pickup="weapon">shotgun drop</button></div>
+        <div class="debug-row">Car: <button data-repair>repair</button><button data-smash>smash front</button><button data-garage>go to respray</button> Progress: <button data-xp>+500 XP</button><button data-stash>go to a stash</button> Air: <button data-helipad>go to helipad</button><button data-map>open map</button><button data-garage2>go to garage</button> Sea: <button data-pier>go to pier</button><button data-island>go to island</button> 911: <button data-svc="fire">fire call</button><button data-svc="medical">medic call</button> <button data-skids>wipe skid marks</button></div>
+        <div class="debug-row">Time <input type="range" min="0" max="24" step="0.25" data-time></div>
+        <div class="debug-row">Teleport: ${(Object.keys(DISTRICT_NAMES) as DistrictId[]).map((d) => `<button data-tp="${d}">${DISTRICT_NAMES[d]}</button>`).join('')}</div>
+      </div>`;
+    container.appendChild(this.root);
+    this.fpsEl = this.root.querySelector('.debug-fps')!;
+    this.statsEl = this.root.querySelector('.debug-stats')!;
+    this.root.addEventListener('change', (e) => {
+      const t = e.target as HTMLInputElement;
+      if (t.dataset.flag) ctx.debug[t.dataset.flag as keyof DebugFlags] = t.checked;
+    });
+    this.root.addEventListener('input', (e) => {
+      const t = e.target as HTMLInputElement;
+      if (t.dataset.time !== undefined) ctx.env.timeOfDay = Number(t.value);
+    });
+    this.root.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest('button');
+      if (!b) return;
+      if (b.dataset.spawn) this.queue(() => this.spawnVehicle(b.dataset.spawn!));
+      if (b.dataset.w === '+') {
+        addCrime(ctx.wanted, 'copAssault', 1.5);
+        ctx.bus.emit('wantedChanged', { stars: ctx.wanted.stars });
+      }
+      if (b.dataset.w === '0') clearWanted(ctx.wanted);
+      if (b.dataset.weather) {
+        ctx.settings.weather = b.dataset.weather as 'clear';
+      }
+      if (b.dataset.nitro !== undefined) ctx.stunts.state.nitro = 1;
+      if (b.dataset.coins !== undefined) ctx.player.coins += 100;
+      if (b.dataset.xp !== undefined) ctx.bus.emit('xp', { amount: 500, label: 'Debug' });
+      if (b.dataset.repair !== undefined) ctx.player.vehicle?.repair();
+      if (b.dataset.smash !== undefined) {
+        const v = ctx.player.vehicle;
+        if (v) {
+          v.breakParts(0, 1, 30);
+          v.applyDamage(15, true);
+        }
+      }
+      if (b.dataset.garage !== undefined) this.queue(() => {
+        const g = ctx.respray.defs[0];
+        // line up 25 m in front of the open side, facing in
+        const x = g.x + Math.sin(g.yaw) * 25, z = g.z + Math.cos(g.yaw) * 25;
+        const pv = ctx.player.inVehicle ? ctx.player.vehicle : null;
+        if (pv) pv.placeAt(x, 1.2, z, g.yaw + Math.PI);
+        else ctx.player.teleport(x, z);
+      });
+      if (b.dataset.helipad !== undefined) this.queue(() => {
+        const pad = ctx.helipads.pads[0];
+        if (!ctx.player.inVehicle) ctx.player.teleport(pad.x + 2.5, pad.z);
+      });
+      if (b.dataset.map !== undefined) ctx.map.setOpen(true);
+      if (b.dataset.skids !== undefined) ctx.skids.clear();
+      if (b.dataset.svc) this.queue(() => {
+        // a call 25 m ahead of the player that's already waited out the response delay
+        const p = ctx.player.position;
+        const y = ctx.cameraRig.yaw;
+        report(ctx.emergency.dispatch, b.dataset.svc as ServiceKind, p.x + Math.sin(y) * 25, p.z + Math.cos(y) * 25, ctx.time - 30);
+      });
+      if (b.dataset.pier !== undefined) this.queue(() => {
+        const p = ctx.city.harbor.piers[0];
+        if (ctx.player.inVehicle) return;
+        ctx.player.teleport(p.x, p.z0 + 12);
+      });
+      if (b.dataset.island !== undefined) this.queue(() => {
+        const is = ctx.city.harbor.island;
+        if (ctx.player.inVehicle) return;
+        ctx.player.teleport(is.x - 6, is.z + 6, is.top);
+      });
+      if (b.dataset.garage2 !== undefined) this.queue(() => {
+        const s = ctx.garage.spot;
+        if (!s) return;
+        const pv = ctx.player.inVehicle ? ctx.player.vehicle : null;
+        if (pv) pv.placeAt(s.x, 1, s.z, s.yaw);
+        else ctx.player.teleport(s.x + 3, s.z);
+      });
+      if (b.dataset.stash !== undefined) this.queue(() => {
+        const it = ctx.pickups.items.find((p) => p.active && p.kind === 'coin' && p.y < 1);
+        if (it) ctx.player.teleport(it.x + 3, it.z);
+      });
+      if (b.dataset.unbreak !== undefined) {
+        ctx.breakables.restoreAll();
+        ctx.streetProps.restoreAll();
+      }
+      if (b.dataset.camview !== undefined) ctx.cameraRig.cycleView();
+      if (b.dataset.radio !== undefined) ctx.hud.toast(ctx.audio.radioNext(), 'info');
+      if (b.dataset.stuntpark !== undefined) this.queue(() => ctx.stuntPark.debugGotoPark());
+      if (b.dataset.sjnext !== undefined) this.queue(() => ctx.stuntPark.debugNextJump());
+      if (b.dataset.sjzones !== undefined) ctx.stuntPark.toggleZones();
+      if (b.dataset.sjreset !== undefined) ctx.stuntPark.debugReset();
+      if (b.dataset.pickup) {
+        const p = ctx.player.position;
+        const yaw = ctx.cameraRig.yaw;
+        const it = ctx.pickups.spawn(b.dataset.pickup as 'cash', p.x + Math.sin(yaw) * 4, p.y, p.z + Math.cos(yaw) * 4, b.dataset.pickup === 'health' ? 25 : b.dataset.pickup === 'cash' ? 100 : 1);
+        if (it && b.dataset.pickup === 'weapon') it.tag = 2; // shotgun
+      }
+      if (b.dataset.mission) ctx.missions.start(b.dataset.mission);
+      if (b.dataset.race !== undefined) this.queue(() => ctx.races.debugStart());
+      if (b.dataset.raceAbort !== undefined) this.queue(() => ctx.races.debugAbort());
+      if (b.dataset.missionSkip !== undefined) ctx.missions.skipObjective();
+      if (b.dataset.missionFail !== undefined) ctx.missions.abort();
+      if (b.dataset.tp) this.queue(() => this.teleport(b.dataset.tp as DistrictId));
+    });
+    this.setVisible(startVisible && this.allowed);
+  }
+
+  /** actions that touch physics run on the next fixed step */
+  private pending: (() => void)[] = [];
+  private queue(fn: () => void): void {
+    this.pending.push(fn);
+  }
+  fixedUpdate(): void {
+    while (this.pending.length) this.pending.shift()!();
+  }
+
+  private spawnVehicle(id: string): void {
+    const p = this.ctx.player;
+    const yaw = this.ctx.cameraRig.yaw;
+    const x = p.position.x + Math.sin(yaw) * 6, z = p.position.z + Math.cos(yaw) * 6;
+    this.ctx.vehicles.spawn(id, x, z, yaw + Math.PI / 2);
+  }
+
+  private teleport(d: DistrictId): void {
+    const L = this.ctx.layout;
+    const b = L.blocks.find((bb) => bb.district === d);
+    if (!b) return;
+    if (this.ctx.player.inVehicle && this.ctx.player.vehicle) {
+      this.ctx.player.vehicle.placeAt(b.minX - L.roadWidth / 4, 1.2, (b.minZ + b.maxZ) / 2, 0);
+    } else this.ctx.player.teleport(b.minX - L.roadWidth / 2 + 2, (b.minZ + b.maxZ) / 2);
+    this.ctx.interiors.reset();
+  }
+
+  toggle(): void {
+    if (this.allowed) this.setVisible(!this.visible);
+  }
+
+  setVisible(v: boolean): void {
+    this.visible = v;
+    this.root.classList.toggle('show', v);
+  }
+
+  update(dt: number): void {
+    this.frames++;
+    this.acc += dt;
+    if (this.acc >= 0.5) {
+      this.fps = this.frames / this.acc;
+      this.frames = 0;
+      this.acc = 0;
+      const showFps = this.visible || this.ctx.settings.showFps;
+      this.fpsEl.style.display = showFps ? '' : 'none';
+      this.fpsEl.textContent = `${this.fps.toFixed(0)} fps`;
+      if (this.visible) {
+        const ctx = this.ctx;
+        const info = ctx.renderer.info;
+        const p = ctx.player.position;
+        const g = (window as unknown as { __game?: { dynRes: { scale: number } } }).__game;
+        this.statsEl.textContent = [
+          `render scale ${g ? Math.round(g.dynRes.scale * 100) : 100}%  quality ${this.ctx.settings.quality} (${this.ctx.settings.qualityMode})`,
+          `frame ${(1000 / Math.max(1, this.fps)).toFixed(1)} ms  calls ${info.render.calls}  tris ${(info.render.triangles / 1000).toFixed(0)}k`,
+          `bodies ${ctx.physics.world.bodies.len()}  colliders ${ctx.physics.world.colliders.len()}`,
+          `vehicles ${ctx.vehicles.list.length} (traffic ${ctx.traffic.cars.length}, police ${ctx.police.cars.length})  peds ${ctx.peds.activeCount}`,
+          `wanted ★${ctx.wanted.stars} heat ${ctx.wanted.heat.toFixed(0)} unseen ${ctx.wanted.unseenTime.toFixed(1)}s seen ${ctx.wanted.seen}`,
+          `pos ${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}  mode ${ctx.player.mode}`,
+          `time ${ctx.env.timeOfDay.toFixed(2)}h  weather ${ctx.env.weather}  wet ${ctx.env.wet.toFixed(2)}`,
+          ctx.player.vehicle ? `speed ${(ctx.player.vehicle.speed * 3.6).toFixed(0)} km/h  hp ${ctx.player.vehicle.health.toFixed(0)}` : '',
+        ].join('\n');
+      }
+    }
+    this.updateLines();
+  }
+
+  private updateLines(): void {
+    const on = this.ctx.debug.physicsLines;
+    if (!on) {
+      if (this.lines) this.lines.visible = false;
+      return;
+    }
+    const buf = this.ctx.physics.world.debugRender();
+    if (!this.lines) {
+      this.lines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, depthTest: true }));
+      this.lines.frustumCulled = false;
+      this.ctx.scene.add(this.lines);
+    }
+    this.lines.visible = true;
+    const g = this.lines.geometry;
+    g.setAttribute('position', new THREE.BufferAttribute(buf.vertices, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(buf.colors, 4));
+  }
+
+  dispose(): void {
+    this.root.remove();
+    if (this.lines) {
+      this.ctx.scene.remove(this.lines);
+      this.lines.geometry.dispose();
+    }
+  }
+}

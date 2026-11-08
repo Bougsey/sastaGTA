@@ -1,0 +1,802 @@
+import * as THREE from 'three';
+import type { GameContext } from '../core/GameContext';
+import { G, groups } from '../core/Physics';
+import { insideBuilding, type Block } from '../world/CityGen';
+import { baseMatrix, computePose, copAppearance, newPartMatrices, newPose, PART_COLOR, PARTS, partGeometry, PLAYER_APPEARANCE, randomAppearance, RigEvaluator, type Appearance, type CharacterVisual, type PartName } from '../character/CharacterRig';
+import { createNpcVisual, hasCharacterModel } from '../character/CharacterAssets';
+import { explosionDamage } from '../vehicles/damage';
+import { pushOutOfBox } from '../world/breakLogic';
+import { policeBudget } from './wanted';
+
+type PedState = 'wander' | 'idle' | 'flee' | 'fight' | 'dead';
+const CURB_Y = 0.18;
+
+interface Ped {
+  active: boolean;
+  role: 'civ' | 'cop';
+  state: PedState;
+  x: number; z: number; y: number;
+  px: number; pz: number; py: number;
+  yaw: number;
+  speed: number;
+  health: number;
+  armed: boolean;
+  brave: boolean;
+  block: number;
+  corner: number;
+  dir: 1 | -1;
+  tx: number; tz: number;
+  crossing: boolean;
+  timer: number;
+  fireCd: number;
+  threatX: number; threatZ: number;
+  phase: number;
+  deadTime: number;
+  vx: number; vz: number; vy: number;
+  /** airborne flip (rad) + rate, and sideways roll, after being hit */
+  tumble: number; tumbleVel: number; roll: number;
+  /** seconds since a car last hit this ped (stops one car re-hitting every step) */
+  hitCd: number;
+  reportTimer: number;
+  losTimer: number;
+  hasLos: boolean;
+  app: Appearance;
+  visual: CharacterVisual | null;
+}
+
+
+const _zero = new THREE.Matrix4().makeScale(0, 0, 0);
+const _pm = new THREE.Matrix4();
+const _frustum = new THREE.Frustum();
+const _sphere = new THREE.Sphere();
+const _hk = [0, 0];
+/** procedural peds are drawn out to this distance (m) */
+const PED_VIEW = 170;
+const _c = new THREE.Color();
+const _v = new THREE.Vector3();
+const _v2 = new THREE.Vector3();
+const _hitDir = new THREE.Vector3();
+const _sep = { x: 0, z: 0 };
+const _q = new THREE.Quaternion();
+const _muzzle = new THREE.Vector3();
+
+export class Pedestrians {
+  readonly peds: Ped[] = [];
+  /** instanced body parts (procedural humans); hair has one mesh per style */
+  private meshes = {} as Record<PartName, THREE.InstancedMesh>;
+  private hairMeshes: THREE.InstancedMesh[] = [];
+  private mats = newPartMatrices();
+  private base = new THREE.Matrix4();
+  private pose = newPose();
+  private rig = new RigEvaluator();
+  private time = 0;
+  /** true when a rigged .glb replaces the procedural humans */
+  private skinned = hasCharacterModel();
+  private material: THREE.MeshStandardMaterial;
+  private capacity: number;
+  private offs: (() => void)[] = [];
+  private spawnTimer = 0;
+  private lastShotsReport = -99;
+  copsSeePlayer = false;
+  /** peds drawn last frame (debug overlay) */
+  drawn = 0;
+
+  constructor(private ctx: GameContext) {
+    this.capacity = ctx.quality.pedCount + 14;
+    this.material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 });
+    const makeMesh = (geo: THREE.BufferGeometry) => {
+      const mesh = new THREE.InstancedMesh(geo, this.material, this.capacity);
+      mesh.castShadow = true;
+      mesh.frustumCulled = false; // instances span the whole city
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      for (let i = 0; i < this.capacity; i++) {
+        mesh.setMatrixAt(i, _zero);
+        mesh.setColorAt(i, _c.setHex(0xffffff));
+      }
+      ctx.scene.add(mesh);
+      return mesh;
+    };
+    if (!this.skinned) {
+      for (const p of PARTS) if (p !== 'hair') this.meshes[p] = makeMesh(partGeometry(p));
+      for (const style of [0, 1]) this.hairMeshes.push(makeMesh(partGeometry('hair', style)));
+    }
+    for (let i = 0; i < this.capacity; i++) this.peds.push(this.blank());
+    this.offs.push(
+      ctx.bus.on('noise', (e) => this.onNoise(e.position, e.radius, e.byPlayer)),
+      ctx.bus.on('explosion', (e) => this.onExplosion(e.position, e.radius, e.damage, e.byPlayer)),
+    );
+  }
+
+  private blank(): Ped {
+    return {
+      active: false, role: 'civ', state: 'wander', x: 0, z: 0, y: CURB_Y, px: 0, pz: 0, py: CURB_Y, yaw: 0, speed: 0, health: 40,
+      armed: false, brave: false, block: 0, corner: 0, dir: 1, tx: 0, tz: 0, crossing: false, timer: 0, fireCd: 0,
+      threatX: 0, threatZ: 0, phase: 0, deadTime: 0, vx: 0, vz: 0, vy: 0, tumble: 0, tumbleVel: 0, roll: 0, hitCd: 0, reportTimer: -1, losTimer: 0, hasLos: false,
+      app: PLAYER_APPEARANCE, visual: null,
+    };
+  }
+
+  // ------------------------------------------------------------ helpers
+  private cornerOf(b: Block, corner: number, out: THREE.Vector3): THREE.Vector3 {
+    const inset = this.ctx.layout.sidewalk / 2;
+    const xs = corner === 0 || corner === 3 ? b.minX + inset : b.maxX - inset;
+    const zs = corner === 0 || corner === 1 ? b.minZ + inset : b.maxZ - inset;
+    return out.set(xs, CURB_Y, zs);
+  }
+
+  /** Applies a ped's appearance (instanced colors, or a skinned visual in .glb mode). */
+  private setAppearance(i: number, p: Ped, prev: Ped): void {
+    if (this.skinned) {
+      // one skinned visual per slot, reused across spawns
+      p.visual = prev.visual ?? createNpcVisual(p.app);
+      if (p.visual && !prev.visual) this.ctx.scene.add(p.visual.root);
+      return;
+    }
+    for (const part of PARTS) {
+      if (part === 'hair') continue;
+      const m = this.meshes[part];
+      m.setColorAt(i, _c.setHex(p.app[PART_COLOR[part]]));
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    }
+    for (const hm of this.hairMeshes) {
+      hm.setColorAt(i, _c.setHex(p.app.hair));
+      if (hm.instanceColor) hm.instanceColor.needsUpdate = true;
+    }
+  }
+
+  private freeSlot(): number {
+    for (let i = 0; i < this.peds.length; i++) if (!this.peds[i].active) return i;
+    return -1;
+  }
+
+  spawnCivilian(blockIdx: number, corner: number): number {
+    const i = this.freeSlot();
+    if (i < 0) return -1;
+    const b = this.ctx.layout.blocks[blockIdx];
+    const p = this.blank();
+    p.active = true;
+    p.role = 'civ';
+    p.block = blockIdx;
+    p.corner = corner;
+    p.dir = Math.random() < 0.5 ? 1 : -1;
+    this.cornerOf(b, corner, _v);
+    const next = this.cornerOf(b, (corner + p.dir + 4) % 4, _v2);
+    const t = Math.random();
+    p.x = _v.x + (next.x - _v.x) * t;
+    p.z = _v.z + (next.z - _v.z) * t;
+    p.corner = (corner + p.dir + 4) % 4;
+    p.tx = next.x;
+    p.tz = next.z;
+    p.px = p.x; p.pz = p.z;
+    p.health = 40;
+    p.armed = Math.random() < 0.12;
+    p.brave = p.armed || Math.random() < 0.05;
+    p.app = randomAppearance();
+    p.speed = 1.2 + Math.random() * 0.5;
+    p.phase = Math.random() * 6;
+    this.setAppearance(i, p, this.peds[i]);
+    this.peds[i] = p;
+    return i;
+  }
+
+  spawnCop(x: number, z: number): number {
+    const i = this.freeSlot();
+    if (i < 0) return -1;
+    const p = this.blank();
+    p.active = true;
+    p.role = 'cop';
+    p.state = 'fight';
+    p.x = p.px = x;
+    p.z = p.pz = z;
+    p.y = p.py = 0;
+    p.health = 70;
+    p.armed = true;
+    p.brave = true;
+    p.app = copAppearance();
+    p.fireCd = 1 + Math.random();
+    this.setAppearance(i, p, this.peds[i]);
+    this.peds[i] = p;
+    return i;
+  }
+
+  /** Carjacked driver: pops out at the door and runs. */
+  spawnFleeing(x: number, z: number, fromX: number, fromZ: number): void {
+    const L = this.ctx.layout;
+    const idx = this.nearestBlock(x, z);
+    const i = this.spawnCivilian(idx, 0);
+    if (i < 0) return;
+    const p = this.peds[i];
+    p.x = p.px = x;
+    p.z = p.pz = z;
+    p.y = p.py = 0;
+    p.armed = false;
+    this.flee(p, fromX, fromZ, 8);
+    void L;
+  }
+
+  get activeCount(): number {
+    let n = 0;
+    for (const p of this.peds) if (p.active) n++;
+    return n;
+  }
+
+  get copCount(): number {
+    let n = 0;
+    for (const p of this.peds) if (p.active && p.role === 'cop' && p.state !== 'dead') n++;
+    return n;
+  }
+
+  private nearestBlock(x: number, z: number): number {
+    let best = 0, bd = Infinity;
+    this.ctx.layout.blocks.forEach((b, k) => {
+      const cx = Math.max(b.minX, Math.min(b.maxX, x));
+      const cz = Math.max(b.minZ, Math.min(b.maxZ, z));
+      const d = (cx - x) ** 2 + (cz - z) ** 2;
+      if (d < bd) { bd = d; best = k; }
+    });
+    return best;
+  }
+
+  private flee(p: Ped, fromX: number, fromZ: number, time: number): void {
+    if (p.state === 'dead') return;
+    p.state = 'flee';
+    p.threatX = fromX;
+    p.threatZ = fromZ;
+    p.timer = time + Math.random() * 3;
+    p.speed = 5.5 + Math.random() * 1.5;
+    p.crossing = false;
+  }
+
+  // ------------------------------------------------------------ events
+  private onNoise(pos: THREE.Vector3, radius: number, byPlayer: boolean): void {
+    if (!byPlayer) return;
+    let witnesses = 0;
+    for (const p of this.peds) {
+      if (!p.active || p.state === 'dead') continue;
+      const d = Math.hypot(p.x - pos.x, p.z - pos.z);
+      if (d > radius) continue;
+      witnesses++;
+      this.react(p, pos.x, pos.z);
+    }
+    // A burst of gunfire counts as one incident (at most one report per 1.5 s)
+    if (witnesses > 0 && this.ctx.time - this.lastShotsReport > 1.5) {
+      this.lastShotsReport = this.ctx.time;
+      this.ctx.bus.emit('crime', { type: 'shotsFired', position: pos });
+    }
+  }
+
+  private react(p: Ped, fromX: number, fromZ: number): void {
+    if (p.role === 'cop') {
+      p.state = 'fight';
+      return;
+    }
+    if (p.armed && p.brave && Math.random() < 0.7) {
+      p.state = 'fight';
+      p.timer = 12;
+      p.fireCd = 0.6 + Math.random();
+    } else if (p.state !== 'flee') {
+      this.flee(p, fromX, fromZ, 7);
+      if (p.reportTimer < 0 && Math.random() < 0.2) p.reportTimer = 3 + Math.random() * 3;
+    }
+  }
+
+  private onExplosion(pos: THREE.Vector3, radius: number, dmg: number, byPlayer: boolean): void {
+    for (let i = 0; i < this.peds.length; i++) {
+      const p = this.peds[i];
+      if (!p.active) continue;
+      const d = Math.hypot(p.x - pos.x, p.z - pos.z);
+      const hurt = explosionDamage(d, radius, dmg);
+      if (hurt > 0 && p.state !== 'dead') {
+        _v.set(p.x - pos.x, 0, p.z - pos.z).normalize();
+        this.damage(i, hurt, _v, byPlayer);
+        p.vx = _v.x * 9;
+        p.vz = _v.z * 9;
+        p.vy = 6;
+        p.tumbleVel = (Math.random() < 0.5 ? -1 : 1) * (5 + Math.random() * 4);
+        p.roll = (Math.random() - 0.5) * 1.2;
+      } else if (d < radius * 4 && p.state !== 'dead') this.react(p, pos.x, pos.z);
+    }
+  }
+
+  /**
+   * Medics: a downed ped within `radius` of (x, z) gets back up (one per call). Returns the
+   * revived ped's position, or null if nobody needed help.
+   */
+  reviveNear(x: number, z: number, radius: number): { x: number; z: number } | null {
+    for (const p of this.peds) {
+      if (!p.active || p.state !== 'dead' || p.deadTime < 2) continue;
+      if ((p.x - x) ** 2 + (p.z - z) ** 2 > radius * radius) continue;
+      p.state = 'wander';
+      p.health = 50;
+      p.deadTime = 0;
+      p.tumble = p.tumbleVel = p.roll = 0;
+      p.vx = p.vz = p.vy = 0;
+      p.speed = 1.2;
+      p.block = this.nearestBlock(p.x, p.z);
+      return { x: p.x, z: p.z };
+    }
+    return null;
+  }
+
+  /** Apply damage; handles death, crime attribution and reactions. */
+  damage(i: number, amount: number, dir: THREE.Vector3, byPlayer: boolean): void {
+    const p = this.peds[i];
+    if (!p.active || p.state === 'dead') return;
+    p.health -= amount;
+    const pos = _v2.set(p.x, p.y + 1, p.z);
+    if (p.health <= 0) {
+      p.state = 'dead';
+      p.deadTime = 0;
+      p.yaw = Math.atan2(-dir.x, -dir.z);
+      p.vx += dir.x * 2;
+      p.vz += dir.z * 2;
+      this.ctx.bus.emit('pedKilled', { position: pos, cop: p.role === 'cop', byPlayer, armed: p.armed });
+      if (byPlayer) {
+        this.ctx.bus.emit('crime', { type: p.role === 'cop' ? 'copKilled' : 'pedKilled', position: pos });
+        // loot is dropped as a pickup (world/Pickups listens to pedKilled)
+      }
+      // nearby peds panic
+      for (const o of this.peds) {
+        if (o !== p && o.active && o.state !== 'dead' && Math.hypot(o.x - p.x, o.z - p.z) < 25) this.react(o, p.x, p.z);
+      }
+      this.ctx.audio.grunt(pos, true);
+    } else {
+      if (byPlayer) this.ctx.bus.emit('crime', { type: p.role === 'cop' ? 'copAssault' : 'pedAssault', position: pos });
+      const pl = this.ctx.player.position;
+      this.react(p, pl.x, pl.z);
+      this.ctx.audio.grunt(pos, false);
+    }
+  }
+
+  /** Ray vs pedestrian capsules. Returns the nearest hit within maxDist. */
+  raycast(o: THREE.Vector3, d: THREE.Vector3, maxDist: number, _exclude = -1): { index: number; dist: number; headshot: boolean } | null {
+    let best: { index: number; dist: number; headshot: boolean } | null = null;
+    const r = 0.32;
+    const a = d.x * d.x + d.z * d.z;
+    if (a < 1e-6) return null;
+    for (let i = 0; i < this.peds.length; i++) {
+      const p = this.peds[i];
+      if (!p.active || p.state === 'dead') continue;
+      const ox = o.x - p.x, oz = o.z - p.z;
+      const b = 2 * (ox * d.x + oz * d.z);
+      const c = ox * ox + oz * oz - r * r;
+      const disc = b * b - 4 * a * c;
+      if (disc < 0) continue;
+      const sq = Math.sqrt(disc);
+      for (const t of [(-b - sq) / (2 * a), (-b + sq) / (2 * a)]) {
+        if (t < 0 || t > maxDist || (best && t >= best.dist)) continue;
+        const y = o.y + d.y * t - p.y;
+        if (y < 0 || y > 1.82) continue;
+        best = { index: i, dist: t, headshot: y > 1.5 };
+        break;
+      }
+    }
+    return best;
+  }
+
+  // ------------------------------------------------------------ update
+  update(dt: number): void {
+    const ctx = this.ctx;
+    const L = ctx.layout;
+    const pl = ctx.player.position;
+    const wanted = ctx.wanted.stars;
+    const budget = policeBudget(wanted);
+    this.copsSeePlayer = false;
+
+    // Population management
+    this.spawnTimer -= dt;
+    if (this.spawnTimer <= 0) {
+      this.spawnTimer = 0.5;
+      let civs = 0;
+      for (const p of this.peds) if (p.active && p.role === 'civ') civs++;
+      if (civs < ctx.quality.pedCount && !ctx.interiors.inside) {
+        // choose a block 35..110 m away, preferably behind the camera
+        for (let tries = 0; tries < 8; tries++) {
+          const bi = Math.floor(Math.random() * L.blocks.length);
+          const b = L.blocks[bi];
+          const corner = Math.floor(Math.random() * 4);
+          this.cornerOf(b, corner, _v);
+          const d = Math.hypot(_v.x - pl.x, _v.z - pl.z);
+          if (d < 30 || d > 110) continue;
+          this.spawnCivilian(bi, corner);
+          break;
+        }
+      }
+    }
+
+    // Vehicles hitting pedestrians
+    for (const v of ctx.vehicles.list) {
+      const sp = Math.abs(v.speed);
+      if (sp < 3) continue;
+      _q.copy(v.currQuat).invert();
+      const [hx, hy, hz] = v.cfg.halfExtents;
+      const roof = v.currPos.y + hy + 0.15;
+      if (v.currPos.y - hy > 1.9) continue; // flying overhead (helicopters, airborne cars)
+      const reach = (hz + 1) * (hz + 1); // long vehicles (trucks) need a bigger broad-phase radius
+      for (let i = 0; i < this.peds.length; i++) {
+        const p = this.peds[i];
+        if (!p.active || p.vy > 0 || p.hitCd > 0 || p.y > roof) continue; // above the roof = flying over it
+        const dx = p.x - v.currPos.x, dz = p.z - v.currPos.z;
+        if (dx * dx + dz * dz > reach) continue;
+        _v.set(dx, 0, dz).applyQuaternion(_q);
+        if (Math.abs(_v.x) < hx + 0.35 && Math.abs(_v.z) < hz + 0.35) {
+          v.forward(_hitDir);
+          const byPlayer = v.driver === 'player';
+          p.hitCd = 0.6;
+          if (p.state === 'dead' && p.vy === 0) {
+            // running over a body: a bump for the car and more blood, no relaunch
+            v.body.applyImpulse({ x: 0, y: v.cfg.mass * 0.9, z: 0 }, true);
+            ctx.effects.bloodBurst(_v.set(p.x, 0.3, p.z), _hitDir, 0.4);
+            ctx.effects.bloodPool(p.x, p.y, p.z, 1.2);
+            if (byPlayer) ctx.cameraRig.shake(0.12);
+            ctx.audio.impact(_v.set(p.x, 0.3, p.z), 0.25);
+            continue;
+          }
+          if (p.state !== 'dead') {
+            if (byPlayer && sp > 6) ctx.bus.emit('crime', { type: 'hitPedWithCar', position: v.currPos });
+            this.damage(i, sp * 9, _hitDir, byPlayer);
+          }
+          // thrown: forward with the car, up over the bonnet at speed, flipping end over end
+          const side = _v.x >= 0 ? 1 : -1;
+          p.vx = _hitDir.x * sp * 0.8 + (dx / 4) * 2;
+          p.vz = _hitDir.z * sp * 0.8 + (dz / 4) * 2;
+          p.vy = Math.min(10, 2.5 + sp * 0.28);
+          p.tumbleVel = Math.min(14, 2 + sp * 0.45) * (Math.random() < 0.8 ? 1 : -1);
+          p.roll = side * (0.2 + Math.random() * 0.5);
+          // the car feels it a little
+          v.body.applyImpulse({ x: -_hitDir.x * 70 * Math.min(sp, 20), y: 0, z: -_hitDir.z * 70 * Math.min(sp, 20) }, true);
+          ctx.effects.bloodBurst(_v.set(p.x, 1.1, p.z), _hitDir, Math.min(1, sp / 20));
+          if (byPlayer) ctx.cameraRig.shake(Math.min(0.35, sp * 0.015));
+          ctx.audio.impact(_v.set(p.x, 1, p.z), Math.min(1, sp / 25));
+        }
+      }
+    }
+
+    // Keep living peds out of parked/slow cars (fast cars are handled as hits above)
+    for (const v of ctx.vehicles.list) {
+      if (Math.abs(v.speed) >= 3 && !v.exploded) continue;
+      v.forward(_hitDir);
+      const fl = Math.hypot(_hitDir.x, _hitDir.z) || 1;
+      const fx = _hitDir.x / fl, fz = _hitDir.z / fl;
+      const [hx, hy, hz] = v.cfg.halfExtents;
+      const reach = (hz + 1) * (hz + 1);
+      for (let i = 0; i < this.peds.length; i++) {
+        const p = this.peds[i];
+        if (!p.active || p.state === 'dead' || p.vy !== 0 || p.y > v.currPos.y + hy) continue;
+        const dx = p.x - v.currPos.x, dz = p.z - v.currPos.z;
+        if (dx * dx + dz * dz > reach) continue;
+        if (pushOutOfBox(p.x, p.z, v.currPos.x, v.currPos.z, fx, fz, hx, hz, 0.35, _sep)) {
+          p.x = _sep.x;
+          p.z = _sep.z;
+        }
+      }
+    }
+
+    for (let i = 0; i < this.peds.length; i++) {
+      const p = this.peds[i];
+      if (!p.active) continue;
+      p.px = p.x; p.pz = p.z; p.py = p.y;
+      const dpl = Math.hypot(p.x - pl.x, p.z - pl.z);
+
+      if (p.hitCd > 0) p.hitCd -= dt;
+      // Physics-ish knockback (airborne after hits/explosions)
+      if (p.vy !== 0 || p.vx !== 0 || p.vz !== 0) {
+        p.x += p.vx * dt;
+        p.z += p.vz * dt;
+        p.y += p.vy * dt;
+        p.vy -= 20 * dt;
+        if (p.y > this.groundAt(p.x, p.z) + 0.05) p.tumble += p.tumbleVel * dt;
+        const groundY = this.groundAt(p.x, p.z);
+        if (p.y <= groundY) {
+          const hard = p.vy < -6;
+          p.y = groundY;
+          p.vy = 0;
+          p.vx *= 0.6;
+          p.vz *= 0.6;
+          if (p.tumbleVel !== 0) {
+            // landing: settle the flip on the nearest full turn, blood where the body lands
+            p.tumbleVel = 0;
+            p.tumble = p.tumble - Math.round(p.tumble / (Math.PI * 2)) * Math.PI * 2;
+            if (p.state === 'dead') this.ctx.effects.bloodPool(p.x, groundY, p.z, hard ? 2.2 : 1.6);
+          }
+          if (Math.abs(p.vx) + Math.abs(p.vz) < 0.3) { p.vx = 0; p.vz = 0; }
+        }
+        this.pushOut(p);
+      }
+      if (p.tumbleVel === 0 && (p.tumble !== 0 || p.roll !== 0)) {
+        const k = Math.min(1, dt * 8);
+        p.tumble -= p.tumble * k;
+        if (p.state !== 'dead') p.roll -= p.roll * k;
+        if (Math.abs(p.tumble) < 0.01) p.tumble = 0;
+        if (Math.abs(p.roll) < 0.01 && p.state !== 'dead') p.roll = 0;
+      }
+
+      if (p.state === 'dead') {
+        p.deadTime += dt;
+        if ((p.deadTime > 25 && dpl > 30) || p.deadTime > 60) p.active = false;
+        continue;
+      }
+
+      // Despawn far away (cops linger while wanted)
+      if (dpl > 150 && !(p.role === 'cop' && wanted > 0)) {
+        p.active = false;
+        continue;
+      }
+      if (p.role === 'cop' && wanted === 0 && p.state === 'fight') {
+        p.state = 'wander';
+        p.block = this.nearestBlock(p.x, p.z);
+        p.speed = 1.4;
+      }
+
+      // Witness phone call
+      if (p.reportTimer > 0) {
+        p.reportTimer -= dt;
+        if (p.reportTimer <= 0 && ctx.wanted.stars === 0) {
+          ctx.bus.emit('crime', { type: 'witnessReport', position: _v.set(p.x, 0, p.z) });
+          ctx.bus.emit('toast', { text: 'A witness called the police', kind: 'warn' });
+        }
+      }
+
+      p.fireCd -= dt;
+      switch (p.state) {
+        case 'wander':
+        case 'idle':
+          this.updateWander(p, dt);
+          break;
+        case 'flee':
+          this.updateFlee(p, dt);
+          break;
+        case 'fight':
+          this.updateFight(p, dt, dpl, budget.accuracy, budget.lethal || p.role === 'civ');
+          break;
+      }
+      p.phase += dt * (p.speed > 0.1 ? 2 + p.speed * 1.1 : 0);
+      if (p.vy === 0) p.y = this.groundAt(p.x, p.z);
+    }
+  }
+
+  private groundAt(x: number, z: number): number {
+    return this.ctx.layout.blocks.some((b) => x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ) ? CURB_Y : 0;
+  }
+
+  private moveToward(p: Ped, tx: number, tz: number, speed: number, dt: number): number {
+    const dx = tx - p.x, dz = tz - p.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.01) return 0;
+    const step = Math.min(d, speed * dt);
+    p.x += (dx / d) * step;
+    p.z += (dz / d) * step;
+    const target = Math.atan2(dx, dz);
+    let dy = target - p.yaw;
+    dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    p.yaw += dy * Math.min(1, dt * 8);
+    return d;
+  }
+
+  private updateWander(p: Ped, dt: number): void {
+    const L = this.ctx.layout;
+    if (p.state === 'idle') {
+      p.speed = 0;
+      p.timer -= dt;
+      if (p.timer <= 0) { p.state = 'wander'; p.speed = 1.2 + Math.random() * 0.5; }
+      return;
+    }
+    if (p.speed < 0.5) p.speed = 1.3;
+    // Stop at the curb if the crossing light is red / cars nearby (simple: avoid crossing in front of fast cars)
+    if (p.crossing && this.carApproaching(p)) {
+      return;
+    }
+    const d = this.moveToward(p, p.tx, p.tz, p.speed, dt);
+    if (d < 0.3) {
+      const b = L.blocks[p.block];
+      if (p.crossing) {
+        p.crossing = false;
+      } else if (Math.random() < 0.25) {
+        // cross to the neighbouring block at this corner
+        const c = p.corner;
+        const horizontal = Math.random() < 0.5;
+        const nix = b.ix + (horizontal ? (c === 1 || c === 2 ? 1 : -1) : 0);
+        const niz = b.iz + (!horizontal ? (c === 2 || c === 3 ? 1 : -1) : 0);
+        const nb = L.blocks.findIndex((o) => o.ix === nix && o.iz === niz);
+        if (nb >= 0) {
+          const map = horizontal ? [1, 0, 3, 2] : [3, 2, 1, 0];
+          p.block = nb;
+          p.corner = map[c];
+          this.cornerOf(L.blocks[nb], p.corner, _v);
+          p.tx = _v.x;
+          p.tz = _v.z;
+          p.crossing = true;
+          return;
+        }
+      }
+      if (Math.random() < 0.15) {
+        p.state = 'idle';
+        p.timer = 1 + Math.random() * 4;
+      }
+      p.corner = (p.corner + p.dir + 4) % 4;
+      this.cornerOf(L.blocks[p.block], p.corner, _v);
+      p.tx = _v.x;
+      p.tz = _v.z;
+    }
+  }
+
+  private carApproaching(p: Ped): boolean {
+    for (const v of this.ctx.vehicles.list) {
+      if (Math.abs(v.speed) < 3) continue;
+      const dx = p.x - v.currPos.x, dz = p.z - v.currPos.z;
+      if (dx * dx + dz * dz > 400) continue;
+      v.forward(_v);
+      if (dx * _v.x + dz * _v.z > 0) return true; // car is heading toward us
+    }
+    return false;
+  }
+
+  private updateFlee(p: Ped, dt: number): void {
+    p.timer -= dt;
+    if (p.timer <= 0) {
+      p.state = 'wander';
+      p.speed = 1.4;
+      p.block = this.nearestBlock(p.x, p.z);
+      p.corner = Math.floor(Math.random() * 4);
+      this.cornerOf(this.ctx.layout.blocks[p.block], p.corner, _v);
+      p.tx = _v.x;
+      p.tz = _v.z;
+      return;
+    }
+    let ax = p.x - p.threatX, az = p.z - p.threatZ;
+    const len = Math.hypot(ax, az) || 1;
+    ax /= len; az /= len;
+    // steer around buildings by trying rotated directions
+    const L = this.ctx.layout;
+    const look = 1.2;
+    let ok = false;
+    for (const ang of [0, 0.7, -0.7, 1.4, -1.4, 2.2, -2.2]) {
+      const cx = ax * Math.cos(ang) - az * Math.sin(ang);
+      const cz = ax * Math.sin(ang) + az * Math.cos(ang);
+      const nx = p.x + cx * look, nz = p.z + cz * look;
+      if (Math.abs(nx) > L.half + 40 || Math.abs(nz) > L.half + 8 || insideBuilding(L, nx, nz, 0.4)) continue;
+      this.moveToward(p, p.x + cx, p.z + cz, p.speed, dt);
+      ok = true;
+      break;
+    }
+    if (!ok) p.speed = 0;
+    this.pushOut(p);
+  }
+
+  private updateFight(p: Ped, dt: number, dpl: number, accuracy: number, lethal: boolean): void {
+    const ctx = this.ctx;
+    const pl = ctx.player;
+    if (pl.mode === 'dead' || ctx.interiors.inside) {
+      p.speed = 0;
+      if (p.role === 'civ') p.state = 'wander';
+      return;
+    }
+    if (p.role === 'civ') {
+      p.timer -= dt;
+      if (p.timer <= 0 || dpl > 50) {
+        p.state = 'wander';
+        return;
+      }
+    }
+    // line of sight check, throttled
+    p.losTimer -= dt;
+    if (p.losTimer <= 0) {
+      p.losTimer = 0.35 + Math.random() * 0.2;
+      const pp = pl.position;
+      _v.set(pp.x - p.x, pp.y + 1.2 - (p.y + 1.5), pp.z - p.z);
+      const dist = _v.length();
+      _v.divideScalar(dist);
+      const hit = ctx.physics.castRay(p.x, p.y + 1.5, p.z, _v.x, _v.y, _v.z, dist, groups(G.ALL, G.STATIC), undefined);
+      p.hasLos = hit < 0 && dist < 70;
+    }
+    if (p.role === 'cop' && p.hasLos && dpl < 50) this.copsSeePlayer = true;
+    const pp = pl.position;
+    const target = Math.atan2(pp.x - p.x, pp.z - p.z);
+    const range = p.role === 'cop' ? 18 : 12;
+    if (dpl > range || !p.hasLos) {
+      p.speed = p.role === 'cop' ? 5.2 : 4;
+      this.moveToward(p, pp.x, pp.z, p.speed, dt);
+      this.pushOut(p);
+    } else {
+      p.speed = 0;
+      let dy = target - p.yaw;
+      dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      p.yaw += dy * Math.min(1, dt * 10);
+    }
+    const canShoot = p.hasLos && dpl < 45 && (lethal || dpl < 8) && Math.abs(Math.atan2(Math.sin(target - p.yaw), Math.cos(target - p.yaw))) < 0.5;
+    if (canShoot && p.fireCd <= 0) {
+      p.fireCd = (p.role === 'cop' ? 0.9 : 1.3) + Math.random() * 0.8;
+      _muzzle.set(p.x + Math.sin(p.yaw) * 0.55 - Math.cos(p.yaw) * 0.3, p.y + 1.38, p.z + Math.cos(p.yaw) * 0.55 + Math.sin(p.yaw) * 0.3);
+      ctx.combat.npcShoot(_muzzle, p.role === 'cop' ? Math.max(0.12, accuracy) : 0.15, p.role === 'cop' ? 9 : 7);
+    }
+  }
+
+  /** Keep peds out of building footprints. */
+  private pushOut(p: Ped): void {
+    const lot = insideBuilding(this.ctx.layout, p.x, p.z, 0.3);
+    if (!lot) return;
+    const dxl = p.x - lot.x, dzl = p.z - lot.z;
+    const ox = lot.w / 2 + 0.31 - Math.abs(dxl);
+    const oz = lot.d / 2 + 0.31 - Math.abs(dzl);
+    if (ox < oz) p.x += Math.sign(dxl) * ox;
+    else p.z += Math.sign(dzl) * oz;
+  }
+
+  // ------------------------------------------------------------ render
+  render(alpha: number, dt = 1 / 60): void {
+    const cam = this.ctx.camera;
+    const camPos = cam.position;
+    this.time += dt;
+    const viewDist = this.skinned ? 90 : PED_VIEW;
+    // only peds that are near AND on screen are drawn: they're packed into the first slots of
+    // each instanced part (with their colours), and the meshes draw just that many
+    cam.updateMatrixWorld();
+    _pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    _frustum.setFromProjectionMatrix(_pm);
+    let k = 0;
+    _hk[0] = _hk[1] = 0;
+    for (let i = 0; i < this.peds.length; i++) {
+      const p = this.peds[i];
+      let show = p.active && (p.x - camPos.x) ** 2 + (p.z - camPos.z) ** 2 <= viewDist * viewDist;
+      if (show && !this.skinned) show = _frustum.intersectsSphere(_sphere.set(_v.set(p.x, p.y + 0.9, p.z), 1.4));
+      if (this.skinned && p.visual) p.visual.root.visible = show;
+      if (!show) continue;
+      const x = p.px + (p.x - p.px) * alpha;
+      const z = p.pz + (p.z - p.pz) * alpha;
+      const y = p.py + (p.y - p.py) * alpha;
+      const lying = p.state === 'dead' ? Math.min(1, p.deadTime * 4) : 0;
+      const aiming = p.state === 'fight' && p.speed === 0;
+      const panic = p.state === 'flee' && p.role === 'civ' && Math.sin(p.phase * 0.1) > 0.3;
+      if (this.skinned && p.visual) {
+        p.visual.gunVisible = p.armed && p.state === 'fight';
+        p.visual.update(x, y, z, p.yaw, p.phase, lying ? 0 : p.speed, aiming, 0, lying, dt);
+        continue;
+      }
+      baseMatrix(this.base, x, y, z, p.yaw, lying, p.tumble, p.roll);
+      computePose(this.pose, { phase: p.phase, speed: lying ? 0 : p.speed, aiming: aiming && !lying, aimPitch: 0, time: this.time + i * 1.7, panic });
+      this.rig.evaluate(this.base, this.pose, p.app, this.mats);
+      for (const part of PARTS) {
+        if (part === 'hair') continue;
+        const m = this.meshes[part];
+        m.setMatrixAt(k, this.mats[part]);
+        m.setColorAt(k, _c.setHex(p.app[PART_COLOR[part]]));
+      }
+      const hs = p.app.hairStyle;
+      if (hs !== 2) {
+        const hm = this.hairMeshes[hs];
+        hm.setMatrixAt(_hk[hs], this.mats.hair);
+        hm.setColorAt(_hk[hs], _c.setHex(p.app.hair));
+        _hk[hs]++;
+      }
+      k++;
+    }
+    if (!this.skinned) {
+      for (const part of PARTS) {
+        if (part === 'hair') continue;
+        const m = this.meshes[part];
+        m.count = k;
+        m.instanceMatrix.needsUpdate = true;
+        if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      }
+      for (let h = 0; h < this.hairMeshes.length; h++) {
+        const hm = this.hairMeshes[h];
+        hm.count = _hk[h];
+        hm.instanceMatrix.needsUpdate = true;
+        if (hm.instanceColor) hm.instanceColor.needsUpdate = true;
+      }
+    }
+    this.drawn = k;
+  }
+
+  dispose(): void {
+    for (const o of this.offs) o();
+    for (const part of PARTS) if (this.meshes[part]) this.ctx.scene.remove(this.meshes[part]);
+    for (const hm of this.hairMeshes) this.ctx.scene.remove(hm);
+    for (const p of this.peds) {
+      if (!p.visual) continue;
+      this.ctx.scene.remove(p.visual.root);
+      p.visual.dispose();
+    }
+    this.material.dispose();
+  }
+}

@@ -1,0 +1,710 @@
+import * as THREE from 'three';
+import type RAPIER from '@dimforge/rapier3d-compat';
+import type { GameContext } from '../core/GameContext';
+import { G, groups } from '../core/Physics';
+import { createPlayerState, isInVehicle, transition, type PlayerStateData } from './PlayerState';
+import { CharacterModel, type CharacterVisual } from './CharacterRig';
+import { createPlayerVisual } from './CharacterAssets';
+import type { Vehicle } from '../vehicles/Vehicle';
+import { CAR_HIT_COOLDOWN, carHitDamage } from '../vehicles/damage';
+import type { DoorInfo } from '../world/City';
+import { dryPoint, inSea, SWIM_Y, WATER_Y } from '../world/harborLogic';
+import { canOpenChute, CHUTE_GLIDE, chuteVelY, dropHeight, fallDamage, FALL_STAGGER_HEIGHT } from './fallLogic';
+
+const HALF_H = 0.5;
+const RADIUS = 0.36;
+const FOOT_OFFSET = HALF_H + RADIUS; // body center -> feet
+const WALK = 3.4;
+const RUN = 7.0;
+const AIM_WALK = 2.3;
+const JUMP = 5.2;
+const GRAVITY = 20;
+const ENTER_RADIUS = 3.6;
+const SWIM = 2.2;
+const SWIM_FAST = 3.6;
+const DOOR_RADIUS = 2.0;
+
+/** A ram-air canopy: an arched wing above the jumper on four lines. */
+function buildChute(): THREE.Group {
+  const g = new THREE.Group();
+  const canopyGeo = new THREE.CylinderGeometry(3.2, 3.2, 2.2, 18, 1, true, -Math.PI / 2.4, Math.PI / 1.2).rotateZ(Math.PI / 2).rotateY(Math.PI / 2);
+  const canopy = new THREE.Mesh(canopyGeo, new THREE.MeshStandardMaterial({ color: 0xff5a1f, roughness: 0.6, side: THREE.DoubleSide }));
+  canopy.position.y = 1.4;
+  canopy.castShadow = true;
+  g.add(canopy);
+  const lineMat = new THREE.MeshBasicMaterial({ color: 0x222222 });
+  for (const sx of [-1, 1]) for (const sz of [-0.8, 0.8]) {
+    const line = new THREE.Mesh(new THREE.BoxGeometry(0.02, 3.2, 0.02), lineMat.clone());
+    line.position.set(sx * 1.25, 0.7, sz * 0.6);
+    line.rotation.z = -sx * 0.42;
+    g.add(line);
+  }
+  lineMat.dispose();
+  return g;
+}
+
+const _v = new THREE.Vector3();
+const _v2 = new THREE.Vector3();
+const _move = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+
+export type Interaction =
+  | { kind: 'vehicle'; vehicle: Vehicle }
+  | { kind: 'door'; door: DoorInfo }
+  | { kind: 'interior'; action: 'exit' | 'ammo' | 'save' | 'heal' | 'buyShotgun'; label: string }
+  | null;
+
+export class Player {
+  readonly body: RAPIER.RigidBody;
+  readonly collider: RAPIER.Collider;
+  readonly controller: RAPIER.KinematicCharacterController;
+  model: CharacterVisual;
+  state: PlayerStateData = createPlayerState();
+  health = 100;
+  maxHealth = 100;
+  vehicle: Vehicle | null = null;
+  aiming = false;
+  firing = false;
+  yaw = Math.PI; // facing yaw; forward = (sin, 0, cos)
+  money = 0;
+  /** collectible coins (second currency) */
+  coins = 0;
+  velY = 0;
+  grounded = true;
+  moveSpeed = 0;
+  interaction: Interaction = null;
+  /** in the sea (on foot): slow, can't shoot or jump; Space climbs out next to dry land */
+  swimming = false;
+  /** where Space would climb out to (null = no dry land within reach) */
+  climbOut: { x: number; z: number; y: number } | null = null;
+  deadTime = 0;
+  lastDamageTime = -99;
+  /** knockback velocity (from cars/explosions), decays */
+  private push = new THREE.Vector3();
+  private lastCarHit = -10;
+  /** seconds left knocked down after a hard landing (slow, no jumping) */
+  private stagger = 0;
+  private thrownFrom: Vehicle | null = null;
+  private thrownAt = -99;
+  /** thrown off a bike: head-over-heels spin (rad) and its rate; lying on the ground after */
+  private tumble = 0;
+  private tumbleRate = 0;
+  private downed = 0;
+  /** parachute open (falling from height: Space pulls the cord) */
+  chute = false;
+  private chuteMesh: THREE.Group;
+  private chuteHinted = false;
+  private prevPos = new THREE.Vector3();
+  private currPos = new THREE.Vector3();
+  private walkPhase = 0;
+  private enterFrom = new THREE.Vector3();
+  private stepTimer = 0;
+  private exitSideVal = 1;
+
+  constructor(private ctx: GameContext, x: number, z: number, yaw: number) {
+    const { R, world } = ctx.physics;
+    this.body = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(x, FOOT_OFFSET + 0.2, z));
+    // Player collides physically only with statics; the character controller queries vehicles too.
+    this.collider = world.createCollider(R.ColliderDesc.capsule(HALF_H, RADIUS).setCollisionGroups(groups(G.PLAYER, G.STATIC)), this.body);
+    this.chuteMesh = buildChute();
+    this.chuteMesh.visible = false;
+    ctx.scene.add(this.chuteMesh);
+    this.controller = world.createCharacterController(0.03);
+    this.controller.enableAutostep(0.4, 0.2, false);
+    this.controller.enableSnapToGround(0.35);
+    this.controller.setMaxSlopeClimbAngle((50 * Math.PI) / 180);
+    this.controller.setApplyImpulsesToDynamicBodies(true);
+    this.controller.setCharacterMass(80);
+    this.model = createPlayerVisual() ?? new CharacterModel();
+    ctx.scene.add(this.model.root);
+    this.yaw = yaw;
+    this.syncPos();
+    this.prevPos.copy(this.currPos);
+  }
+
+  get mode() {
+    return this.state.mode;
+  }
+
+  /** Feet position (latest physics state). */
+  get position(): THREE.Vector3 {
+    return this.currPos;
+  }
+
+  get inVehicle(): boolean {
+    return isInVehicle(this.state.mode);
+  }
+
+  /** Interpolated feet position for rendering/camera. */
+  renderPosition(out: THREE.Vector3): THREE.Vector3 {
+    if (this.vehicle && this.state.mode === 'driving') return this.vehicle.parts.root.getWorldPosition(out);
+    return out.lerpVectors(this.prevPos, this.currPos, this.ctx.alpha);
+  }
+
+  private syncPos(): void {
+    const t = this.body.translation();
+    this.currPos.set(t.x, t.y - FOOT_OFFSET, t.z);
+  }
+
+  /** Fixed-step update. */
+  update(dt: number): void {
+    const ctx = this.ctx;
+    const input = ctx.input;
+    this.prevPos.copy(this.currPos);
+    const prevMode = this.state.mode;
+    this.state = transition(this.state, { type: 'tick', dt });
+
+    switch (this.state.mode) {
+      case 'onFoot':
+        this.updateOnFoot(dt);
+        break;
+      case 'entering':
+        this.updateEntering();
+        break;
+      case 'driving':
+        this.updateDriving(dt);
+        break;
+      case 'exiting':
+        this.updateExiting();
+        break;
+      case 'dead':
+        this.deadTime += dt;
+        this.aiming = false;
+        break;
+    }
+
+    // Mode-change side effects
+    if (prevMode !== this.state.mode) this.onModeChanged(prevMode);
+
+    // Health regen after a while without damage
+    if (this.state.mode !== 'dead' && ctx.time - this.lastDamageTime > 6 && this.health < this.maxHealth) {
+      this.health = Math.min(this.maxHealth, this.health + dt * 4);
+    }
+    input.consume('interact');
+  }
+
+  private onModeChanged(prev: string): void {
+    const ctx = this.ctx;
+    const m = this.state.mode;
+    if (m === 'driving' && this.vehicle) {
+      this.vehicle.doorTarget = 0;
+      ctx.cameraRig.setMode('vehicle');
+      ctx.hud.toast(this.vehicle.cfg.name, 'info');
+    }
+    if (m === 'onFoot' && prev === 'exiting' && this.vehicle) {
+      this.finishExit(this.vehicle, this.exitSideVal);
+      this.vehicle.doorTarget = 0;
+      this.vehicle = null;
+    }
+    if (m === 'dead') {
+      this.deadTime = 0;
+      ctx.cameraRig.setMode('dead');
+      ctx.bus.emit('playerDied', {});
+    }
+  }
+
+  // ------------------------------------------------------------------ on foot
+  private updateOnFoot(dt: number): void {
+    const ctx = this.ctx;
+    const input = ctx.input;
+    this.collider.setEnabled(true);
+    const camYaw = ctx.cameraRig.yaw;
+    const mx = input.moveX, my = input.moveY;
+    // in the sea? (feet below the surface, out in open water)
+    const harbor = ctx.city.harbor;
+    const wet = !ctx.interiors.inside && this.currPos.y < WATER_Y - 0.25 && inSea(harbor, this.currPos.x, this.currPos.z);
+    if (wet && !this.swimming) {
+      ctx.effects.splash(this.currPos, Math.min(1, 0.3 + Math.abs(this.velY) * 0.06));
+      ctx.audio.splash(this.currPos, Math.min(1, 0.3 + Math.abs(this.velY) * 0.06));
+    }
+    this.swimming = wet;
+    this.aiming = input.isHeld('aim') && !ctx.paused && !wet;
+    const sprint = input.isHeld('sprint') && !this.aiming;
+    this.stagger = Math.max(0, this.stagger - dt);
+    const speed = (wet ? (sprint ? SWIM_FAST : SWIM) : this.aiming ? AIM_WALK : sprint ? RUN : WALK) * (this.stagger > 0 ? 0.2 : 1);
+    // camera-relative movement
+    const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
+    const rx = -fz, rz = fx;
+    _move.set(fx * my + rx * mx, 0, fz * my + rz * mx);
+    const len = Math.min(1, _move.length());
+    if (len > 0.01) _move.normalize().multiplyScalar(speed * len);
+    this.moveSpeed = _move.length();
+
+    // facing
+    let targetYaw = this.yaw;
+    if (this.aiming || this.firing || ctx.cameraRig.firstPerson) targetYaw = camYaw;
+    else if (this.moveSpeed > 0.1) targetYaw = Math.atan2(_move.x, _move.z);
+    let d = targetYaw - this.yaw;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    this.yaw += d * Math.min(1, dt * (this.aiming || ctx.cameraRig.firstPerson ? 20 : 10));
+
+    // jump + gravity (in the water: float at swimming depth, Space climbs out)
+    this.climbOut = wet ? dryPoint(harbor, this.currPos.x, this.currPos.z, 1.9) : null;
+    if (wet) {
+      this.velY += ((SWIM_Y - this.currPos.y) * 4 - this.velY) * Math.min(1, dt * 5);
+      this.grounded = false;
+      if (input.consume('jump') && this.climbOut) {
+        const c = this.climbOut;
+        this.teleport(c.x, c.z, c.y);
+        this.swimming = false;
+        this.climbOut = null;
+        ctx.audio.splash(this.currPos, 0.3);
+        return;
+      }
+    } else if (this.grounded) {
+      this.velY = -1;
+      if (this.chute) this.packChute();
+      if (input.consume('jump') && this.stagger <= 0) {
+        this.velY = JUMP;
+        this.grounded = false;
+      }
+    } else if (this.chute) {
+      // under the canopy: a slow sink and a forward glide you steer with A/D (W faster, S flare)
+      this.velY = chuteVelY(this.velY, dt);
+      this.yaw -= mx * 1.3 * dt;
+      const glide = CHUTE_GLIDE * (1 + 0.35 * Math.max(0, my) - 0.5 * Math.max(0, -my));
+      _move.set(Math.sin(this.yaw) * glide, 0, Math.cos(this.yaw) * glide);
+      this.tumbleRate = 0;
+      this.tumble = 0;
+    } else {
+      this.velY -= GRAVITY * dt;
+      // falling from height: Space opens a parachute
+      if (this.velY < -2 && !wet) {
+        const hit = ctx.physics.castRay(this.currPos.x, this.currPos.y + 0.2, this.currPos.z, 0, -1, 0, 200, groups(G.ALL, G.STATIC | G.VEHICLE));
+        const h = hit < 0 ? 200 : hit;
+        if (input.consume('jump') && canOpenChute(h, this.velY)) this.openChute();
+        else if (!this.chuteHinted && h > 15 && this.velY < -6) {
+          this.chuteHinted = true;
+          ctx.hud.toast('Falling! Press Space to open your parachute', 'warn');
+        }
+      }
+    }
+
+    // knockback: friction on the ground, but in the air you keep flying
+    _move.add(this.push);
+    this.push.multiplyScalar(Math.max(0, 1 - dt * (this.grounded ? 4 : 0.35)));
+    // tumbling through the air after a crash; once down, lie there a moment
+    if (this.tumbleRate !== 0) {
+      if (!this.grounded || ctx.time - this.thrownAt < 0.15) this.tumble += this.tumbleRate * dt;
+      else {
+        this.tumbleRate = 0;
+        this.downed = 1.3;
+        this.stagger = Math.max(this.stagger, 1.6);
+        ctx.audio.impact(this.currPos, 0.6);
+        ctx.cameraRig.shake(0.4);
+      }
+    } else if (this.tumble !== 0) {
+      // roll back upright as you get up
+      const w = Math.atan2(Math.sin(this.tumble), Math.cos(this.tumble));
+      this.tumble = Math.abs(w) < 0.02 ? 0 : w * Math.max(0, 1 - dt * 6);
+    }
+    this.downed = Math.max(0, this.downed - dt);
+
+    _v.set(_move.x * dt, this.velY * dt, _move.z * dt);
+    this.controller.computeColliderMovement(this.collider, _v, undefined, groups(G.PLAYER, G.STATIC | G.VEHICLE));
+    const mv = this.controller.computedMovement();
+    const wasGrounded = this.grounded, vyBefore = this.velY;
+    // moving up (a jump, a crash launch) never counts as standing on something: touching the
+    // bike you were just thrown from would otherwise cancel the launch
+    this.grounded = this.controller.computedGrounded() && vyBefore <= 0.5;
+    // hard landing: damage by the height of the drop (see fallLogic). Landing after being
+    // thrown off a bike is part of the crash (already paid for) unless it was a long way down.
+    if (!wasGrounded && this.grounded && !wet && vyBefore < -8) {
+      const h = dropHeight(-vyBefore, GRAVITY);
+      if (ctx.time - this.thrownAt > 3 || h > 8) this.land(h);
+    }
+    const t = this.body.translation();
+    this.body.setNextKinematicTranslation({ x: t.x + mv.x, y: t.y + mv.y, z: t.z + mv.z });
+    this.currPos.set(t.x + mv.x, t.y + mv.y - FOOT_OFFSET, t.z + mv.z);
+    // fell out of the world (interiors live far below the city, so measure from the room's floor there)
+    const floorY = ctx.interiors.inside ? ctx.interiors.inside.origin.y : 0;
+    if (this.currPos.y < floorY - 30) {
+      ctx.interiors.reset();
+      this.teleport(ctx.layout.spawn.x, ctx.layout.spawn.z);
+    }
+
+    this.walkPhase += dt * (this.moveSpeed > 0.1 ? 2.2 + this.moveSpeed * 1.05 : 0);
+    this.stepTimer -= dt * this.moveSpeed;
+    if (this.stepTimer <= 0 && this.grounded && this.moveSpeed > 0.5) {
+      this.stepTimer = 1.6;
+      ctx.audio.footstep(this.currPos, sprint);
+    }
+    // swimming: ripples around you as you paddle
+    if (wet && this.moveSpeed > 0.5 && Math.random() < dt * 8) {
+      _v.set(this.currPos.x, WATER_Y + 0.03, this.currPos.z);
+      ctx.effects.wake(_v, -_move.x * 0.3, -_move.z * 0.3, 0.2);
+    }
+
+    this.checkVehicleHits();
+
+    // Interaction prompt + action
+    this.interaction = this.findInteraction();
+    if (this.interaction && input.consume('interact')) {
+      const it = this.interaction;
+      if (it.kind === 'vehicle') this.beginEnter(it.vehicle);
+      else if (it.kind === 'door') ctx.interiors.enter(it.door);
+      else if (it.kind === 'interior') ctx.interiors.act(it.action);
+    }
+  }
+
+  private findInteraction(): Interaction {
+    const ctx = this.ctx;
+    if (ctx.interiors.inside) return ctx.interiors.interactionAt(this.currPos);
+    const v = ctx.vehicles.findEnterable(this.currPos, ENTER_RADIUS);
+    // police cars can be taken once they've stopped (parked, roadblock, or officers out)
+    if (v && (v.driver !== 'police' || Math.abs(v.speed) < 3)) return { kind: 'vehicle', vehicle: v };
+    for (const d of ctx.city.doors) {
+      if (!d.enterable) continue;
+      if (d.position.distanceToSquared(_v.set(this.currPos.x, d.position.y, this.currPos.z)) < DOOR_RADIUS * DOOR_RADIUS) return { kind: 'door', door: d };
+    }
+    return null;
+  }
+
+  private checkVehicleHits(): void {
+    if (this.ctx.debug.godMode) return;
+    // One hit per contact: before this, an overlapping car dealt damage every physics
+    // step (60x a second), so a sideswipe was an instant kill.
+    if (this.ctx.time - this.lastCarHit < CAR_HIT_COOLDOWN) return;
+    for (const v of this.ctx.vehicles.list) {
+      const sp = Math.abs(v.speed);
+      if (sp < 4) continue;
+      // the bike you were just thrown from slides along with you: that's not a second hit
+      if (v === this.thrownFrom && this.ctx.time - this.thrownAt < 2) continue;
+      // distance from player to the vehicle's oriented box (in vehicle local space)
+      _q.copy(v.currQuat).invert();
+      _v.subVectors(this.currPos, v.currPos).applyQuaternion(_q);
+      const [hx, , hz] = v.cfg.halfExtents;
+      if (Math.abs(_v.x) < hx + RADIUS + 0.15 && Math.abs(_v.z) < hz + RADIUS + 0.15 && _v.y > -1.5 && _v.y < 1.5) {
+        v.forward(_v2);
+        this.push.copy(_v2).multiplyScalar(v.speed * 0.8);
+        this.push.y = 0;
+        _v.subVectors(this.currPos, v.currPos).setY(0).normalize();
+        this.push.addScaledVector(_v, sp * 0.5);
+        this.velY = Math.min(8, sp * 0.3);
+        this.grounded = false;
+        this.lastCarHit = this.ctx.time;
+        this.damage(carHitDamage(sp));
+        return;
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ vehicles
+  private beginEnter(v: Vehicle): void {
+    const ctx = this.ctx;
+    // Carjack: pull the driver out
+    if (v.driver === 'traffic') {
+      ctx.traffic.ejectDriver(v);
+      ctx.bus.emit('crime', { type: 'carjack', position: v.position });
+    } else if (v.driver === 'racer') {
+      // pulling a street racer out of their car (they drop out of the race)
+      ctx.bus.emit('crime', { type: 'carjack', position: v.position });
+    } else if (v.driver === 'service') {
+      // ambulance / fire engine: the crew lets you have it (and reports it)
+      ctx.emergency.release(v);
+      ctx.bus.emit('crime', { type: 'carjack', position: v.position });
+    } else if (v.driver === 'police') {
+      ctx.police.stealCar(v);
+      ctx.bus.emit('crime', { type: 'copAssault', position: v.position });
+      ctx.bus.emit('stat', { id: 'copCarStolen' });
+    }
+    this.vehicle = v;
+    v.lastPlayerUse = ctx.time;
+    this.enterFrom.copy(this.currPos);
+    this.state = transition(this.state, { type: 'enterVehicle' });
+    v.doorTarget = 1;
+    ctx.audio.door(v.position);
+    this.aiming = false;
+    this.interaction = null;
+  }
+
+  /** Driver-door world position for the vehicle (boats: a dry spot nearby, or the water). */
+  private doorPoint(v: Vehicle, out: THREE.Vector3, side = 1): THREE.Vector3 {
+    const [hx] = v.cfg.halfExtents;
+    out.set(side * (hx + 0.55), 0, v.cfg.body.cabinOffsetZ + 0.2).applyQuaternion(v.currQuat).add(v.currPos);
+    if (v.cfg.boat) {
+      const h = this.ctx.city.harbor;
+      const dry = v.afloat ? dryPoint(h, out.x, out.z, 3.2) : null;
+      if (dry) out.set(dry.x, dry.y, dry.z);
+      else out.y = v.afloat ? SWIM_Y : Math.max(0, v.currPos.y - 0.6);
+      return out;
+    }
+    out.y = Math.max(0, v.currPos.y - (v.cfg.suspensionRest + v.cfg.wheelRadius - v.cfg.wheelY));
+    return out;
+  }
+
+  private updateEntering(): void {
+    const v = this.vehicle;
+    if (!v || !v.drivable) {
+      this.state = transition(this.state, { type: 'vehicleDestroyed' });
+      return;
+    }
+    // Walk to the door during the first half, then slide in
+    this.doorPoint(v, _v);
+    const p = this.state.progress;
+    const k = Math.min(1, p * 2);
+    this.currPos.lerpVectors(this.enterFrom, _v, k);
+    if (p > 0.5) this.currPos.lerp(v.currPos, (p - 0.5) * 2 * 0.6);
+    this.yaw = v.yaw + Math.PI / 2 * (1 - p);
+    this.walkPhase += 0.25;
+    this.moveSpeed = p < 0.5 ? 3 : 0;
+    this.collider.setEnabled(false);
+    this.body.setNextKinematicTranslation({ x: this.currPos.x, y: this.currPos.y + FOOT_OFFSET, z: this.currPos.z });
+  }
+
+  private updateDriving(_dt: number): void {
+    const ctx = this.ctx;
+    const v = this.vehicle;
+    if (!v) {
+      this.state = createPlayerState();
+      return;
+    }
+    if (v.exploded) {
+      this.health = 0;
+      this.state = transition(this.state, { type: 'vehicleDestroyed' });
+      this.exitImmediately(v);
+      return;
+    }
+    if (v.flooded) {
+      // the car is going under: bail out and swim
+      this.state = transition(this.state, { type: 'thrown' });
+      v.driver = 'none';
+      this.vehicle = null;
+      this.teleport(v.currPos.x, v.currPos.z, SWIM_Y);
+      ctx.cameraRig.setMode('foot');
+      ctx.hud.toast('Your ride is sinking! Swim for it (Space climbs out by a pier or the seawall)', 'warn');
+      ctx.bus.emit('stat', { id: 'carsSunk' });
+      return;
+    }
+    if (v.driver !== 'player') {
+      v.driver = 'player';
+    }
+    v.lastPlayerUse = ctx.time;
+    const input = ctx.input;
+    v.controls.throttle = input.throttle;
+    v.controls.brake = input.brake;
+    v.controls.steer = input.steer;
+    v.controls.handbrake = input.isHeld('handbrake');
+    v.controls.stunt = input.isHeld('stunt');
+    // helicopters: Space climbs, Shift descends; mouse flight (nose follows the camera), A/D strafe
+    v.controls.lift = v.cfg.heli ? (input.isHeld('handbrake') ? 1 : 0) - (input.isHeld('sprint') ? 1 : 0) : 0;
+    if (v.cfg.heli) {
+      v.controls.strafe = input.steer;
+      v.controls.steer = 0;
+      v.controls.yawTarget = ctx.cameraRig.heliYaw;
+    } else {
+      v.controls.strafe = 0;
+      v.controls.yawTarget = undefined;
+    }
+    this.aiming = input.isHeld('aim') && !ctx.paused; // drive-by aim
+    this.interaction = null;
+    this.currPos.copy(v.currPos);
+    this.body.setNextKinematicTranslation({ x: v.currPos.x, y: v.currPos.y + 1, z: v.currPos.z });
+    if (input.consume('horn')) ctx.audio.horn(v.position);
+    if (input.consume('reload')) ctx.hud.toast(ctx.audio.radioNext(), 'info');
+    if (input.consume('interact')) {
+      v.controls.throttle = 0;
+      v.controls.brake = 0;
+      v.controls.steer = 0;
+      v.controls.handbrake = true;
+      v.doorTarget = 1;
+      ctx.audio.door(v.position);
+      this.exitSideVal = this.exitSide(v);
+      this.state = transition(this.state, { type: 'exitVehicle' });
+    }
+  }
+
+  private updateExiting(): void {
+    const v = this.vehicle;
+    if (!v) return;
+    v.controls.throttle = 0;
+    v.controls.brake = 1;
+    v.controls.handbrake = true;
+    const side = this.exitSideVal;
+    this.doorPoint(v, _v, side);
+    this.currPos.lerpVectors(v.currPos, _v, Math.min(1, this.state.progress * 1.6));
+    this.currPos.y = _v.y;
+    this.yaw = v.yaw + (side * Math.PI) / 2 * this.state.progress;
+    this.collider.setEnabled(false);
+  }
+
+  private exitSide(v: Vehicle): number {
+    // boats: step off on whichever side has dry land within reach
+    if (v.cfg.boat && v.afloat) {
+      const h = this.ctx.city.harbor;
+      for (const side of [1, -1]) {
+        _v2.set(side * (v.cfg.halfExtents[0] + 0.55), 0, v.cfg.body.cabinOffsetZ + 0.2).applyQuaternion(v.currQuat).add(v.currPos);
+        if (dryPoint(h, _v2.x, _v2.z, 3.2)) return side;
+      }
+      return 1;
+    }
+    // Prefer the driver side; use the passenger side if a wall/car is in the way.
+    v.forward(_v2);
+    const lx = _v2.z, lz = -_v2.x; // +X local (left)
+    const p = v.currPos;
+    const hit = this.ctx.physics.castRay(p.x, p.y, p.z, lx, 0, lz, v.cfg.halfExtents[0] + 1.3, groups(G.ALL, G.STATIC | G.VEHICLE), undefined, v.body);
+    return hit >= 0 ? -1 : 1;
+  }
+
+  private finishExit(v: Vehicle, side: number): void {
+    this.doorPoint(v, _v, side);
+    v.driver = 'none';
+    v.controls.throttle = v.controls.brake = v.controls.steer = 0;
+    v.controls.handbrake = false;
+    v.controls.yawTarget = undefined;
+    v.controls.strafe = 0;
+    this.teleport(_v.x, _v.z, _v.y);
+    this.ctx.cameraRig.setMode('foot');
+  }
+
+  private openChute(): void {
+    this.chute = true;
+    this.chuteMesh.visible = true;
+    this.push.set(0, 0, 0);
+    this.tumble = this.tumbleRate = 0;
+    this.ctx.audio.splash(this.currPos, 0.35); // the canopy snapping open
+    this.ctx.cameraRig.shake(0.2);
+  }
+
+  private packChute(): void {
+    this.chute = false;
+    this.chuteMesh.visible = false;
+    this.chuteHinted = false;
+  }
+
+  /** Landing after a fall of `height` m: damage, a knock-down for big drops, a thud. */
+  private land(height: number): void {
+    const ctx = this.ctx;
+    const dmg = fallDamage(height, this.maxHealth);
+    if (dmg <= 0) return;
+    ctx.audio.impact(this.currPos, Math.min(1, height / 12));
+    ctx.audio.grunt(this.currPos, false);
+    ctx.cameraRig.shake(Math.min(0.8, height * 0.05));
+    if (height >= FALL_STAGGER_HEIGHT) this.stagger = Math.min(1.6, 0.5 + height * 0.06);
+    this.damage(dmg);
+  }
+
+  /** Bike crash: the rider is thrown clear, tumbling forward with the bike's momentum. */
+  throwFromBike(v: Vehicle, impact: number): void {
+    if (this.vehicle !== v || this.state.mode !== 'driving') return;
+    const ctx = this.ctx;
+    // the speed going INTO the crash (after a wall hit the bike is already stopped)
+    const pv = v.prevVel;
+    _v2.set(pv.x, 0, pv.z);
+    const sp = _v2.length();
+    if (sp > 0.1) _v2.divideScalar(sp);
+    else v.forward(_v2).setY(0).normalize();
+    this.state = transition(this.state, { type: 'thrown' });
+    this.thrownFrom = v;
+    this.thrownAt = ctx.time;
+    v.driver = 'none';
+    this.vehicle = null;
+    // leave from the seat, not from beside the bike
+    this.teleport(v.currPos.x, v.currPos.z, v.currPos.y + 0.6);
+    // a wall straight ahead? bounce up and back off it; otherwise fly up and over the bars
+    const blocked = ctx.physics.castRay(v.currPos.x, v.currPos.y + 0.9, v.currPos.z, _v2.x, 0, _v2.z, 3, groups(G.ALL, G.STATIC)) >= 0;
+    const horiz = blocked ? -Math.min(6, 1 + sp * 0.12) : Math.min(24, sp * 0.6);
+    this.push.copy(_v2).multiplyScalar(horiz);
+    this.velY = Math.min(11, 4 + sp * 0.17);
+    this.grounded = false;
+    this.tumble = 0;
+    this.tumbleRate = (blocked ? -1 : 1) * Math.min(10, 3 + sp * 0.14);
+    ctx.cameraRig.setMode('foot');
+    ctx.audio.grunt(this.currPos, false);
+    ctx.cameraRig.shake(0.5);
+    this.damage(Math.min(45, 5 + impact * 2.2));
+  }
+
+  private exitImmediately(v: Vehicle): void {
+    this.doorPoint(v, _v, 1);
+    v.driver = 'none';
+    this.vehicle = null;
+    this.teleport(_v.x, _v.z, _v.y);
+  }
+
+  /** Teleport feet to (x, y, z). Fixed-step only. */
+  teleport(x: number, z: number, y = 0): void {
+    this.collider.setEnabled(true);
+    this.body.setTranslation({ x, y: y + FOOT_OFFSET + 0.05, z }, true);
+    this.currPos.set(x, y, z);
+    this.prevPos.copy(this.currPos);
+    this.velY = 0;
+    this.push.set(0, 0, 0);
+  }
+
+  // ------------------------------------------------------------------ health
+  damage(amount: number): void {
+    if (this.state.mode === 'dead' || this.ctx.debug.godMode || amount <= 0) return;
+    this.health -= amount;
+    this.lastDamageTime = this.ctx.time;
+    this.ctx.bus.emit('playerDamaged', { amount });
+    if (this.health <= 0) {
+      this.health = 0;
+      if (this.vehicle && this.inVehicle) {
+        this.vehicle.driver = 'none';
+        this.exitImmediately(this.vehicle);
+      }
+      this.state = transition(this.state, { type: 'died' });
+      this.onModeChanged('alive');
+    }
+  }
+
+  knockback(dir: THREE.Vector3, strength: number): void {
+    this.push.addScaledVector(dir, strength);
+    this.velY = Math.max(this.velY, strength * 0.4);
+    this.grounded = false;
+  }
+
+  /** Teleports, deaths and getting into a vehicle put the parachute away. */
+  respawn(x: number, z: number): void {
+    this.packChute();
+    this.health = this.maxHealth;
+    this.vehicle = null;
+    this.state = transition(this.state, { type: 'respawn' });
+    this.teleport(x, z);
+    this.ctx.cameraRig.setMode('foot');
+  }
+
+  // ------------------------------------------------------------------ render
+  render(dt = 1 / 60): void {
+    const m = this.state.mode;
+    const hidden = m === 'driving' || (m === 'entering' && this.state.progress > 0.85) || (m === 'exiting' && this.state.progress < 0.15);
+    // first person: the body still animates (the muzzle comes from the gun), it just isn't drawn
+    this.model.root.visible = !hidden && !(this.ctx.cameraRig.firstPerson && m === 'onFoot');
+    this.chuteMesh.visible = this.chute && !hidden;
+    if (hidden) return;
+    this.renderPosition(_v);
+    if (this.chute) {
+      this.chuteMesh.position.set(_v.x, _v.y + 1.7, _v.z);
+      this.chuteMesh.rotation.set(0, this.yaw, 0);
+    }
+    // dead, or flat on the ground for a moment after being thrown
+    const lying = m === 'dead' ? Math.min(1, this.deadTime * 3) : Math.min(1, this.downed * 2);
+    const aimPitch = this.ctx.cameraRig.pitch;
+    this.model.gunVisible = (m === 'onFoot' || m === 'dead') && this.tumbleRate === 0 && this.downed <= 0;
+    // tumble about the hips (not the feet): shift the base so the hip stays put
+    const t = this.tumble;
+    if (t !== 0) {
+      const fwd = 0.9 * Math.sin(t);
+      _v.x += Math.sin(this.yaw) * fwd;
+      _v.z += Math.cos(this.yaw) * fwd;
+      _v.y += 0.9 * (1 - Math.cos(t));
+    }
+    this.model.update(_v.x, _v.y, _v.z, this.yaw, this.walkPhase, this.downed > 0 ? 0 : this.moveSpeed, this.aiming || this.firing, aimPitch, lying, dt, t);
+  }
+
+  dispose(): void {
+    this.ctx.scene.remove(this.chuteMesh);
+    this.chuteMesh.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) {
+        (o as THREE.Mesh).geometry.dispose();
+        ((o as THREE.Mesh).material as THREE.Material).dispose();
+      }
+    });
+    const w = this.ctx.physics.world;
+    w.removeCharacterController(this.controller);
+    w.removeRigidBody(this.body);
+    this.ctx.scene.remove(this.model.root);
+    this.model.dispose();
+  }
+}

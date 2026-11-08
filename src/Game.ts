@@ -1,0 +1,665 @@
+import * as THREE from 'three';
+import type { GameContext } from './core/GameContext';
+import { EventBus } from './core/EventBus';
+import { FixedLoop } from './core/FixedLoop';
+import { Input } from './core/Input';
+import { Physics } from './core/Physics';
+import { QUALITY_PROFILES, saveSettings, safeStorage, type Settings } from './core/Settings';
+import { Debug } from './core/Debug';
+import { DynamicRes } from './core/deviceProbe';
+import { onIsland, onPier } from './world/harborLogic';
+import { generateCity, districtAt, insideBuilding, nearestNode, type DistrictId } from './world/CityGen';
+import { City } from './world/City';
+import { Environment } from './world/Environment';
+import { Interiors } from './world/Interiors';
+import { Effects } from './fx/Effects';
+import { AudioSystem } from './audio/AudioSystem';
+import { HUD } from './ui/HUD';
+import { Menu } from './ui/Menu';
+import { addCrime, clearWanted, createWanted, noteSighting, ON_FOOT } from './ai/wanted';
+import { Player } from './character/Player';
+import { CameraRig } from './character/CameraRig';
+import { VehicleManager } from './vehicles/VehicleManager';
+import { Pedestrians } from './ai/Pedestrians';
+import { Traffic } from './ai/Traffic';
+import { Police } from './ai/Police';
+import { Combat } from './combat/Combat';
+import { WEAPONS, WEAPON_ORDER } from './combat/weapons/configs';
+import { createWeaponState } from './combat/weapons/WeaponState';
+import { AdManager } from './ads/AdManager';
+import { SaveSystem, SAVE_VERSION, type SaveData } from './save/SaveSystem';
+import { explosionDamage } from './vehicles/damage';
+import type { Vehicle } from './vehicles/Vehicle';
+import { preloadCharacterModel } from './character/CharacterAssets';
+import { MissionManager } from './missions/MissionManager';
+import { Pickups } from './world/Pickups';
+import { Ramps } from './world/Ramps';
+import { Breakables } from './world/Breakables';
+import { ShopSystem } from './shop/ShopSystem';
+import { SkidMarks } from './fx/SkidMarks';
+import { Debris } from './fx/Debris';
+import { Respray } from './world/Respray';
+import { Helipads } from './world/Helipads';
+import { StreetProps } from './world/StreetProps';
+import { Garage } from './world/Garage';
+import { HarborSystem } from './world/HarborSystem';
+import { StuntPark } from './world/StuntPark';
+import { Emergency } from './ai/Emergency';
+import { StreetRaces } from './missions/StreetRaces';
+import { PhotoMode } from './ui/PhotoMode';
+import { MapView } from './ui/MapView';
+import { WeaponWheel } from './ui/WeaponWheel';
+import { ProgressSystem } from './progress/ProgressSystem';
+import { StuntSystem } from './vehicles/StuntSystem';
+
+export type Scenario = 'drive-test' | 'shoot-test' | 'chase-test' | 'night' | 'rain' | null;
+
+export interface GameOptions {
+  settings: Settings;
+  save: SaveData | null;
+  scenario: Scenario;
+  debug: boolean;
+  vehicle?: string;
+  onQuit: () => void;
+  onProgress?: (p: number, label: string) => void;
+}
+
+const _v = new THREE.Vector3();
+
+export class Game {
+  readonly ctx: GameContext;
+  private loop = new FixedLoop(1 / 60);
+  private raf = 0;
+  private last = 0;
+  private composer: { render(dt?: number): void; setSize(w: number, h: number): void; setPixelRatio?(r: number): void; dispose?(): void } | null = null;
+  readonly dynRes = new DynamicRes();
+  private basePixelRatio = 1;
+  private menu!: Menu;
+  private debugUI!: Debug;
+  private saves = new SaveSystem(safeStorage());
+  private offs: (() => void)[] = [];
+  private deathShown = false;
+  private autosaveTimer = 90;
+  private pendingFixed: (() => void)[] = [];
+  private running = false;
+  private lastPauseChange = 0;
+  readonly input: Input;
+
+  private constructor(private container: HTMLElement, private opts: GameOptions, ctx: GameContext) {
+    this.ctx = ctx;
+    this.input = ctx.input;
+  }
+
+  static async create(container: HTMLElement, opts: GameOptions): Promise<Game> {
+    const progress = opts.onProgress ?? (() => {});
+    progress(0.05, 'Starting physics');
+    const physics = await Physics.create();
+    const quality = QUALITY_PROFILES[opts.settings.quality];
+
+    const renderer = new THREE.WebGLRenderer({ antialias: opts.settings.quality !== 'low', powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality.pixelRatio));
+    const basePixelRatio = renderer.getPixelRatio();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1;
+    renderer.shadowMap.enabled = quality.shadows;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.info.autoReset = false; // count draw calls across all composer passes
+    renderer.domElement.className = 'game-canvas';
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(opts.settings.fov, window.innerWidth / window.innerHeight, 0.1, 1200);
+    const bus = new EventBus();
+    const input = new Input(renderer.domElement);
+    // ?city=N (dev): city size in blocks per side (default 9)
+    const cityN = Number(new URLSearchParams(location.search).get('city'));
+    const layout = generateCity({ seed: 1337, n: Number.isFinite(cityN) && cityN >= 5 && cityN <= 15 ? Math.round(cityN) : undefined });
+
+    const ctx = {
+      scene, camera, renderer, physics, bus, input, layout, quality,
+      settings: opts.settings,
+      wanted: createWanted(),
+      debug: { godMode: false, infiniteAmmo: false, physicsLines: false, freezeTime: false, noPolice: false, noIntercept: false },
+      time: 0, alpha: 0, paused: false,
+      ads: new AdManager(),
+    } as unknown as GameContext;
+    const game = new Game(container, opts, ctx);
+    game.basePixelRatio = basePixelRatio;
+
+    progress(0.15, 'Laying roads');
+    ctx.city = new City(ctx);
+    ctx.effects = new Effects(ctx);
+    ctx.debris = new Debris(ctx);
+    ctx.skids = new SkidMarks(ctx);
+    ctx.audio = new AudioSystem(ctx);
+    ctx.hud = new HUD(ctx, container);
+    ctx.env = new Environment(ctx);
+    ctx.interiors = new Interiors(ctx);
+
+    // Build the district the player starts in first, then the rest (yielding so the loader can paint).
+    const start = opts.save ? opts.save.player : { x: layout.spawn.x, z: layout.spawn.z };
+    const first = districtAt(layout, start.x, start.z);
+    const order: DistrictId[] = [first, ...(['downtown', 'suburbs', 'industrial', 'waterfront'] as DistrictId[]).filter((d) => d !== first)];
+    for (let i = 0; i < order.length; i++) {
+      progress(0.2 + (i / order.length) * 0.6, `Building ${order[i]}`);
+      await new Promise((r) => setTimeout(r, 0));
+      ctx.city.buildDistrict(order[i]);
+    }
+
+    ctx.ramps = new Ramps(ctx);
+    ctx.respray = new Respray(ctx);
+    ctx.streetProps = new StreetProps(ctx);
+    ctx.breakables = new Breakables(ctx);
+    progress(0.82, 'Loading characters');
+    await preloadCharacterModel();
+    progress(0.85, 'Spawning citizens');
+    ctx.cameraRig = new CameraRig(ctx);
+    ctx.vehicles = new VehicleManager(ctx);
+    ctx.combat = new Combat(ctx);
+    ctx.player = new Player(ctx, layout.spawn.x - 4.5, layout.spawn.z, Math.PI);
+    ctx.cameraRig.yaw = Math.PI;
+    ctx.peds = new Pedestrians(ctx);
+    ctx.traffic = new Traffic(ctx);
+    ctx.police = new Police(ctx);
+    ctx.missions = new MissionManager(ctx);
+    ctx.pickups = new Pickups(ctx);
+    ctx.stunts = new StuntSystem(ctx);
+    ctx.shop = new ShopSystem(ctx);
+    ctx.progress = new ProgressSystem(ctx, container);
+    ctx.helipads = new Helipads(ctx);
+    ctx.garage = new Garage(ctx);
+    ctx.harbor = new HarborSystem(ctx);
+    ctx.stuntPark = new StuntPark(ctx);
+    ctx.emergency = new Emergency(ctx);
+    ctx.races = new StreetRaces(ctx);
+    ctx.map = new MapView(ctx, container, () => ctx.hud.cityMap, 70);
+    ctx.photo = new PhotoMode(ctx, container);
+    ctx.weaponWheel = new WeaponWheel(ctx, container);
+    ctx.vehicles.spawnParked(26);
+    // a car waiting right next to the spawn point
+    ctx.vehicles.spawn(opts.vehicle ?? 'super', layout.spawn.x, layout.spawn.z - 8, Math.PI, 0xe23a2e);
+    // and a motorbike beside it
+    ctx.vehicles.spawn('bike', layout.spawn.x + 3.4, layout.spawn.z - 7, Math.PI, 0xd8262b);
+
+    if (quality.bloom) {
+      progress(0.92, 'Post-processing');
+      await game.setupBloom();
+    }
+    game.setupUI();
+    game.wireEvents();
+    if (opts.save) game.applySave(opts.save);
+    game.applyScenario(opts.scenario);
+    window.addEventListener('resize', game.onResize);
+    if (import.meta.env.DEV) (window as unknown as { __game: Game }).__game = game;
+    progress(1, 'Ready');
+    return game;
+  }
+
+  // ------------------------------------------------------------------ setup
+  private async setupBloom(): Promise<void> {
+    const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }] = await Promise.all([
+      import('three/examples/jsm/postprocessing/EffectComposer.js'),
+      import('three/examples/jsm/postprocessing/RenderPass.js'),
+      import('three/examples/jsm/postprocessing/UnrealBloomPass.js'),
+      import('three/examples/jsm/postprocessing/OutputPass.js'),
+    ]);
+    const { renderer, scene, camera } = this.ctx;
+    const composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    const size = renderer.getSize(new THREE.Vector2());
+    const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.4, 0.35, 0.95);
+    composer.addPass(bloom);
+    composer.addPass(new OutputPass());
+    this.composer = composer;
+  }
+
+  private setupUI(): void {
+    const ctx = this.ctx;
+    this.debugUI = new Debug(ctx, this.container, this.opts.debug);
+    this.menu = new Menu(this.container, ctx.settings, {
+      resume: () => this.setPaused(false),
+      save: () => this.save(),
+      load: () => {
+        const s = this.saves.load();
+        if (!s) return false;
+        this.pendingFixed.push(() => this.applySave(s));
+        return true;
+      },
+      quit: () => {
+        this.save();
+        this.opts.onQuit();
+      },
+      refillAd: () => {
+        void ctx.ads.request('refillAmmo').then((r) => {
+          if (r.rewarded) for (const id of WEAPON_ORDER) if (ctx.combat.owned[id]) ctx.combat.states[id].reserve = WEAPONS[id].maxReserve;
+        });
+      },
+      renderShop: (panel) => ctx.shop.renderInto(panel),
+      renderProgress: (panel) => ctx.progress.renderInto(panel),
+      renderJobs: (panel) => ctx.missions.renderInto(panel),
+      settingsChanged: (s) => {
+        saveSettings(s);
+        ctx.audio.setVolume(s.volume);
+      },
+    });
+    ctx.interiors.onSave = () => this.save();
+    ctx.hud.onDeathChoice = (c) => this.respawn(c.keepGear);
+  }
+
+  private wireEvents(): void {
+    const ctx = this.ctx;
+    const bus = ctx.bus;
+    this.offs.push(
+      bus.on('crime', (e) => {
+        if (ctx.debug.noPolice) return;
+        const before = ctx.wanted.stars;
+        addCrime(ctx.wanted, e.type);
+        // witnesses report where it happened: that's where the search starts
+        if (!ctx.police.seen) {
+          noteSighting(ctx.wanted, e.position.x, e.position.z);
+          // witnesses describe the getaway car (or that you were on foot)
+          ctx.wanted.knownLook = ctx.player.inVehicle && ctx.player.vehicle ? ctx.player.vehicle.id : ON_FOOT;
+        }
+        if (ctx.wanted.stars !== before) bus.emit('wantedChanged', { stars: ctx.wanted.stars });
+      }),
+      bus.on('wantedChanged', (e) => {
+        if (e.stars > 0) ctx.hud.toast(`Wanted level ${'★'.repeat(e.stars)}`, 'warn');
+        else ctx.hud.toast('You lost the cops', 'info');
+      }),
+      bus.on('explosion', (e) => {
+        ctx.effects.explosion(e.position, e.radius);
+        ctx.audio.explosion(e.position);
+        const p = ctx.player;
+        const d = p.position.distanceTo(e.position);
+        ctx.cameraRig.shake(Math.max(0, 1 - d / 40));
+        const dmg = explosionDamage(d, e.radius, e.damage);
+        if (dmg > 0 && !p.inVehicle) {
+          _v.subVectors(p.position, e.position).setY(0).normalize();
+          p.knockback(_v, 12 * (1 - d / e.radius));
+          p.damage(dmg);
+        }
+        if (e.byPlayer) bus.emit('crime', { type: 'vehicleDestroyed', position: e.position });
+        bus.emit('noise', { position: e.position, radius: 70, byPlayer: e.byPlayer });
+      }),
+      bus.on('playerDied', () => {
+        this.deathShown = false;
+      }),
+    );
+    document.addEventListener('pointerlockchange', this.onPointerLock);
+    document.addEventListener('visibilitychange', this.onVisibility);
+  }
+
+  private onPointerLock = () => {
+    // Losing pointer lock while playing (Esc) opens the pause menu
+    // (in photo mode it just ends photo mode)
+    if (!document.pointerLockElement && this.ctx.photo.open) {
+      this.ctx.photo.setOpen(false);
+      this.lastPauseChange = performance.now();
+      return;
+    }
+    if (!document.pointerLockElement && this.running && !this.ctx.paused && !this.ctx.map.open && this.ctx.player.mode !== 'dead') this.setPaused(true);
+  };
+  private onVisibility = () => {
+    if (document.hidden && this.running && !this.ctx.paused) this.setPaused(true);
+  };
+
+  private onResize = () => {
+    const { renderer, camera } = this.ctx;
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    this.composer?.setSize(window.innerWidth, window.innerHeight);
+  };
+
+  // ------------------------------------------------------------------ scenarios
+  private applyScenario(s: Scenario): void {
+    const ctx = this.ctx;
+    const L = ctx.layout;
+    switch (s) {
+      case 'drive-test': {
+        const v = ctx.vehicles.list.find((x) => x.position.distanceTo(_v.set(L.spawn.x, x.position.y, L.spawn.z - 8)) < 1) ?? ctx.vehicles.spawn(this.opts.vehicle ?? 'sports', L.spawn.x, L.spawn.z - 8, Math.PI);
+        this.putPlayerIn(v);
+        break;
+      }
+      case 'shoot-test': {
+        ctx.combat.switchTo('rifle');
+        for (let k = 0; k < 4; k++) ctx.peds.spawnCivilian(Math.floor(L.blocks.length / 2), k);
+        break;
+      }
+      case 'chase-test':
+        addCrime(ctx.wanted, 'copKilled');
+        ctx.bus.emit('wantedChanged', { stars: ctx.wanted.stars });
+        break;
+      case 'night':
+        ctx.env.timeOfDay = 22;
+        break;
+      case 'rain':
+        ctx.settings.weather = 'rain';
+        ctx.env.rain = 1;
+        ctx.env.wet = 1;
+        break;
+    }
+  }
+
+  putPlayerIn(v: Vehicle): void {
+    const p = this.ctx.player;
+    p.vehicle = v;
+    p.state = { mode: 'driving', timer: 0, progress: 1 };
+    v.driver = 'player';
+    p.collider.setEnabled(false);
+    this.ctx.cameraRig.setMode('vehicle');
+  }
+
+  // ------------------------------------------------------------------ save
+  serialize(): SaveData {
+    const ctx = this.ctx;
+    const p = ctx.player;
+    const pos = ctx.interiors.inside ? _v.set(ctx.layout.spawn.x - 4.5, 0, ctx.layout.spawn.z) : p.position;
+    return {
+      version: SAVE_VERSION,
+      savedAt: Date.now(),
+      player: { x: pos.x, y: Math.max(0, pos.y), z: pos.z, yaw: p.yaw, health: Math.max(1, p.health) },
+      weapons: Object.fromEntries(
+        WEAPON_ORDER.map((id) => [id, { owned: ctx.combat.owned[id], mag: ctx.combat.states[id].mag, reserve: ctx.combat.states[id].reserve }]),
+      ) as SaveData['weapons'],
+      currentWeapon: ctx.combat.current,
+      timeOfDay: ctx.env.timeOfDay,
+      weather: ctx.env.weather,
+      money: p.money,
+      missionsDone: ctx.missions.serialize(),
+      coins: p.coins,
+      shop: ctx.shop.serialize(),
+      progress: ctx.progress.serialize(),
+      garage: ctx.garage.serialize(),
+      stuntJumps: ctx.stuntPark.serialize(),
+      daily: JSON.parse(JSON.stringify(ctx.progress.daily)),
+    };
+  }
+
+  save(): boolean {
+    if (this.ctx.player.mode === 'dead') return false;
+    return this.saves.save(this.serialize());
+  }
+
+  /** Must run in a fixed step (it teleports physics bodies). */
+  private applySave(s: SaveData): void {
+    const ctx = this.ctx;
+    const p = ctx.player;
+    if (p.inVehicle && p.vehicle) {
+      p.vehicle.driver = 'none';
+      p.vehicle = null;
+    }
+    ctx.interiors.reset();
+    p.state = { mode: 'onFoot', timer: 0, progress: 0 };
+    // a save from a different city layout (e.g. before the city grew) can land inside a
+    // building or out of bounds: put the player on the nearest street corner instead
+    const L = ctx.layout;
+    const H = ctx.city.harbor;
+    const ashore = onPier(H, s.player.x, s.player.z) !== null || onIsland(H, s.player.x, s.player.z);
+    const out = Math.abs(s.player.x) > L.half + 50 || s.player.z < -L.half - 50 || (s.player.z > L.half + 10 && !ashore);
+    if (out || insideBuilding(L, s.player.x, s.player.z, 0.5)) {
+      const n = L.nodes[nearestNode(L, s.player.x, s.player.z)];
+      p.teleport(n.x + L.roadWidth / 2 + 1.5, n.z + L.roadWidth / 2 + 1.5);
+    } else p.teleport(s.player.x, s.player.z, s.player.y);
+    p.yaw = s.player.yaw;
+    p.health = s.player.health;
+    p.money = s.money;
+    p.coins = s.coins ?? 0;
+    ctx.shop.load(s.shop);
+    ctx.progress.load(s.progress);
+    ctx.garage.load(s.garage);
+    ctx.stuntPark.load(s.stuntJumps);
+    ctx.progress.loadDaily(s.daily);
+    ctx.missions.load(s.missionsDone ?? []);
+    ctx.cameraRig.setMode('foot');
+    ctx.cameraRig.yaw = s.player.yaw;
+    for (const id of WEAPON_ORDER) {
+      ctx.combat.owned[id] = s.weapons[id].owned;
+      ctx.combat.states[id].mag = Math.min(WEAPONS[id].magSize, s.weapons[id].mag);
+      ctx.combat.states[id].reserve = Math.min(WEAPONS[id].maxReserve, s.weapons[id].reserve);
+    }
+    ctx.combat.switchTo(s.currentWeapon);
+    ctx.env.timeOfDay = s.timeOfDay;
+    ctx.env.weather = s.weather;
+    clearWanted(ctx.wanted);
+  }
+
+  // ------------------------------------------------------------------ death / respawn
+  private respawn(keepGear: boolean): void {
+    const ctx = this.ctx;
+    const finish = (keep: boolean) => {
+      this.pendingFixed.push(() => {
+        const L = ctx.layout;
+        // "Clinic": the road node farthest from current police
+        let best = nearestNode(L, L.spawn.x, L.spawn.z);
+        let bd = -1;
+        for (let k = 0; k < L.nodes.length; k += 3) {
+          const n = L.nodes[k];
+          const d = ctx.police.cars.reduce((m, c) => Math.min(m, Math.hypot(c.position.x - n.x, c.position.z - n.z)), 999);
+          if (d > bd) { bd = d; best = k; }
+        }
+        const n = L.nodes[best];
+        ctx.interiors.reset();
+        ctx.player.respawn(n.x + L.roadWidth / 2 + 1.5, n.z + L.roadWidth / 2 + 1.5);
+        clearWanted(ctx.wanted);
+        if (!keep) {
+          ctx.combat.states.pistol = createWeaponState(WEAPONS.pistol, 24);
+          ctx.combat.states.rifle = createWeaponState(WEAPONS.rifle, 0);
+          ctx.combat.states.rifle.mag = 0;
+          ctx.combat.owned.shotgun = false;
+          ctx.player.money = Math.floor(ctx.player.money * 0.8);
+          ctx.combat.switchTo('pistol');
+        }
+        ctx.hud.toast(keep ? 'Gear kept. Back on your feet.' : 'Back on your feet', 'info');
+        ctx.input.requestPointerLock();
+      });
+    };
+    if (keepGear) {
+      void ctx.ads.request('continueKeepGear').then((r) => finish(r.rewarded));
+    } else {
+      void ctx.ads.request('respawn').then(() => finish(false));
+    }
+  }
+
+  /**
+   * Playtest helper (dev): advance the game by `seconds` at a fixed 60 Hz, synchronously.
+   * Background/automated tabs throttle requestAnimationFrame, so scripted tests use this.
+   */
+  step(seconds: number, each?: (frame: number) => void): void {
+    const n = Math.round(seconds * 60);
+    for (let i = 0; i < n; i++) {
+      each?.(i);
+      this.frame(1 / 60);
+    }
+  }
+
+  // ------------------------------------------------------------------ loop
+  start(): void {
+    this.running = true;
+    this.ctx.audio.unlock();
+    this.ctx.input.requestPointerLock();
+    this.last = performance.now();
+    const frame = (now: number) => {
+      this.raf = requestAnimationFrame(frame);
+      const dt = Math.min(0.1, (now - this.last) / 1000);
+      this.last = now;
+      this.frame(dt);
+    };
+    this.raf = requestAnimationFrame(frame);
+  }
+
+  setPaused(p: boolean): void {
+    const ctx = this.ctx;
+    if (ctx.paused === p) return;
+    ctx.paused = p;
+    this.lastPauseChange = performance.now();
+    this.menu.setOpen(p);
+    ctx.input.enabled = !p;
+    ctx.audio.suspend(p);
+    if (p) {
+      if (document.pointerLockElement) document.exitPointerLock();
+    } else {
+      this.loop.reset();
+      ctx.input.requestPointerLock();
+    }
+  }
+
+  private fixedStep = (dt: number) => {
+    const ctx = this.ctx;
+    ctx.time += dt;
+    while (this.pendingFixed.length) this.pendingFixed.shift()!();
+    this.debugUI.fixedUpdate();
+    ctx.interiors.update(dt);
+    ctx.missions.update(dt);
+    ctx.races.update(dt);
+    ctx.player.update(dt);
+    ctx.combat.update(dt);
+    ctx.traffic.update(dt);
+    ctx.police.update(dt);
+    ctx.emergency.update(dt);
+    ctx.peds.update(dt);
+    ctx.pickups.update(dt);
+    ctx.breakables.update(dt);
+    ctx.streetProps.update(dt);
+    ctx.respray.update(dt);
+    ctx.helipads.update(dt);
+    ctx.garage.update(dt);
+    ctx.harbor.update(dt);
+    ctx.stuntPark.update(dt);
+    ctx.map.update(dt);
+    ctx.vehicles.update(dt);
+    ctx.physics.step();
+    ctx.vehicles.afterStep(dt);
+    ctx.skids.update();
+    ctx.stunts.update(dt);
+    ctx.shop.update(dt);
+    ctx.progress.update(dt);
+    ctx.env.update(dt);
+    this.autosaveTimer -= dt;
+    if (this.autosaveTimer <= 0) {
+      this.autosaveTimer = 90;
+      if (ctx.player.mode === 'onFoot' && ctx.wanted.stars === 0) this.save();
+    }
+  };
+
+  private frame(dt: number): void {
+    const ctx = this.ctx;
+    const input = ctx.input;
+    input.pollGamepad();
+    const mapOpen = ctx.map.open;
+    if (input.consume('map') && !ctx.paused && !ctx.photo.open && ctx.player.mode !== 'dead') ctx.map.toggle();
+    if (input.consume('photo') && !ctx.paused && !ctx.map.open && ctx.player.mode !== 'dead') ctx.photo.toggle();
+    if (input.consume('pause') && performance.now() - this.lastPauseChange > 350) {
+      // Esc while pointer-locked also fires pointerlockchange; the debounce stops a double toggle
+      if (ctx.photo.open) ctx.photo.setOpen(false);
+      else if (ctx.map.open) ctx.map.setOpen(false);
+      else this.setPaused(!ctx.paused);
+    }
+    if (input.consume('debug')) this.debugUI.toggle();
+
+    // weapon wheel (slow motion while it's open); the full map freezes the game
+    const timeScale = ctx.weaponWheel.update() * ctx.stunts.timeScale;
+    const frozen = ctx.paused || ctx.map.open || ctx.photo.open;
+    if (!frozen) {
+      ctx.alpha = this.loop.advance(dt * timeScale, this.fixedStep);
+    }
+    if (mapOpen || ctx.map.open) ctx.map.draw();
+    const rdt = frozen ? 0 : dt * timeScale;
+    // dynamic resolution (real frame times; not while paused or during scripted steps)
+    if (this.running && !ctx.paused && ctx.settings.dynamicResolution && this.dynRes.update(dt)) {
+      const pr = this.basePixelRatio * this.dynRes.scale;
+      ctx.renderer.setPixelRatio(pr);
+      this.composer?.setPixelRatio?.(pr);
+    }
+
+    // Render-side updates (interpolated, read-only w.r.t. physics)
+    ctx.vehicles.render(ctx.alpha, ctx.time, ctx.env.night);
+    ctx.player.render(dt);
+    if (ctx.photo.open) ctx.photo.update(dt);
+    else ctx.cameraRig.update(rdt);
+    ctx.player.renderPosition(_v);
+    ctx.env.render(rdt, _v);
+    ctx.city.update(rdt, ctx.time);
+    ctx.peds.render(ctx.alpha, rdt);
+    ctx.missions.render(rdt);
+    ctx.races.render(rdt);
+    ctx.pickups.render(rdt);
+    ctx.breakables.render(rdt);
+    ctx.streetProps.render(rdt);
+    ctx.garage.render(rdt);
+    ctx.respray.render(rdt);
+    ctx.police.render();
+    ctx.shop.render(rdt);
+    ctx.progress.render(rdt);
+    ctx.effects.render(rdt);
+    ctx.debris.render(rdt);
+    ctx.hud.update(dt);
+    ctx.audio.update();
+    this.debugUI.update(dt);
+
+    // Death screen after a short beat
+    if (ctx.player.mode === 'dead' && ctx.player.deadTime > 2.2 && !this.deathShown) {
+      this.deathShown = true;
+      ctx.hud.showDeath(true);
+      if (document.pointerLockElement) document.exitPointerLock();
+    }
+
+    ctx.renderer.info.reset();
+    if (this.composer) this.composer.render(dt);
+    else ctx.renderer.render(ctx.scene, ctx.camera);
+    ctx.photo.afterRender(ctx.renderer.domElement);
+  }
+
+  dispose(): void {
+    this.running = false;
+    cancelAnimationFrame(this.raf);
+    window.removeEventListener('resize', this.onResize);
+    document.removeEventListener('pointerlockchange', this.onPointerLock);
+    document.removeEventListener('visibilitychange', this.onVisibility);
+    for (const o of this.offs) o();
+    const c = this.ctx;
+    c.missions.dispose();
+    c.pickups.dispose();
+    c.stunts.dispose();
+    c.ramps.dispose();
+    c.breakables.dispose();
+    c.streetProps.dispose();
+    c.respray.dispose();
+    c.helipads.dispose();
+    c.garage.dispose();
+    c.harbor.dispose();
+    c.stuntPark.dispose();
+    c.emergency.dispose();
+    c.races.dispose();
+    c.map.dispose();
+    c.weaponWheel.dispose();
+    c.photo.dispose();
+    c.shop.dispose();
+    c.progress.dispose();
+    c.police.dispose();
+    c.traffic.dispose();
+    c.peds.dispose();
+    c.vehicles.dispose();
+    c.player.dispose();
+    c.combat.dispose();
+    c.effects.dispose();
+    c.debris.dispose();
+    c.skids.dispose();
+    c.interiors.dispose();
+    c.env.dispose();
+    c.city.dispose();
+    c.hud.dispose();
+    c.audio.dispose();
+    c.ads.dispose();
+    this.menu.dispose();
+    this.debugUI.dispose();
+    c.input.dispose();
+    c.bus.dispose();
+    this.composer?.dispose?.();
+    c.renderer.dispose();
+    c.renderer.domElement.remove();
+    c.physics.dispose();
+  }
+}

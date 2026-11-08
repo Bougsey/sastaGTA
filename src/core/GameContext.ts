@@ -1,0 +1,110 @@
+import type * as THREE from 'three';
+import type { Physics } from './Physics';
+import type { EventBus } from './EventBus';
+import type { Input } from './Input';
+import type { Settings, QualityProfile } from './Settings';
+import type { CityLayout } from '../world/CityGen';
+import type { City } from '../world/City';
+import type { Environment } from '../world/Environment';
+import type { Interiors } from '../world/Interiors';
+import type { Effects } from '../fx/Effects';
+import type { Debris } from '../fx/Debris';
+import type { SkidMarks } from '../fx/SkidMarks';
+import type { Respray } from '../world/Respray';
+import type { Helipads } from '../world/Helipads';
+import type { StreetProps } from '../world/StreetProps';
+import type { Garage } from '../world/Garage';
+import type { HarborSystem } from '../world/HarborSystem';
+import type { StuntPark } from '../world/StuntPark';
+import type { Emergency } from '../ai/Emergency';
+import type { StreetRaces } from '../missions/StreetRaces';
+import type { PhotoMode } from '../ui/PhotoMode';
+import type { MapView } from '../ui/MapView';
+import type { WeaponWheel } from '../ui/WeaponWheel';
+import type { AudioSystem } from '../audio/AudioSystem';
+import type { HUD } from '../ui/HUD';
+import type { WantedState } from '../ai/wanted';
+import type { Player } from '../character/Player';
+import type { CameraRig } from '../character/CameraRig';
+import type { VehicleManager } from '../vehicles/VehicleManager';
+import type { Pedestrians } from '../ai/Pedestrians';
+import type { Traffic } from '../ai/Traffic';
+import type { Police } from '../ai/Police';
+import type { Combat } from '../combat/Combat';
+import type { AdManager } from '../ads/AdManager';
+import type { MissionManager } from '../missions/MissionManager';
+import type { Pickups } from '../world/Pickups';
+import type { Ramps } from '../world/Ramps';
+import type { Breakables } from '../world/Breakables';
+import type { ShopSystem } from '../shop/ShopSystem';
+import type { ProgressSystem } from '../progress/ProgressSystem';
+import type { StuntSystem } from '../vehicles/StuntSystem';
+
+/** Debug flags toggled from the debug panel. */
+export interface DebugFlags {
+  godMode: boolean;
+  infiniteAmmo: boolean;
+  physicsLines: boolean;
+  freezeTime: boolean;
+  noPolice: boolean;
+  /** police interceptors just tail you like the rest (no cutting off at junctions) */
+  noIntercept: boolean;
+}
+
+/**
+ * Shared references every system can reach. Systems get the context in their constructor
+ * instead of importing singletons. Fields are filled in by Game during boot.
+ */
+export interface GameContext {
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  renderer: THREE.WebGLRenderer;
+  physics: Physics;
+  bus: EventBus;
+  input: Input;
+  settings: Settings;
+  quality: QualityProfile;
+  layout: CityLayout;
+  city: City;
+  env: Environment;
+  interiors: Interiors;
+  effects: Effects;
+  debris: Debris;
+  skids: SkidMarks;
+  respray: Respray;
+  helipads: Helipads;
+  streetProps: StreetProps;
+  garage: Garage;
+  harbor: HarborSystem;
+  /** stunt park (west strip) + unique stunt jumps */
+  stuntPark: StuntPark;
+  emergency: Emergency;
+  races: StreetRaces;
+  photo: PhotoMode;
+  map: MapView;
+  weaponWheel: WeaponWheel;
+  audio: AudioSystem;
+  hud: HUD;
+  wanted: WantedState;
+  player: Player;
+  cameraRig: CameraRig;
+  vehicles: VehicleManager;
+  peds: Pedestrians;
+  traffic: Traffic;
+  police: Police;
+  combat: Combat;
+  ads: AdManager;
+  missions: MissionManager;
+  pickups: Pickups;
+  ramps: Ramps;
+  breakables: Breakables;
+  shop: ShopSystem;
+  progress: ProgressSystem;
+  stunts: StuntSystem;
+  debug: DebugFlags;
+  /** seconds of simulated (fixed-step) time since boot */
+  time: number;
+  /** render interpolation alpha for the current frame */
+  alpha: number;
+  paused: boolean;
+}
