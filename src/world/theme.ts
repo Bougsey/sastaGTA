@@ -53,6 +53,8 @@ export interface CityTheme {
   animals: { dog: number; cat: number; rat: number; cow: number };
   /** road surface wear: share of road tiles with potholes / broken patches */
   potholes: number;
+  /** street garbage (heaps, scatter, overflowing bins): 0 = clean .. 1 = a lot; scaled per district style */
+  garbage: number;
   /** honking per car per minute (ambient audio) */
   honk: number;
   /** places that exist in this city */
@@ -91,7 +93,7 @@ export const CITIES: Record<CityId, CityTheme> = {
     traffic: { sedan: 4, sports: 1, truck: 1, muscle: 1, super: 0.5, bike: 0.7 },
     people: 'us', crowd: 1,
     animals: { dog: 2, cat: 1, rat: 1, cow: 0 },
-    potholes: 0.02, honk: 0.3,
+    potholes: 0.02, garbage: 0, honk: 0.3,
     landmarks: { gunShop: true, militaryBase: true, temples: 0, mosques: 1, churches: 3, gurdwaras: 0, airport: true, ferry: true, trainLine: false, hills: false },
     climate: 'temperate',
   },
@@ -108,7 +110,7 @@ export const CITIES: Record<CityId, CityTheme> = {
     traffic: { auto: 4, taxi: 3, scooter: 4, hatch: 3, sedan: 1, bus: 0.6, truck: 0.5, bike: 1 },
     people: 'india-west', crowd: 2.2,
     animals: { dog: 14, cat: 5, rat: 8, cow: 1 },
-    potholes: 0.18, honk: 4,
+    potholes: 0.18, garbage: 1, honk: 4,
     landmarks: { gunShop: false, militaryBase: false, temples: 4, mosques: 3, churches: 2, gurdwaras: 1, airport: true, ferry: true, trainLine: true, hills: false },
     climate: 'tropical-humid',
   },
@@ -125,7 +127,7 @@ export const CITIES: Record<CityId, CityTheme> = {
     traffic: { auto: 4, scooter: 5, hatch: 3, sedan: 2, bus: 0.6, truck: 0.4, bike: 1.2 },
     people: 'india-south', crowd: 1.8,
     animals: { dog: 12, cat: 4, rat: 5, cow: 1.5 },
-    potholes: 0.14, honk: 3,
+    potholes: 0.14, garbage: 0.3, honk: 3,
     landmarks: { gunShop: false, militaryBase: false, temples: 5, mosques: 2, churches: 2, gurdwaras: 0, airport: true, ferry: false, trainLine: true, hills: true },
     climate: 'mild-highland',
   },

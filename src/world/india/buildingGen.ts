@@ -119,6 +119,11 @@ function waterTank(out: Piece[], x: number, y: number, z: number): void {
 const FADED = [0xd8c58a, 0x9db4c8, 0xc9b8a0, 0xd9b3a3, 0xb9c9a8, 0xe0d6c0, 0xc7d3d6, 0xe6c9a8, 0xa9c4b0, 0xd7a9a0, 0xcfc4e0, 0xeedc9a, 0x9fc6c0, 0xe8d0c0, 0xbfb6a8, 0xf0e8d8, 0xd9a07a, 0xb7a2c4];
 const SHUTTER = [0x6e7276, 0x5d6a74, 0x7a7f84, 0x4f6a5a, 0x5a6478, 0x8a8f94, 0x3f5a78];
 const AC = 0xdcdcd4;
+/** shopfront heights above the kerb: awning, board (bottom), board max height, ground floor */
+export const AWNING_Y = 2.65;
+export const BOARD_Y = 2.85;
+export const BOARD_H = 1.1;
+export const GROUND_SHOP = 4.3;
 
 /** A rectangle with a street side, for the front-relative helpers below. */
 interface Front { x: number; z: number; w: number; d: number; nx: number; nz: number }
@@ -144,7 +149,7 @@ function onFront(f: Front, shape: Shape, mat: Mat, along: number, out: number, y
 
 /** A shop sign board flat on the facade. */
 function boardOn(f: Front, along: number, y: number, w: number, r: Rand, out = 0.06): Piece {
-  return { ...onFront(f, 'sign', 'sign', along, out, y, w, Math.min(1.4, w / 3), 1, 0xffffff), sign: Math.floor(r() * SIGN_CELLS) };
+  return { ...onFront(f, 'sign', 'sign', along, out, y, w, Math.min(BOARD_H, w / 3), 1, 0xffffff), sign: Math.floor(r() * SIGN_CELLS) };
 }
 
 /** a parabolic cable approximated by two straight segments (pieces), from a to b with sag */
@@ -199,7 +204,12 @@ export interface TownOpts {
 export function townBuilding(out: Piece[], p: Plot, front: { nx: number; nz: number }, baseY: number, r: Rand, o: TownOpts): void {
   const floors = o.minF + Math.floor(r() * (o.maxF - o.minF + 1));
   const fh = 2.9 + r() * 0.4;
-  const h = floors * fh;
+  const shop = r() < o.shops;
+  // a shop's ground floor is taller: shutter (2.6 m), awning, then the board, all clear of the
+  // first-floor balconies (they used to sit right on top of the boards: "floating flaps")
+  const gf = shop || o.shops >= 0.5 ? GROUND_SHOP : fh; // ground floors line up along a shopping street
+  const floorY = (fl: number) => baseY + (fl === 0 ? 0 : gf + (fl - 1) * fh);
+  const h = gf + (floors - 1) * fh;
   const color = pick(r, o.palette);
   const corridor = o.corridor && floors > 1;
   // the chawl's open corridor sits inside the plot: the block steps back by 1.4 m
@@ -209,20 +219,20 @@ export function townBuilding(out: Piece[], p: Plot, front: { nx: number; nz: num
   out.push(P('box', o.mat, bx, baseY, bz, bw, h, bd, color, { solid: true, foot: true }));
   const f = frontOf(bx, bz, bw, bd, front);
   const span = spanOf(f);
-  const shop = r() < o.shops;
   if (shop) {
-    // rolling shutters (one or two shops), a cloth / tin awning, the board above it (every frontage)
+    // rolling shutters (one or two shops), a cloth / tin awning just above them, the board above
+    // the awning (every frontage), all inside the ground floor
     const n = span > 6.5 && r() < 0.6 ? 2 : 1;
     const sw = span / n;
     for (let k = 0; k < n; k++) {
       const a = -span / 2 + (k + 0.5) * sw;
       const open = r() < 0.65;
       out.push(onFront(f, 'box', open ? 'trim' : 'metal', a, 0.02, baseY + 0.02, sw * 0.86, open ? 2.4 : 2.6, 0.05, open ? 0x2a2620 : pick(r, SHUTTER)));
-      out.push(boardOn(f, a, baseY + 2.75, Math.min(sw * 0.92, 5.5), r));
+      out.push(boardOn(f, a, baseY + BOARD_Y, Math.min(sw * 0.92, 5.5), r));
     }
     if (r() < 0.8) {
       const tin = r() < 0.35;
-      out.push({ ...onFront(f, 'box', tin ? 'metal' : 'cloth', 0, 0.55, baseY + 2.55, span * 0.96, 0.08, 1.1, tin ? pick(r, SHEET) : pick(r, AWNING)), pitch: 0.18, perch: true, lod: 'mid' });
+      out.push({ ...onFront(f, 'box', tin ? 'metal' : 'cloth', 0, 0.55, baseY + AWNING_Y, span * 0.96, 0.08, 1.1, tin ? pick(r, SHEET) : pick(r, AWNING)), pitch: 0.18, perch: true, lod: 'mid' });
     }
     // goods stacked outside the open shop, a tube light over the board
     if (r() < 0.5) out.push(onFront(f, 'box', 'cloth', (r() - 0.5) * span * 0.6, 0.35, baseY, 0.9 + r(), 0.5 + r() * 0.6, 0.6, pick(r, CLOTHES), { lod: 'near', layer: 'clutter' }));
@@ -232,7 +242,7 @@ export function townBuilding(out: Piece[], p: Plot, front: { nx: number; nz: num
   }
   // corridor slabs + railings (chawl), or balconies
   for (let fl = 1; fl < floors; fl++) {
-    const y = baseY + fl * fh;
+    const y = floorY(fl);
     if (corridor) {
       out.push(onFront(f, 'box', 'concrete', 0, step / 2 - 0.05, y - 0.15, span, 0.15, step + 0.1, 0xb8b0a0, { perch: true }));
       out.push(onFront(f, 'box', 'trim', 0, step - 0.03, y, span, 0.95, 0.06, 0x3a3530, { lod: 'mid' }));
@@ -348,7 +358,7 @@ function chawl(lot: LotLike, baseY: number, r: Rand): Piece[] {
   // monsoon streak band under the roof, water tanks
   out.push(frontStrip(sub, w, d, baseY + h - 0.5, 0.02, 0.05, 0.5, 'box', 'plaster', 0x5a5248));
   waterTank(out, cx + (r() - 0.5) * (w - 2), baseY + h, cz + (r() - 0.5) * (d - 2));
-  if (r() < 0.5) signs(out, sub, w, d, baseY + 2.4, 1 + Math.floor(r() * 2), r);
+  // (no boards here: the corridor slab at 3 m would cut across them; town chawls carry the shops)
   return out;
 }
 

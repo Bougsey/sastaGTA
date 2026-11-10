@@ -3,8 +3,8 @@ import { generateCity } from '../src/world/CityGen';
 import { CITIES } from '../src/world/theme';
 import { layoutParams } from '../src/world/themeHelpers';
 import { ALLEY_MAX, facingGap, packIndianLots, PACKED_STYLES, rectsOverlap, roadMarked, splitFrontage } from '../src/world/india/density';
-import { buildIndianLot, buildWorshipEmbedded, footprintsOverlap, insideLot, mulberry } from '../src/world/india/buildingGen';
-import { streetLife } from '../src/world/india/streetLife';
+import { AWNING_Y, buildIndianLot, buildWorshipEmbedded, footprintsOverlap, GROUND_SHOP, insideLot, mulberry } from '../src/world/india/buildingGen';
+import { GARBAGE_STYLE, streetLife } from '../src/world/india/streetLife';
 
 const packed = (id: 'mumbai' | 'bengaluru') => {
   const th = CITIES[id];
@@ -111,5 +111,40 @@ describe('India realism: dense layout', () => {
     expect(off).toBeGreaterThan(10);
     const mid = Math.floor(th.n / 2);
     for (let s = 0; s < th.n; s++) expect(roadMarked(th, mid, s)).toBe(true);
+  });
+});
+
+describe('India realism: vendors, garbage, shopfronts', () => {
+  it('Mayanagri is much dirtier than Udyana Nagara; rich districts stay clean', () => {
+    const litter = (id: 'mumbai' | 'bengaluru') => {
+      const { L, th } = packed(id);
+      return streetLife(L, th).pieces.filter((p) => p.mat === 'cloth' && p.sy < 0.08).length;
+    };
+    expect(litter('mumbai')).toBeGreaterThan(litter('bengaluru') * 2);
+    expect(GARBAGE_STYLE['in-slum']!).toBeGreaterThan(GARBAGE_STYLE['in-highrise']! * 3);
+  });
+
+  it('some edges are bazaars packed with stalls', () => {
+    const { L, th } = packed('mumbai');
+    const stalls = streetLife(L, th).spots.filter((s) => s.kind === 'stall');
+    let close = 0;
+    for (const s of stalls) if (stalls.some((o) => o !== s && Math.hypot(o.x - s.x, o.z - s.z) < 4)) close++;
+    expect(close).toBeGreaterThan(stalls.length * 0.3);
+  });
+
+  it('shop boards sit below the first floor (no balconies cutting across them)', () => {
+    const { L } = packed('bengaluru');
+    for (const lot of L.lots.filter((l) => l.kind !== 'park').slice(0, 120)) {
+      const ps = buildIndianLot('in-market', lot, 0.18).concat(buildIndianLot('in-oldcity', lot, 0.18));
+      const boards = ps.filter((p) => p.shape === 'sign' && p.y < 0.18 + GROUND_SHOP);
+      for (const b of boards) {
+        expect(b.y + b.sy).toBeLessThanOrEqual(0.18 + GROUND_SHOP - 0.2);
+        for (const q of ps) {
+          if (q.shape === 'sign' || q.foot || q.solid || q.lod !== 'mid') continue;
+          const near = Math.hypot(q.x - b.x, q.z - b.z) < b.sx / 2 + 1.2;
+          if (near && q.y < b.y + b.sy && q.y + q.sy > b.y && q.y > 0.18 + AWNING_Y + 0.05) throw new Error(`piece at ${q.y.toFixed(2)} cuts a board at ${b.y.toFixed(2)}`);
+        }
+      }
+    }
   });
 });
