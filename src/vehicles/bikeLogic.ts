@@ -167,5 +167,11 @@ export function trickResult(t: AirTrick): { flips: number; spins: number; name: 
 
 /** Landed on the wheels? (bike's up vector y, 1 = upright) */
 export function cleanLanding(upY: number): boolean {
-  return upY > 0.55;
+  return upY > 0.4; // within ~66° of upright
+}
+
+/** wheels off for this long before it counts as a jump (air tricks + landing check) */
+export const AIR_TRICK_DELAY = 0.3;
+export function isRealJump(airTime: number): boolean {
+  return airTime >= AIR_TRICK_DELAY;
 }

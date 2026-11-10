@@ -119,3 +119,15 @@ describe('bike stunts', () => {
     expect(cleanLanding(-0.2)).toBe(false);
   });
 });
+
+import { AIR_TRICK_DELAY, isRealJump } from '../src/vehicles/bikeLogic';
+describe('bumps are not jumps', () => {
+  it('a wheel-off over a kerb or pothole does not arm air tricks or the landing check', () => {
+    expect(isRealJump(1 / 60)).toBe(false);
+    expect(isRealJump(0.2)).toBe(false);
+    expect(isRealJump(AIR_TRICK_DELAY)).toBe(true);
+  });
+  it('a slightly crooked landing is still a landing', () => {
+    expect(cleanLanding(Math.cos(1.0))).toBe(true); // 57°
+  });
+});

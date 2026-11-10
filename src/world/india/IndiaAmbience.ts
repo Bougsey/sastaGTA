@@ -67,7 +67,8 @@ export class IndiaAmbience {
       if (hit) {
         this.potCd = 0.35;
         const k = Math.min(1, Math.abs(v.speed) / 20) * (hit.kind === 'hole' ? 1 : 0.4);
-        v.body.applyImpulse({ x: 0, y: -v.cfg.mass * 1.4 * k, z: 0 }, true);
+        // (gentler on two-wheelers: a light bike would bounce right off the road)
+        v.body.applyImpulse({ x: 0, y: -v.cfg.mass * (v.cfg.bike ? 0.5 : 1.4) * k, z: 0 }, true);
         ctx.cameraRig.shake(0.06 + 0.12 * k);
         ctx.audio.impact(v.currPos, 0.25 * k);
       }

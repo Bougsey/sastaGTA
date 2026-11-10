@@ -11,7 +11,7 @@ import { boatStep, buoyancyVy, inSea, waveHeight, WATER_Y, type BoatState } from
 import { BRAKE_FRONT, BRAKE_REAR, handbrakeRecovery, HANDBRAKE_RECOVERY, rearGripBias, slideDamping } from './gripLogic';
 import { bodyStep, createBodyMotion, ROAD_CAR, SPORTS_CAR, TALL_VAN, type Suspension } from './bodyMotion';
 import { cleanLanding, createWheelie, trickResult, wheelieStep, type AirTrick } from './bikeLogic';
-import { bikeBrakeStep, bikeDecel, bikePitch, createBikeBrakes, FRONT_BRAKE_TUCK_YAW, G as GRAV, lowside } from './bikeLogic';
+import { bikeBrakeStep, bikeDecel, bikePitch, createBikeBrakes, FRONT_BRAKE_TUCK_YAW, G as GRAV, isRealJump } from './bikeLogic';
 
 export type DriverKind = 'none' | 'player' | 'traffic' | 'police' | 'service' | 'racer';
 
@@ -94,6 +94,8 @@ export class Vehicle {
   readonly wheelie = createWheelie();
   private airTrick: AirTrick = { pitch: 0, yaw: 0 };
   private airborne = false;
+  /** seconds with no wheel on the ground (bumps and kerbs are short; jumps are long) */
+  private airTime = 0;
   /** a wreck the fire crew has hosed down (no more smoke) */
   doused = false;
   private wasAfloat = false;
@@ -437,7 +439,8 @@ export class Vehicle {
         const tuck = Math.sign(this.leanAngle) * FRONT_BRAKE_TUCK_YAW * (this.bikeBrakes.front * r.decel / GRAV) * dt * 6;
         this.body.setAngvel({ x: av.x, y: av.y - tuck, z: av.z }, true); // lean right (+) = turning right = yaw down
       }
-      if (lowside(this.bikeBrakes, r.frontOver, dt, this.speed, this.leanAngle)) this.crashBike();
+      // ABS: a locking front is released a little (it never throws you off; braking in a turn just runs wide)
+      if (r.frontOver) this.bikeBrakes.front = Math.max(0, this.bikeBrakes.front - 4 * dt);
     } else if (cfg.bike) this.bikeDecelV = 0;
 
     // Steering with speed-sensitive falloff and a rate limit
@@ -790,7 +793,7 @@ export class Vehicle {
     this.ctx.effects.sparks(this.currPos, 18);
     this.ctx.audio.impact(this.currPos, 0.7);
     if (this.driver === 'player') {
-      this.ctx.hud.toast('Lowside! Too much front brake while leaned over', 'warn');
+      this.ctx.hud.toast('Wiped out!', 'warn');
       this.ctx.player.throwFromBike(this, Math.abs(this.speed) * 0.6);
     }
   }
@@ -804,6 +807,7 @@ export class Vehicle {
     const c = this.controls;
     const ctx = this.ctx;
     _up.set(0, 1, 0).applyQuaternion(this.currQuat);
+    if (this.wheelsInContact >= 1) this.airTime = 0;
     if (this.wheelsInContact >= 2) {
       if (this.airborne) {
         this.airborne = false;
@@ -826,6 +830,9 @@ export class Vehicle {
       return;
     }
     if (this.wheelsInContact === 0) {
+      this.airTime += dt;
+      // a bump, kerb or pothole isn't a jump: no flip controls or landing check until it's real air
+      if (!this.airborne && !isRealJump(this.airTime)) return;
       if (!this.airborne) {
         this.airborne = true;
         this.airTrick.pitch = this.airTrick.yaw = 0;
