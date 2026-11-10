@@ -99,7 +99,7 @@ export const CITIES: Record<CityId, CityTheme> = {
   },
   mumbai: {
     id: 'mumbai', name: 'Mayanagri', tagline: 'Maximum city, minimum space', country: 'india',
-    seed: 4022, n: 11, blockSize: 52, roadWidth: 10,
+    seed: 4022, n: 11, blockSize: 52, roadWidth: 9,
     districts: {
       downtown: { name: 'Sagar Point', style: 'in-highrise' },
       suburbs: { name: 'Chawl Nagar', style: 'in-chawl' },
@@ -116,7 +116,7 @@ export const CITIES: Record<CityId, CityTheme> = {
   },
   bengaluru: {
     id: 'bengaluru', name: 'Udyana Nagara', tagline: 'Garden city, traffic jams included', country: 'india',
-    seed: 5600, n: 11, blockSize: 58, roadWidth: 11,
+    seed: 5600, n: 11, blockSize: 58, roadWidth: 9,
     districts: {
       downtown: { name: 'MG Circle', style: 'in-market' },
       suburbs: { name: 'Malleshwaram-halli', style: 'in-bungalow' },

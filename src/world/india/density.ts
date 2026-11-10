@@ -38,7 +38,8 @@ export function packIndianLots(L: CityLayout, theme: CityTheme): number {
     const lots = b.lots.filter((l) => l.kind !== 'park');
     if (!lots.length || lots.length !== b.lots.length) continue; // park blocks stay as they are
     const r = mulberry(((b.ix * 131 + b.iz * 71 + theme.seed) % 10007) / 10007);
-    const front = L.sidewalk; // block edge → back of the footpath
+    // block edge → back of the footpath; on edges without a footpath the walls stand at the kerb
+    const frontAt = (nx: number, nz: number) => (edgeFootpath(theme, b, nx, nz) ? L.sidewalk : KERB_ONLY);
     // Pre-compute the new extents from the original ones (so neighbours see the old gaps).
     const next = lots.map((l) => {
       const ext = { minX: l.x - l.w / 2, maxX: l.x + l.w / 2, minZ: l.z - l.d / 2, maxZ: l.z + l.d / 2 };
@@ -61,6 +62,7 @@ export function packIndianLots(L: CityLayout, theme: CityTheme): number {
           return Math.max(0, gapEdge / 2 - halfAlley);
         }
         // out to the footpath
+        const front = axis === 'x' ? frontAt(dir, 0) : frontAt(0, dir);
         const edge = axis === 'x' ? (dir > 0 ? b.maxX - front : b.minX + front) : (dir > 0 ? b.maxZ - front : b.minZ + front);
         const target = edge - dir * r() * FRONT_SETBACK_MAX;
         return Math.max(0, dir > 0 ? target - hi : lo - target);
@@ -81,7 +83,50 @@ export function packIndianLots(L: CityLayout, theme: CityTheme): number {
       changed++;
     }
   }
+  // streetlights: none where the walls reach the kerb, and many streets never got any
+  if (theme.country === 'india') {
+    L.streetlights = L.streetlights.filter((s) => {
+      const b = L.blocks.find((bb) => s.x >= bb.minX - 0.01 && s.x <= bb.maxX + 0.01 && s.z >= bb.minZ - 0.01 && s.z <= bb.maxZ + 0.01);
+      if (!b) return true;
+      return edgeFootpath(theme, b, s.nx, s.nz) && edgeLit(theme, b, s.nx, s.nz);
+    });
+  }
   return changed;
+}
+
+/** setback used on edges with no footpath (m from the block edge: just the kerb stone) */
+export const KERB_ONLY = 0.35;
+
+/** chance a block edge has no footpath at all, per district style */
+const NO_FOOTPATH: Partial<Record<DistrictStyle, number>> = {
+  'in-slum': 0.45, 'in-oldcity': 0.35, 'in-chawl': 0.3, 'in-market': 0.2, 'in-highrise': 0.08, 'in-seaface': 0.05,
+};
+/** chance a block edge has streetlights at all (Indian side streets often don't) */
+const LIT: Partial<Record<DistrictStyle, number>> = {
+  'in-slum': 0.2, 'in-oldcity': 0.45, 'in-chawl': 0.45, 'in-market': 0.6, 'in-highrise': 0.85, 'in-seaface': 0.9, 'in-techpark': 0.85, 'in-bungalow': 0.55,
+};
+
+function edgeHash(theme: CityTheme, b: { ix: number; iz: number }, nx: number, nz: number, salt: number): number {
+  const h = Math.sin(b.ix * 91.7 + b.iz * 47.3 + nx * 13.1 + nz * 29.9 + salt + theme.seed * 0.0071) * 43758.5453;
+  return h - Math.floor(h);
+}
+
+/** Does this block edge (outward normal nx, nz) have a footpath? Always, outside India. */
+export function edgeFootpath(theme: CityTheme, b: { ix: number; iz: number; district: string }, nx: number, nz: number): boolean {
+  if (theme.country !== 'india') return true;
+  const style = theme.districts[b.district as keyof CityTheme['districts']]?.style;
+  if (!style || !PACKED_STYLES.includes(style)) return true;
+  // the two main avenues through the middle keep proper footpaths
+  const mid = Math.floor(theme.n / 2);
+  if ((nx !== 0 && (b.ix + (nx > 0 ? 1 : 0)) === mid) || (nz !== 0 && (b.iz + (nz > 0 ? 1 : 0)) === mid)) return true;
+  return edgeHash(theme, b, nx, nz, 1.7) >= (NO_FOOTPATH[style] ?? 0);
+}
+
+/** Does this block edge have streetlights? Always, outside India. */
+export function edgeLit(theme: CityTheme, b: { ix: number; iz: number; district: string }, nx: number, nz: number): boolean {
+  if (theme.country !== 'india') return true;
+  const style = theme.districts[b.district as keyof CityTheme['districts']]?.style;
+  return edgeHash(theme, b, nx, nz, 5.3) < (LIT[style ?? 'in-market'] ?? 0.6);
 }
 
 export interface Plot {
@@ -146,6 +191,24 @@ export function roadMarked(theme: CityTheme, road: number, seg: number): boolean
   if (road === mid || road === mid + 1) return true;
   const h = Math.sin(road * 127.1 + seg * 311.7 + theme.seed * 0.013) * 43758.5453;
   return h - Math.floor(h) > 0.38;
+}
+
+/**
+ * Junction control. US: every junction has signals. India: only the big junctions on the two
+ * main avenues have signals, a few more get a traffic cop on a podium, the rest are a
+ * free-for-all where drivers nose in (ai/indiaTraffic).
+ */
+export type JunctionControl = 'signal' | 'cop' | 'none';
+export function junctionControl(theme: CityTheme, i: number, j: number): JunctionControl {
+  if (theme.country !== 'india') return 'signal';
+  const mid = Math.floor(theme.n / 2);
+  const onMain = i === mid || i === mid + 1 || j === mid || j === mid + 1;
+  if (i === 0 || j === 0 || i === theme.n || j === theme.n) return 'none'; // the outer ring road
+  const h = Math.sin(i * 73.1 + j * 19.7 + theme.seed * 0.011) * 43758.5453;
+  const k = h - Math.floor(h);
+  if (onMain && (i === mid || i === mid + 1) && (j === mid || j === mid + 1)) return 'signal';
+  if (onMain) return k < 0.35 ? 'signal' : k < 0.6 ? 'cop' : 'none';
+  return k < 0.08 ? 'cop' : 'none';
 }
 
 /** Axis-aligned footprint overlap (shared edges don't count). */

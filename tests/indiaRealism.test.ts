@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { generateCity } from '../src/world/CityGen';
+import { generateCity, insideBuilding } from '../src/world/CityGen';
 import { CITIES } from '../src/world/theme';
 import { layoutParams } from '../src/world/themeHelpers';
-import { ALLEY_MAX, facingGap, packIndianLots, PACKED_STYLES, rectsOverlap, roadMarked, splitFrontage } from '../src/world/india/density';
+import { ALLEY_MAX, edgeFootpath, facingGap, junctionControl, KERB_ONLY, packIndianLots, PACKED_STYLES, rectsOverlap, roadMarked, splitFrontage } from '../src/world/india/density';
 import { AWNING_Y, buildIndianLot, buildWorshipEmbedded, footprintsOverlap, GROUND_SHOP, insideLot, mulberry } from '../src/world/india/buildingGen';
 import { GARBAGE_STYLE, streetLife } from '../src/world/india/streetLife';
 
@@ -20,11 +20,12 @@ describe('India realism: dense layout', () => {
       for (const b of L.blocks) {
         if (!PACKED_STYLES.includes(th.districts[b.district].style) || b.lots.some((l) => l.kind === 'park')) continue;
         for (const a of b.lots) {
-          // stays behind the footpath
-          expect(a.x - a.w / 2).toBeGreaterThanOrEqual(b.minX + L.sidewalk - 1e-6);
-          expect(a.x + a.w / 2).toBeLessThanOrEqual(b.maxX - L.sidewalk + 1e-6);
-          expect(a.z - a.d / 2).toBeGreaterThanOrEqual(b.minZ + L.sidewalk - 1e-6);
-          expect(a.z + a.d / 2).toBeLessThanOrEqual(b.maxZ - L.sidewalk + 1e-6);
+          // stays behind the footpath (or the kerb stone where the street has none)
+          const fp = (nx: number, nz: number) => (edgeFootpath(th, b, nx, nz) ? L.sidewalk : KERB_ONLY) - 1e-6;
+          expect(a.x - a.w / 2).toBeGreaterThanOrEqual(b.minX + fp(-1, 0));
+          expect(a.x + a.w / 2).toBeLessThanOrEqual(b.maxX - fp(1, 0));
+          expect(a.z - a.d / 2).toBeGreaterThanOrEqual(b.minZ + fp(0, -1));
+          expect(a.z + a.d / 2).toBeLessThanOrEqual(b.maxZ - fp(0, 1));
           const nearest: Record<string, number> = {};
           for (const o of b.lots) {
             if (o === a) continue;
@@ -44,6 +45,38 @@ describe('India realism: dense layout', () => {
         }
       }
     }
+  });
+
+  it('some streets have no footpath, many have no streetlights; the US city keeps all', () => {
+    const { L, th } = packed('mumbai');
+    let none = 0, edges = 0;
+    for (const b of L.blocks) for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      edges++;
+      if (!edgeFootpath(th, b, nx, nz)) none++;
+    }
+    expect(none).toBeGreaterThan(edges * 0.05);
+    const fresh = generateCity(layoutParams(th));
+    expect(L.streetlights.length).toBeLessThan(fresh.streetlights.length * 0.85);
+    // no streetlight is left inside a building
+    for (const s of L.streetlights) expect(insideBuilding(L, s.x, s.z, 0)).toBe(null);
+    const us = generateCity(layoutParams(CITIES.sasta));
+    const n = us.streetlights.length;
+    packIndianLots(us, CITIES.sasta);
+    expect(us.streetlights.length).toBe(n);
+  });
+
+  it('most Indian junctions have no signals; a few big ones keep them or get a traffic cop', () => {
+    for (const id of ['mumbai', 'bengaluru'] as const) {
+      const th = CITIES[id];
+      const c = { signal: 0, cop: 0, none: 0 };
+      for (let i = 0; i <= th.n; i++) for (let j = 0; j <= th.n; j++) c[junctionControl(th, i, j)]++;
+      expect(c.none).toBeGreaterThan((c.signal + c.cop) * 2);
+      expect(c.signal).toBeGreaterThanOrEqual(4);
+      expect(c.cop).toBeGreaterThan(0);
+    }
+    expect(junctionControl(CITIES.sasta, 3, 4)).toBe('signal');
+    expect(CITIES.mumbai.roadWidth).toBeLessThan(CITIES.sasta.roadWidth);
+    expect(CITIES.bengaluru.roadWidth).toBeLessThan(CITIES.sasta.roadWidth);
   });
 
   it('leaves the US city alone', () => {

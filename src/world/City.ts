@@ -13,7 +13,7 @@ import { inStuntPark, stuntParkLayout } from './stuntParkLogic';
 import { inBase, militaryBaseLayout } from './militaryBaseLogic';
 import { airportLayout, nearAirport } from './airportLogic';
 import { IndiaCity } from './india/IndiaCity';
-import { roadMarked } from './india/density';
+import { junctionControl, roadMarked } from './india/density';
 import type { Piece } from './india/buildingGen';
 
 export interface DoorInfo {
@@ -313,6 +313,7 @@ export class City {
     const bulbs: THREE.Matrix4[] = [];
     const corner = L.roadWidth / 2 + 0.8;
     L.nodes.forEach((nd, idx) => {
+      if (junctionControl(this.ctx.theme, nd.i, nd.j) !== 'signal') return; // Indian cities: most junctions have no signals
       // approach directions: cars arriving along +x/-x use axis x, along z use axis z
       const corners: [number, number, 'x' | 'z', number][] = [
         [-corner, -corner, 'x', Math.PI / 2],

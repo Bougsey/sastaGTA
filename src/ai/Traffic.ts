@@ -5,6 +5,7 @@ import { VEHICLE_CONFIGS } from '../vehicles/configs';
 import { resolveVehicleId } from '../vehicles/resolveVehicle';
 import { pickTraffic } from '../world/theme';
 import { lightFor } from '../world/CityGen';
+import { junctionControl, type JunctionControl } from '../world/india/density';
 import { obstacleAhead, speedTo, steerTo } from './aiDriving';
 import { shouldYield, YIELD_SHIFT, YIELD_SPEED } from './yieldLogic';
 
@@ -28,7 +29,12 @@ export class Traffic {
   readonly cars: Vehicle[] = [];
   private spawnTimer = 0;
 
-  constructor(private ctx: GameContext) {}
+  /** per junction: signals, a traffic cop, or nothing (Indian cities, see world/india/density) */
+  readonly control: JunctionControl[];
+
+  constructor(private ctx: GameContext) {
+    this.control = ctx.layout.nodes.map((nd) => junctionControl(ctx.theme, nd.i, nd.j));
+  }
 
   private ai(v: Vehicle): TrafficAI {
     return v.ai as TrafficAI;
@@ -200,7 +206,7 @@ export class Traffic {
     const turning = Math.abs((C.x - B.x) * dz - (C.z - B.z) * dx) > 1;
     if (turning && remaining < 30) desired = Math.min(desired, 6 + Math.max(0, remaining - turnZone) * 0.3);
     const stopLine = L.roadWidth / 2 + 2.5;
-    if (ai.panic <= 0 && remaining > stopLine - 1.5 && remaining < 40) {
+    if (ai.panic <= 0 && this.control[ai.to] === 'signal' && remaining > stopLine - 1.5 && remaining < 40) {
       const axis = Math.abs(dx) > 0.5 ? 'x' : 'z';
       const light = lightFor(ctx.time, ai.to, axis);
       const canStop = remaining - stopLine > speed * speed / 12;
