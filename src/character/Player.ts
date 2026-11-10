@@ -8,7 +8,9 @@ import { createPlayerVisual } from './CharacterAssets';
 import type { Vehicle } from '../vehicles/Vehicle';
 import { CAR_HIT_COOLDOWN, carHitDamage } from '../vehicles/damage';
 import type { DoorInfo } from '../world/City';
+import type { InteriorAction } from '../world/Interiors';
 import { dryPoint, inSea, SWIM_Y, WATER_Y } from '../world/harborLogic';
+import { absorbDamage } from '../combat/armorLogic';
 import { canOpenChute, CHUTE_GLIDE, chuteVelY, dropHeight, fallDamage, FALL_STAGGER_HEIGHT } from './fallLogic';
 
 const HALF_H = 0.5;
@@ -51,7 +53,7 @@ const _q = new THREE.Quaternion();
 export type Interaction =
   | { kind: 'vehicle'; vehicle: Vehicle }
   | { kind: 'door'; door: DoorInfo }
-  | { kind: 'interior'; action: 'exit' | 'ammo' | 'save' | 'heal' | 'buyShotgun'; label: string }
+  | { kind: 'interior'; action: InteriorAction; label: string }
   | null;
 
 export class Player {
@@ -62,6 +64,8 @@ export class Player {
   state: PlayerStateData = createPlayerState();
   health = 100;
   maxHealth = 100;
+  /** body armour (0..100, see combat/armorLogic): soaks most of each hit until used up */
+  armor = 0;
   vehicle: Vehicle | null = null;
   aiming = false;
   firing = false;
@@ -611,7 +615,7 @@ export class Player {
     ctx.audio.grunt(this.currPos, false);
     ctx.cameraRig.shake(Math.min(0.8, height * 0.05));
     if (height >= FALL_STAGGER_HEIGHT) this.stagger = Math.min(1.6, 0.5 + height * 0.06);
-    this.damage(dmg);
+    this.damage(dmg, true); // falls ignore armour
   }
 
   /** Bike crash: the rider is thrown clear, tumbling forward with the bike's momentum. */
@@ -663,9 +667,11 @@ export class Player {
   }
 
   // ------------------------------------------------------------------ health
-  damage(amount: number): void {
+  damage(amount: number, bypassArmor = false): void {
     if (this.state.mode === 'dead' || this.ctx.debug.godMode || amount <= 0) return;
-    this.health -= amount;
+    const split = absorbDamage(this.armor, amount, bypassArmor);
+    this.armor = split.armor;
+    this.health -= split.health;
     this.lastDamageTime = this.ctx.time;
     this.ctx.bus.emit('playerDamaged', { amount });
     if (this.health <= 0) {

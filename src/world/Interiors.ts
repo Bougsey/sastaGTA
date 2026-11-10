@@ -5,14 +5,17 @@ import type { DoorInfo } from './City';
 import type { Interaction } from '../character/Player';
 import { WEAPONS, WEAPON_ORDER } from '../combat/weapons/configs';
 import { addAmmo, buyPrice } from '../combat/weapons/WeaponState';
+import { CharacterModel, makeGun, type Appearance } from '../character/CharacterRig';
+import { GUN_SHOP_NAME } from '../shop/gunShopLogic';
 
-type RoomId = 'shop' | 'safehouse';
+type RoomId = 'shop' | 'safehouse' | 'gunshop';
+export type InteriorAction = 'exit' | 'ammo' | 'save' | 'heal' | 'buyShotgun' | 'gunCounter';
 
 interface Room {
   id: RoomId;
   origin: THREE.Vector3;
   spawn: THREE.Vector3;
-  spots: { pos: THREE.Vector3; action: 'exit' | 'ammo' | 'save' | 'heal' | 'buyShotgun'; label: string }[];
+  spots: { pos: THREE.Vector3; action: InteriorAction; label: string }[];
 }
 
 const ROOM_Y = -80;
@@ -24,7 +27,8 @@ const W = 14, D = 10, H = 4;
  */
 export class Interiors {
   inside: Room | null = null;
-  private rooms: Record<RoomId, Room>;
+  private rooms: Partial<Record<RoomId, Room>>;
+  private clerk: CharacterModel | null = null;
   private group = new THREE.Group();
   private light: THREE.PointLight;
   private pending: { kind: 'enter'; door: DoorInfo } | { kind: 'exit' } | null = null;
@@ -38,6 +42,8 @@ export class Interiors {
       shop: this.buildRoom('shop', new THREE.Vector3(0, ROOM_Y, 0)),
       safehouse: this.buildRoom('safehouse', new THREE.Vector3(60, ROOM_Y, 0)),
     };
+    // the gun store only exists in cities that have one (see world/GunShop)
+    if (ctx.theme.landmarks.gunShop) this.rooms.gunshop = this.buildRoom('gunshop', new THREE.Vector3(120, ROOM_Y, 0));
     this.light = new THREE.PointLight(0xffe0b0, 0, 22, 1.2);
     ctx.scene.add(this.group, this.light);
   }
@@ -46,8 +52,8 @@ export class Interiors {
     const { R, world } = this.ctx.physics;
     const sg = groups(G.STATIC, G.ALL);
     const box = new THREE.BoxGeometry(1, 1, 1);
-    const floorMat = new THREE.MeshStandardMaterial({ color: id === 'shop' ? 0xd8d4c8 : 0x8a6a4a, roughness: 0.7 });
-    const wallMat = new THREE.MeshStandardMaterial({ color: id === 'shop' ? 0xeae6dc : 0x6a7a6e, roughness: 0.9, side: THREE.DoubleSide });
+    const floorMat = new THREE.MeshStandardMaterial({ color: id === 'shop' ? 0xd8d4c8 : id === 'gunshop' ? 0x3a3530 : 0x8a6a4a, roughness: 0.7 });
+    const wallMat = new THREE.MeshStandardMaterial({ color: id === 'shop' ? 0xeae6dc : id === 'gunshop' ? 0x6b5a48 : 0x6a7a6e, roughness: 0.9, side: THREE.DoubleSide });
     const propMat = new THREE.MeshStandardMaterial({ color: id === 'shop' ? 0x3a6ea5 : 0x5a3a2a, roughness: 0.6 });
     const glowMat = new THREE.MeshBasicMaterial({ color: 0x66ffcc, toneMapped: false });
     this.disposables.push(box, floorMat, wallMat, propMat, glowMat);
@@ -82,6 +88,8 @@ export class Interiors {
       add(new THREE.MeshStandardMaterial({ color: 0x1c1c1e, metalness: 0.7, roughness: 0.35 }), -5.4, 1.55, -D / 2 + 0.26, 1.3, 0.08, 0.06, false);
       add(glowMat, -5.4, 2.2, -D / 2 + 0.24, 1.6, 0.04, 0.04, false);
       spots.push({ pos: new THREE.Vector3(o.x - 5.4, o.y, o.z - D / 2 + 1.2), action: 'buyShotgun', label: `Buy ${WEAPONS.shotgun.name} ($${WEAPONS.shotgun.price})` });
+    } else if (id === 'gunshop') {
+      this.buildGunShop(o, add, spots);
     } else {
       add(new THREE.MeshStandardMaterial({ color: 0xc8c0b0 }), -4.5, 0.35, -2.5, 2.2, 0.7, 3.2);
       add(propMat, -4.5, 0.75, -3.9, 2.2, 0.8, 0.3);
@@ -93,6 +101,45 @@ export class Interiors {
     return { id, origin: o, spawn: new THREE.Vector3(o.x, o.y, o.z + D / 2 - 1.8), spots };
   }
 
+  /** Liberty Arms: a long counter with the clerk behind it, display cases and a wall of guns. */
+  private buildGunShop(o: THREE.Vector3, add: (mat: THREE.Material, x: number, y: number, z: number, sx: number, sy: number, sz: number, collide?: boolean) => THREE.Mesh, spots: Room['spots']): void {
+    const wood = new THREE.MeshStandardMaterial({ color: 0x5a3b24, roughness: 0.6 });
+    const glass = new THREE.MeshStandardMaterial({ color: 0x9fd0e0, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.35 });
+    const steel = new THREE.MeshStandardMaterial({ color: 0x1c1c1e, metalness: 0.75, roughness: 0.35 });
+    const peg = new THREE.MeshStandardMaterial({ color: 0x7a6a50, roughness: 0.9 });
+    const red = new THREE.MeshStandardMaterial({ color: 0xb02a22, emissive: 0x400a08, roughness: 0.5 });
+    this.disposables.push(wood, glass, steel, peg, red);
+    // counter across the room (the clerk stands behind it), glass top
+    add(wood, 0, 0.55, -1.6, 9, 1.1, 1.0);
+    add(glass, 0, 1.16, -1.6, 9, 0.08, 1.0, false);
+    // pegboard + gun wall on the back wall
+    add(peg, 0, 2.2, -D / 2 + 0.1, W - 1, 2.6, 0.12, false);
+    const kinds = ['rifle', 'shotgun', 'smg', 'pistol', 'rifle', 'shotgun', 'smg'] as const;
+    for (let k = 0; k < kinds.length; k++) {
+      for (const row of [0, 1]) {
+        const g = makeGun(kinds[(k + row) % kinds.length], steel);
+        g.position.set(o.x - 5.4 + k * 1.8, o.y + 1.6 + row * 1.0, o.z - D / 2 + 0.24);
+        g.rotation.set(0, Math.PI / 2, 0);
+        this.group.add(g);
+        this.disposables.push(g.geometry);
+      }
+    }
+    // display cases along the side walls, ammo boxes and an armour mannequin
+    add(wood, -W / 2 + 0.7, 0.5, 1.2, 1.2, 1.0, 4.5);
+    add(glass, -W / 2 + 0.7, 1.05, 1.2, 1.2, 0.08, 4.5, false);
+    for (let k = 0; k < 6; k++) add(red, -W / 2 + 0.7, 1.15, -0.4 + k * 0.62, 0.5, 0.18, 0.35, false);
+    add(steel, W / 2 - 1.2, 0.9, 1.5, 0.5, 1.8, 0.5);
+    add(new THREE.MeshStandardMaterial({ color: 0x2a3a2a, roughness: 0.8 }), W / 2 - 1.2, 1.35, 1.5, 0.7, 0.7, 0.42, false);
+    // the clerk (a static character behind the counter, facing the door)
+    const app: Appearance = { skin: 0xc68a62, shirt: 0x4a5a3a, sleeve: 0x4a5a3a, pants: 0x2b2b2b, shoes: 0x1a1a1a, hair: 0x9a9a9a, eyes: 0x1a1a1a, height: 1.05, width: 1.15, hairStyle: 0 };
+    const clerk = new CharacterModel(app);
+    clerk.gunVisible = false;
+    clerk.update(o.x, o.y, o.z - 2.6, 0, 0, 0, false, 0, 0, 1 / 60);
+    this.group.add(clerk.root);
+    this.clerk = clerk;
+    spots.push({ pos: new THREE.Vector3(o.x, o.y, o.z - 0.6), action: 'gunCounter', label: `Talk to the clerk (${GUN_SHOP_NAME})` });
+  }
+
   /** Begin the fade + teleport into the interior behind a door. */
   enter(door: DoorInfo): void {
     if (this.pending) return;
@@ -102,7 +149,7 @@ export class Interiors {
     this.ctx.audio.door(door.position);
   }
 
-  act(action: 'exit' | 'ammo' | 'save' | 'heal' | 'buyShotgun'): void {
+  act(action: InteriorAction): void {
     const ctx = this.ctx;
     if (action === 'exit') {
       if (this.pending) return;
@@ -127,6 +174,8 @@ export class Interiors {
         ctx.hud.toast(`Bought the ${WEAPONS.shotgun.name}. Press 3 to equip it.`, 'info');
         ctx.audio.reload();
       }
+    } else if (action === 'gunCounter') {
+      ctx.gunShop?.openCounter();
     } else if (action === 'heal') {
       ctx.player.health = ctx.player.maxHealth;
       ctx.hud.toast('Health restored', 'info');
@@ -153,7 +202,7 @@ export class Interiors {
     const p = this.pending;
     this.pending = null;
     if (p.kind === 'enter') {
-      const room = this.rooms[p.door.interior];
+      const room = this.rooms[p.door.interior] ?? this.rooms.shop!;
       this.inside = room;
       this.returnDoor = p.door;
       ctx.player.teleport(room.spawn.x, room.spawn.z, room.spawn.y);
@@ -162,7 +211,7 @@ export class Interiors {
       ctx.cameraRig.pitch = -0.1;
       this.light.position.set(room.origin.x, room.origin.y + H - 0.6, room.origin.z);
       this.light.intensity = 40;
-      ctx.hud.toast(room.id === 'shop' ? 'Corner Store' : 'Safehouse', 'district');
+      ctx.hud.toast(room.id === 'shop' ? 'Corner Store' : room.id === 'gunshop' ? GUN_SHOP_NAME : 'Safehouse', 'district');
     } else {
       const d = this.returnDoor;
       this.inside = null;
@@ -187,5 +236,6 @@ export class Interiors {
   dispose(): void {
     this.ctx.scene.remove(this.group, this.light);
     for (const d of this.disposables) d.dispose();
+    this.clerk?.dispose();
   }
 }

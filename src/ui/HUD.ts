@@ -1,3 +1,4 @@
+import { GUN_SHOP_NAME } from '../shop/gunShopLogic';
 import type { GameContext } from '../core/GameContext';
 import { DISTRICT_NAMES, districtAt, type DistrictId } from '../world/CityGen';
 import { escapeTime, MAX_STARS, searchRadius } from '../ai/wanted';
@@ -30,6 +31,8 @@ export class HUD {
   private lastCoins = -1;
   private health: HTMLDivElement;
   private healthFill: HTMLDivElement;
+  private armorBar: HTMLDivElement;
+  private armorFill: HTMLDivElement;
   private weapon: HTMLDivElement;
   private ammo: HTMLDivElement;
   private speedo: HTMLCanvasElement;
@@ -97,6 +100,8 @@ export class HUD {
     this.mm = this.minimap.getContext('2d')!;
     this.health = el('div', 'hud-bar hud-health', bl);
     this.healthFill = el('div', 'fill', this.health);
+    this.armorBar = el('div', 'hud-bar hud-armor', bl);
+    this.armorFill = el('div', 'fill', this.armorBar);
 
     const br = el('div', 'hud-br', this.root);
     this.weapon = el('div', 'hud-weapon', br);
@@ -300,6 +305,9 @@ export class HUD {
     // Health
     this.healthFill.style.width = `${Math.max(0, player.health)}%`;
     this.health.classList.toggle('low', player.health < 30);
+    // body armour (hidden without a vest)
+    this.armorBar.style.display = player.armor > 0.5 ? '' : 'none';
+    this.armorFill.style.width = `${Math.max(0, player.armor)}%`;
     this.damageFlash = Math.max(0, this.damageFlash - dt * 1.2);
     const lowPulse = player.health < 30 && mode !== 'dead' ? 0.25 + Math.sin(performance.now() / 200) * 0.1 : 0;
     this.vignette.style.opacity = String(Math.min(1, this.damageFlash + lowPulse));
@@ -377,7 +385,7 @@ export class HUD {
     const it = player.interaction;
     if (mode === 'onFoot' && it) {
       if (it.kind === 'vehicle') prompt = `<kbd>F</kbd> ${it.vehicle.driver === 'traffic' || it.vehicle.driver === 'service' || it.vehicle.driver === 'racer' ? 'Steal' : 'Enter'} ${it.vehicle.cfg.name}`;
-      else if (it.kind === 'door') prompt = `<kbd>F</kbd> Enter ${it.door.interior === 'shop' ? 'store' : 'safehouse'}`;
+      else if (it.kind === 'door') prompt = `<kbd>F</kbd> Enter ${it.door.interior === 'gunshop' ? GUN_SHOP_NAME : it.door.interior === 'shop' ? 'store' : 'safehouse'}`;
       else prompt = `<kbd>F</kbd> ${it.label}`;
     } else if (mode === 'onFoot' && player.swimming) {
       prompt = player.climbOut ? '<kbd>Space</kbd> Climb out' : 'Swimming: head for a pier, the island or the seawall';
@@ -546,6 +554,8 @@ export class HUD {
       if (ctx.garage.spot) this.blip(g, ctx.garage.spot.x - p.x, ctx.garage.spot.z - p.z, zoom, '#3ba7ff', 5);
       // helipads (cyan)
       for (const b of ctx.helipads.blips) this.blip(g, b.x - p.x, b.z - p.z, zoom, '#5ad8ff', 5);
+      // landmarks (gun shop, army base, ...)
+      for (const b of ctx.landmarkBlips ?? []) this.blip(g, b.x - p.x, b.z - p.z, zoom, b.color, 5);
       // stunt park (pink)
       if (ctx.stuntPark) this.blip(g, ctx.stuntPark.layout.blipX - p.x, ctx.stuntPark.layout.blipZ - p.z, zoom, '#ff3fb4', 6);
       // GPS route to the waypoint (purple), waypoint clamped to the minimap edge

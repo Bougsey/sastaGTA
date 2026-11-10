@@ -89,16 +89,17 @@ describe('shotgun and weapon ownership', () => {
   });
 
   it('cycles only through owned weapons', () => {
-    const owned = { pistol: true, rifle: true, shotgun: false };
+    const owned = { pistol: true, rifle: true, shotgun: false, smg: false };
     expect(nextOwned(WEAPON_ORDER, owned, 'pistol')).toBe('rifle');
     expect(nextOwned(WEAPON_ORDER, owned, 'rifle')).toBe('pistol');
     // backwards (mouse wheel up) wraps the other way and still skips unowned guns
     expect(nextOwned(WEAPON_ORDER, owned, 'pistol', -1)).toBe('rifle');
-    expect(nextOwned(WEAPON_ORDER, { pistol: true, rifle: true, shotgun: true }, 'pistol', -1)).toBe('shotgun');
+    expect(nextOwned(WEAPON_ORDER, { pistol: true, rifle: true, shotgun: true, smg: false }, 'pistol', -1)).toBe('shotgun');
     owned.shotgun = true;
     expect(nextOwned(WEAPON_ORDER, owned, 'rifle')).toBe('shotgun');
     expect(nextOwned(WEAPON_ORDER, owned, 'shotgun')).toBe('pistol');
-    expect(nextOwned(WEAPON_ORDER, { pistol: true, rifle: false, shotgun: false }, 'pistol')).toBe('pistol');
+    expect(nextOwned(WEAPON_ORDER, { ...owned, smg: true }, 'shotgun')).toBe('smg');
+    expect(nextOwned(WEAPON_ORDER, { pistol: true, rifle: false, shotgun: false, smg: false }, 'pistol')).toBe('pistol');
   });
 
   it('buying', () => {

@@ -52,6 +52,9 @@ import { MapView } from './ui/MapView';
 import { WeaponWheel } from './ui/WeaponWheel';
 import { ProgressSystem } from './progress/ProgressSystem';
 import { StuntSystem } from './vehicles/StuntSystem';
+import { GunShop } from './world/GunShop';
+import { MilitaryBase } from './world/MilitaryBase';
+import { Dialogue } from './ai/Barks';
 
 export type Scenario = 'drive-test' | 'shoot-test' | 'chase-test' | 'night' | 'rain' | null;
 
@@ -175,6 +178,10 @@ export class Game {
     ctx.stuntPark = new StuntPark(ctx);
     ctx.emergency = new Emergency(ctx);
     ctx.races = new StreetRaces(ctx);
+    // US-city content (gated by the theme) and talking peds
+    if (ctx.theme.landmarks.gunShop) ctx.gunShop = new GunShop(ctx, container);
+    if (ctx.theme.landmarks.militaryBase) ctx.militaryBase = new MilitaryBase(ctx);
+    ctx.dialogue = new Dialogue(ctx, container);
     ctx.map = new MapView(ctx, container, () => ctx.hud.cityMap, 70);
     ctx.photo = new PhotoMode(ctx, container);
     ctx.weaponWheel = new WeaponWheel(ctx, container);
@@ -308,7 +315,7 @@ export class Game {
       this.lastPauseChange = performance.now();
       return;
     }
-    if (!document.pointerLockElement && this.running && !this.ctx.paused && !this.ctx.map.open && this.ctx.player.mode !== 'dead') this.setPaused(true);
+    if (!document.pointerLockElement && this.running && !this.ctx.paused && !this.ctx.map.open && !this.ctx.gunShop?.counterOpen && this.ctx.player.mode !== 'dead') this.setPaused(true);
   };
   private onVisibility = () => {
     if (document.hidden && this.running && !this.ctx.paused) this.setPaused(true);
@@ -379,6 +386,7 @@ export class Game {
       money: p.money,
       missionsDone: ctx.missions.serialize(),
       coins: p.coins,
+      armor: p.armor,
       shop: ctx.shop.serialize(),
       progress: ctx.progress.serialize(),
       garage: ctx.garage.serialize(),
@@ -416,6 +424,7 @@ export class Game {
     p.health = s.player.health;
     p.money = s.money;
     p.coins = s.coins ?? 0;
+    p.armor = s.armor ?? 0;
     ctx.shop.load(s.shop);
     ctx.progress.load(s.progress);
     ctx.garage.load(s.garage);
@@ -458,6 +467,8 @@ export class Game {
           ctx.combat.states.rifle = createWeaponState(WEAPONS.rifle, 0);
           ctx.combat.states.rifle.mag = 0;
           ctx.combat.owned.shotgun = false;
+          ctx.combat.owned.smg = false;
+          ctx.player.armor = 0;
           ctx.player.money = Math.floor(ctx.player.money * 0.8);
           ctx.combat.switchTo('pistol');
         }
@@ -529,6 +540,9 @@ export class Game {
     ctx.police.update(dt);
     ctx.emergency.update(dt);
     ctx.peds.update(dt);
+    ctx.militaryBase?.update(dt);
+    ctx.gunShop?.update(dt);
+    ctx.dialogue?.update(dt);
     ctx.pickups.update(dt);
     ctx.breakables.update(dt);
     ctx.streetProps.update(dt);
@@ -592,6 +606,9 @@ export class Game {
     ctx.env.render(rdt, _v);
     ctx.city.update(rdt, ctx.time);
     ctx.peds.render(ctx.alpha, rdt);
+    ctx.dialogue?.render(ctx.alpha);
+    ctx.gunShop?.render(rdt);
+    ctx.militaryBase?.render(rdt);
     ctx.missions.render(rdt);
     ctx.races.render(rdt);
     ctx.pickups.render(rdt);
@@ -643,6 +660,9 @@ export class Game {
     c.stuntPark.dispose();
     c.emergency.dispose();
     c.races.dispose();
+    c.gunShop?.dispose();
+    c.militaryBase?.dispose();
+    c.dialogue?.dispose();
     c.map.dispose();
     c.weaponWheel.dispose();
     c.photo.dispose();

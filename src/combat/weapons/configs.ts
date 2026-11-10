@@ -1,4 +1,4 @@
-export type WeaponId = 'pistol' | 'rifle' | 'shotgun';
+export type WeaponId = 'pistol' | 'rifle' | 'shotgun' | 'smg';
 
 export interface WeaponConfig {
   id: WeaponId;
@@ -57,6 +57,14 @@ export const WEAPONS: Record<WeaponId, WeaponConfig> = {
     recoilPitch: 0.075, recoilYaw: 0.02, range: 45, adsFov: 58, headshotMultiplier: 1.6, noiseRadius: 70,
     pellets: 8, price: 350, muzzleZ: 0.6, longGun: true,
   },
+  // sold at the gun shop (US cities): fast and light, weak at range
+  smg: {
+    id: 'smg', name: 'Compact SMG', damage: 14, fireRate: 13, automatic: true,
+    magSize: 32, maxReserve: 256, reloadTime: 1.6,
+    spread: 0.038, adsSpread: 0.012, spreadPerShot: 0.005, maxBloom: 0.07, bloomRecovery: 0.22,
+    recoilPitch: 0.012, recoilYaw: 0.011, range: 90, adsFov: 50, headshotMultiplier: 1.8, noiseRadius: 50,
+    price: 600, muzzleZ: 0.3, longGun: false,
+  },
 };
 
-export const WEAPON_ORDER: WeaponId[] = ['pistol', 'rifle', 'shotgun'];
+export const WEAPON_ORDER: WeaponId[] = ['pistol', 'rifle', 'shotgun', 'smg'];

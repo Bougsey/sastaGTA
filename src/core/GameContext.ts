@@ -40,6 +40,9 @@ import type { Breakables } from '../world/Breakables';
 import type { ShopSystem } from '../shop/ShopSystem';
 import type { ProgressSystem } from '../progress/ProgressSystem';
 import type { StuntSystem } from '../vehicles/StuntSystem';
+import type { GunShop } from '../world/GunShop';
+import type { MilitaryBase } from '../world/MilitaryBase';
+import type { Dialogue } from '../ai/Barks';
 
 /** Debug flags toggled from the debug panel. */
 export interface DebugFlags {
@@ -104,6 +107,14 @@ export interface GameContext {
   shop: ShopSystem;
   progress: ProgressSystem;
   stunts: StuntSystem;
+  /** gun store (only in cities with theme.landmarks.gunShop) */
+  gunShop?: GunShop;
+  /** army base + restricted zone (only with theme.landmarks.militaryBase) */
+  militaryBase?: MilitaryBase;
+  /** ped speech bubbles: `dialogue.say(pedIndex, situation)` / `dialogue.showBubble(pedIndex, text, seconds)` */
+  dialogue?: Dialogue;
+  /** extra minimap / map blips other systems can push (landmarks); label shows on the full map */
+  landmarkBlips?: { x: number; z: number; color: string; label?: string }[];
   debug: DebugFlags;
   /** seconds of simulated (fixed-step) time since boot */
   time: number;

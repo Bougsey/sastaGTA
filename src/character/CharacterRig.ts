@@ -463,6 +463,12 @@ export function makeGun(kind: WeaponId, mat: THREE.Material): THREE.Mesh {
   if (kind === 'pistol') {
     parts.push(new THREE.BoxGeometry(0.035, 0.05, 0.19).translate(0, 0.02, 0.06));
     parts.push(new THREE.BoxGeometry(0.03, 0.1, 0.045).rotateX(0.25).translate(0, -0.03, 0));
+  } else if (kind === 'smg') {
+    parts.push(new THREE.BoxGeometry(0.04, 0.065, 0.3).translate(0, 0.02, 0.1)); // receiver
+    parts.push(new THREE.CylinderGeometry(0.012, 0.012, 0.1, 8).rotateX(Math.PI / 2).translate(0, 0.03, 0.29)); // barrel
+    parts.push(new THREE.BoxGeometry(0.03, 0.11, 0.045).rotateX(0.25).translate(0, -0.05, 0.0)); // grip
+    parts.push(new THREE.BoxGeometry(0.026, 0.16, 0.035).translate(0, -0.07, 0.12)); // long magazine
+    parts.push(new THREE.BoxGeometry(0.03, 0.03, 0.14).translate(0, 0.0, -0.1)); // folded stock
   } else if (kind === 'shotgun') {
     parts.push(new THREE.CylinderGeometry(0.018, 0.018, 0.62, 8).rotateX(Math.PI / 2).translate(0, 0.035, 0.28)); // barrel
     parts.push(new THREE.CylinderGeometry(0.016, 0.016, 0.5, 8).rotateX(Math.PI / 2).translate(0, 0.0, 0.22)); // tube magazine
@@ -547,7 +553,7 @@ export class CharacterModel implements CharacterVisual {
     }
     const gunMat = new THREE.MeshStandardMaterial({ color: 0x1c1c1e, metalness: 0.75, roughness: 0.35 });
     this.materials.push(gunMat);
-    this.guns = { pistol: makeGun('pistol', gunMat), rifle: makeGun('rifle', gunMat), shotgun: makeGun('shotgun', gunMat) };
+    this.guns = { pistol: makeGun('pistol', gunMat), rifle: makeGun('rifle', gunMat), shotgun: makeGun('shotgun', gunMat), smg: makeGun('smg', gunMat) };
     for (const g of Object.values(this.guns)) {
       g.matrixAutoUpdate = false;
       this.root.add(g);

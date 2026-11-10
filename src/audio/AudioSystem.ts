@@ -318,6 +318,11 @@ export class AudioSystem {
       this.tone(pos, 75, 0.25, 0.8, 'square', 30);
       return;
     }
+    if (weapon === 'smg') {
+      this.noiseBurst(pos, { gain: byPlayer ? 0.7 : 0.55, dur: 0.11, type: 'lowpass', freq: 6200, sweepTo: 420, range: 140 });
+      this.tone(pos, 170, 0.07, 0.35, 'square', 60);
+      return;
+    }
     const rifle = weapon === 'rifle';
     this.noiseBurst(pos, { gain: byPlayer ? 0.9 : 0.7, dur: rifle ? 0.16 : 0.22, type: 'lowpass', freq: rifle ? 5200 : 3800, sweepTo: 300, range: 160 });
     this.tone(pos, rifle ? 140 : 110, 0.12, 0.5, 'square', 40);
@@ -378,6 +383,41 @@ export class AudioSystem {
       this.tone(null, 1760, 0.12, 0.1, 'square');
     } else if (kind === 'health') this.tone(null, 660, 0.25, 0.15, 'sine', 990);
     else this.tone(null, 300, 0.08, 0.2, 'square', 200);
+  }
+
+  /**
+   * A ped talking: a few voiced "syllables" (a buzzy oscillator through a moving formant
+   * filter) around `pitch` Hz. Not words, just the murmur of a voice.
+   */
+  murmur(pos: THREE.Vector3, pitch: number, syllables: number, urgent = false): void {
+    if (!this.ac) return;
+    const [g, pan] = this.spatial(pos, 40);
+    const out = this.out(g * (urgent ? 0.32 : 0.2), pan);
+    if (!out) return;
+    const ac = this.ac;
+    const t0 = ac.currentTime + 0.02;
+    const step = urgent ? 0.085 : 0.11;
+    const o = ac.createOscillator();
+    o.type = 'sawtooth';
+    const f = ac.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = 4;
+    const env = ac.createGain();
+    env.gain.setValueAtTime(0, t0);
+    for (let k = 0; k < syllables; k++) {
+      const t = t0 + k * step;
+      const p = pitch * (0.88 + Math.random() * 0.3) * (urgent ? 1.2 : 1);
+      o.frequency.setValueAtTime(p, t);
+      o.frequency.linearRampToValueAtTime(p * (k === syllables - 1 ? 0.85 : 1.05), t + step * 0.8);
+      f.frequency.setValueAtTime(500 + Math.random() * 1400, t);
+      env.gain.linearRampToValueAtTime(1, t + step * 0.25);
+      env.gain.linearRampToValueAtTime(0.15, t + step * 0.85);
+    }
+    const end = t0 + syllables * step;
+    env.gain.linearRampToValueAtTime(0, end + 0.04);
+    o.connect(f).connect(env).connect(out);
+    o.start(t0);
+    o.stop(end + 0.08);
   }
 
   hitmarker(): void {

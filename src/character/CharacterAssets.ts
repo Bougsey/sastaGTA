@@ -145,7 +145,7 @@ class SkinnedCharacter implements CharacterVisual {
 
     const gunMat = new THREE.MeshStandardMaterial({ color: 0x1c1c1e, metalness: 0.75, roughness: 0.35 });
     this.materials.push(gunMat);
-    this.guns = { pistol: makeGun('pistol', gunMat), rifle: makeGun('rifle', gunMat), shotgun: makeGun('shotgun', gunMat) };
+    this.guns = { pistol: makeGun('pistol', gunMat), rifle: makeGun('rifle', gunMat), shotgun: makeGun('shotgun', gunMat), smg: makeGun('smg', gunMat) };
     for (const g of Object.values(this.guns)) {
       if (this.hand) {
         // compensate the model scale so the gun keeps its real size
