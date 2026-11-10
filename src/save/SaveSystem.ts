@@ -5,9 +5,13 @@ import { validateGarage, type StoredCar } from '../world/garageLogic';
 import { validateStuntJumps } from '../world/stuntParkLogic';
 import { CITIES, type CityId } from '../world/theme';
 import { validateTravel, type TravelState } from '../world/travelLogic';
+import { migrateLegacyGarage, validateProperties, type PropertiesState } from '../world/propertyLogic';
 
 export const SAVE_KEY = 'sastacity.save.v1';
-export const SAVE_VERSION = 1;
+/** v2: properties (owned homes + stored vehicles per city) replace the single garage car; `cheated` */
+export const SAVE_VERSION = 2;
+/** older versions validateSave still accepts (and migrates) */
+const MIGRATABLE = [1, 2];
 /** the save a cloud download replaced (cloud sync keeps the loser of a conflict) */
 export const BACKUP_KEY = 'sastacity.save.backup.v1';
 
@@ -40,6 +44,10 @@ export interface SaveData {
   city?: CityId;
   /** passport, visas, no-papers flags, in-game day (optional) */
   travel?: TravelState;
+  /** owned properties + stored vehicles, per city (optional: v1 saves are migrated) */
+  properties?: PropertiesState;
+  /** a cheat code was used on this save */
+  cheated?: boolean;
 }
 
 type KV = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -50,7 +58,7 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 export function validateSave(obj: unknown): SaveData | null {
   if (!obj || typeof obj !== 'object') return null;
   const o = obj as Record<string, unknown>;
-  if (o.version !== SAVE_VERSION) return null;
+  if (typeof o.version !== 'number' || !MIGRATABLE.includes(o.version)) return null;
   const p = o.player as Record<string, unknown> | undefined;
   if (!p || !num(p.x) || !num(p.y) || !num(p.z) || !num(p.yaw) || !num(p.health)) return null;
   const w = o.weapons as Record<string, Record<string, unknown>> | undefined;
@@ -68,6 +76,10 @@ export function validateSave(obj: unknown): SaveData | null {
   }
   const cw: WeaponId = WEAPON_ORDER.includes(o.currentWeapon as WeaponId) && weapons[o.currentWeapon as WeaponId].owned ? (o.currentWeapon as WeaponId) : 'pistol';
   const weather = o.weather === 'rain' || o.weather === 'fog' ? o.weather : 'clear';
+  const city: CityId = typeof o.city === 'string' && o.city in CITIES ? (o.city as CityId) : 'sasta';
+  // v1 → v2: the safehouse garage's one car moves into the properties structure
+  const properties = validateProperties(o.properties);
+  migrateLegacyGarage(properties, city, validateGarage(o.garage));
   return {
     version: SAVE_VERSION,
     savedAt: num(o.savedAt) ? o.savedAt : 0,
@@ -81,10 +93,12 @@ export function validateSave(obj: unknown): SaveData | null {
     armor: num(o.armor) ? Math.max(0, Math.min(100, o.armor)) : 0,
     shop: validateShop(o.shop),
     progress: validateProgress(o.progress),
-    garage: validateGarage(o.garage),
+    garage: null,
+    properties,
+    cheated: o.cheated === true,
     daily: o.daily ?? null,
     stuntJumps: o.stuntJumps === undefined ? undefined : validateStuntJumps(o.stuntJumps),
-    city: typeof o.city === 'string' && o.city in CITIES ? (o.city as CityId) : 'sasta',
+    city,
     travel: validateTravel(o.travel),
     missionsDone: Array.isArray(o.missionsDone) ? o.missionsDone.filter((x): x is string => typeof x === 'string').slice(0, 64) : [],
   };

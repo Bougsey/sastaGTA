@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SAVE_KEY, SaveSystem, validateSave, type SaveData } from '../src/save/SaveSystem';
+import { SAVE_KEY, SAVE_VERSION, SaveSystem, validateSave, type SaveData } from '../src/save/SaveSystem';
 import { loadSettings, saveSettings, DEFAULT_SETTINGS } from '../src/core/Settings';
 
 class MemStorage {
@@ -16,7 +16,7 @@ class MemStorage {
 }
 
 const sample: SaveData = {
-  version: 1,
+  version: SAVE_VERSION,
   savedAt: 123,
   player: { x: 1, y: 2, z: 3, yaw: 0.5, health: 80 },
   weapons: { pistol: { owned: true, mag: 10, reserve: 40 }, rifle: { owned: true, mag: 30, reserve: 90 }, shotgun: { owned: true, mag: 4, reserve: 12 }, smg: { owned: false, mag: 0, reserve: 0 } },
@@ -29,7 +29,20 @@ const sample: SaveData = {
   armor: 40,
   shop: { owned: ['paint-red'], equipped: { paint: 'paint-red' } },
   progress: { xp: 40, level: 2, stats: { bestDrift: 1200 }, achievements: ['badge'], stashes: [4] },
-  garage: { id: 'muscle', color: 1949578 },
+  garage: null,
+  properties: {
+    unlockAll: false,
+    cities: {
+      mumbai: {
+        owned: ['mumbai-1bhk'],
+        stored: {
+          safehouse: { garage: [{ id: 'muscle', color: 1949578 }], heli: [], dock: [] },
+          'mumbai-1bhk': { garage: [{ id: 'scooter', color: 255 }], heli: [], dock: [] },
+        },
+      },
+    },
+  },
+  cheated: false,
   daily: null,
   city: 'mumbai',
   travel: { home: 'usa', visas: { india: 6 }, illegal: {}, day: 2.5, trips: 1, visited: ['sasta', 'mumbai'] },
@@ -58,6 +71,24 @@ describe('save system', () => {
     expect(validateSave({ ...sample, missionsDone: ['a', 3, null] })?.missionsDone).toEqual(['a']);
   });
 
+  it('migrates a v1 save: the garage car moves into the safehouse slot of its city', () => {
+    const v1 = { ...sample, version: 1, garage: { id: 'muscle', color: 1949578 }, properties: undefined, cheated: undefined };
+    const v = validateSave(v1)!;
+    expect(v.version).toBe(SAVE_VERSION);
+    expect(v.garage).toBeNull();
+    expect(v.cheated).toBe(false);
+    expect(v.properties!.cities.mumbai!.stored.safehouse.garage[0]).toEqual({ id: 'muscle', color: 1949578 });
+    expect(v.properties!.cities.mumbai!.owned).toEqual([]);
+    // a v1 save with no garage car migrates to an empty property state
+    const empty = validateSave({ ...v1, garage: null })!;
+    expect(empty.properties!.cities).toEqual({});
+  });
+  it('rejects unknown save versions and keeps the cheated flag', () => {
+    expect(validateSave({ ...sample, version: 3 })).toBeNull();
+    expect(validateSave({ ...sample, version: 0 })).toBeNull();
+    expect(validateSave({ ...sample, cheated: true })!.cheated).toBe(true);
+    expect(validateSave({ ...sample, cheated: 'yes' })!.cheated).toBe(false);
+  });
   it('round-trips', () => {
     const s = new SaveSystem(new MemStorage());
     expect(s.hasSave()).toBe(false);
