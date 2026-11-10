@@ -48,6 +48,7 @@ import { Garage } from './world/Garage';
 import { HarborSystem } from './world/HarborSystem';
 import { cityTheme, type CityId } from './world/theme';
 import { layoutParams } from './world/themeHelpers';
+import { packIndianLots } from './world/india/density';
 import { Travel } from './world/Travel';
 import { airportLayout } from './world/airportLogic';
 import type { ArrivalKind } from './world/travelLogic';
@@ -140,6 +141,8 @@ export class Game {
     const theme = cityTheme(opts.city ?? opts.save?.city);
     const sizeParam = new URLSearchParams(location.search).get('size');
     const layout = generateCity(layoutParams(theme, sizeParam === null ? null : Number(sizeParam)));
+    // Indian cities: lots packed edge to edge, 0.5-2 m alleys (world/india/density)
+    if (theme.country === 'india') packIndianLots(layout, theme);
 
     const ctx = {
       scene, camera, renderer, physics, bus, input, layout, quality,

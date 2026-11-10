@@ -9,6 +9,7 @@
  * Original, generic designs: "-like" places, no replicas of real buildings.
  */
 import type { DistrictStyle } from '../theme';
+import { splitFrontage, type Plot } from './density';
 
 export type Shape =
   | 'box' // unit cube, base at y = 0
@@ -25,7 +26,13 @@ export type Shape =
 
 export type Mat =
   | 'chawl' | 'deco' | 'glass' | 'office' | 'shop' | 'plaster' // walls (window shaders for the first five)
-  | 'tarp' | 'metal' | 'trim' | 'cloth' | 'stone' | 'gold' | 'leaf' | 'trunk' | 'lawn' | 'concrete' | 'sign';
+  | 'tarp' | 'metal' | 'trim' | 'cloth' | 'stone' | 'gold' | 'leaf' | 'trunk' | 'lawn' | 'concrete' | 'sign'
+  | 'wire'; // overhead cables (thin, dark, unshadowed)
+
+/** debug-toggleable layers (Debug panel: clutter / wires) */
+export type PieceLayer = 'clutter' | 'wires';
+/** draw-distance class: 'near' small street clutter, 'mid' facade dressing, default = buildings */
+export type PieceLod = 'near' | 'mid';
 
 export interface Piece {
   shape: Shape;
@@ -41,6 +48,12 @@ export interface Piece {
   foot?: boolean;
   /** sign atlas cell */
   sign?: number;
+  /** rotation about the local x axis after the yaw (rad); + tips the local +z end down */
+  pitch?: number;
+  /** its top is a ledge a cat can sit on */
+  perch?: boolean;
+  layer?: PieceLayer;
+  lod?: PieceLod;
 }
 
 export interface LotLike {
@@ -99,6 +112,211 @@ function signs(out: Piece[], lot: LotLike, w: number, d: number, y: number, n: n
 
 function waterTank(out: Piece[], x: number, y: number, z: number): void {
   out.push(P('cyl', 'trim', x, y, z, 1.3, 1.2, 1.3, TANK));
+}
+
+// ------------------------------------------------------------------ dense street fabric
+/** faded, sun-bleached and pastel wall paints (mixed freely on one street) */
+const FADED = [0xd8c58a, 0x9db4c8, 0xc9b8a0, 0xd9b3a3, 0xb9c9a8, 0xe0d6c0, 0xc7d3d6, 0xe6c9a8, 0xa9c4b0, 0xd7a9a0, 0xcfc4e0, 0xeedc9a, 0x9fc6c0, 0xe8d0c0, 0xbfb6a8, 0xf0e8d8, 0xd9a07a, 0xb7a2c4];
+const SHUTTER = [0x6e7276, 0x5d6a74, 0x7a7f84, 0x4f6a5a, 0x5a6478, 0x8a8f94, 0x3f5a78];
+const AC = 0xdcdcd4;
+
+/** A rectangle with a street side, for the front-relative helpers below. */
+interface Front { x: number; z: number; w: number; d: number; nx: number; nz: number }
+
+const frontOf = (x: number, z: number, w: number, d: number, f: { nx: number; nz: number }): Front => ({ x, z, w, d, nx: f.nx, nz: f.nz });
+/** frontage width / depth of a front rect */
+const spanOf = (f: Front) => (f.nz !== 0 ? f.w : f.d);
+const depthOf = (f: Front) => (f.nz !== 0 ? f.d : f.w);
+
+/**
+ * A piece placed relative to a facade: `along` the frontage (m from its centre), `out` from the
+ * front face (m, + toward the street), base at `y`; width runs along the frontage, depth outward.
+ * Uses the piece's yaw so local +z points at the street.
+ */
+function onFront(f: Front, shape: Shape, mat: Mat, along: number, out: number, y: number, width: number, height: number, depth: number, color: number, extra: Partial<Piece> = {}): Piece {
+  const half = depthOf(f) / 2;
+  // local frame: +z = front normal, +x = along (right-handed: x = (nz, -nx) when facing (nx, nz))
+  const ax = f.nz, az = -f.nx;
+  const x = f.x + f.nx * (half + out) + ax * along;
+  const z = f.z + f.nz * (half + out) + az * along;
+  return { shape, mat, x, y, z, sx: width, sy: height, sz: depth, yaw: Math.atan2(f.nx, f.nz), color, ...extra };
+}
+
+/** A shop sign board flat on the facade. */
+function boardOn(f: Front, along: number, y: number, w: number, r: Rand, out = 0.06): Piece {
+  return { ...onFront(f, 'sign', 'sign', along, out, y, w, Math.min(1.4, w / 3), 1, 0xffffff), sign: Math.floor(r() * SIGN_CELLS) };
+}
+
+/** a parabolic cable approximated by two straight segments (pieces), from a to b with sag */
+export function cable(out: Piece[], ax: number, ay: number, az: number, bx: number, by: number, bz: number, sag: number, color = 0x1a1a1a, thick = 0.035): void {
+  const mx = (ax + bx) / 2, mz = (az + bz) / 2, my = (ay + by) / 2 - sag;
+  seg(out, ax, ay, az, mx, my, mz, color, thick);
+  seg(out, mx, my, mz, bx, by, bz, color, thick);
+}
+function seg(out: Piece[], ax: number, ay: number, az: number, bx: number, by: number, bz: number, color: number, thick: number): void {
+  const dx = bx - ax, dz = bz - az, dy = by - ay;
+  const hz = Math.hypot(dx, dz);
+  const len = Math.hypot(hz, dy);
+  if (len < 0.05) return;
+  out.push({
+    shape: 'box', mat: 'wire', x: (ax + bx) / 2, y: (ay + by) / 2 - thick / 2, z: (az + bz) / 2, sx: thick, sy: thick, sz: len,
+    yaw: Math.atan2(dx, dz), pitch: Math.atan2(-dy, hz), color, layer: 'wires', lod: 'mid',
+  });
+}
+
+/** a wheel (cylinder with its axle across `yaw`'s right-hand side), centre at (x, y, z) */
+export function wheel(out: Piece[], x: number, y: number, z: number, yaw: number, radius: number, width: number, color = 0x1c1c1c, extra: Partial<Piece> = {}): void {
+  // a cylinder pitched by 90° lies along local +z; turn it a quarter so the axle is across `yaw`
+  const ay = yaw + Math.PI / 2;
+  const dx = Math.sin(ay), dz = Math.cos(ay);
+  out.push({ shape: 'cyl', mat: 'trim', x: x - dx * width / 2, y, z: z - dz * width / 2, sx: radius * 2, sy: width, sz: radius * 2, yaw: ay, pitch: Math.PI / 2, color, lod: 'near', ...extra });
+}
+
+export interface TownOpts {
+  minF: number;
+  maxF: number;
+  /** ground-floor shops with shutters, awnings and boards */
+  shops: number;
+  mat: Mat;
+  palette: readonly number[];
+  /** chance of a tin / tarp lean-to on the front */
+  leanTo: number;
+  /** chance of an unfinished top floor (columns + rebar) */
+  halfBuilt: number;
+  /** chance of a hoarding on the roof */
+  hoarding: number;
+  /** old-city carved balconies */
+  jharokha?: boolean;
+  /** open corridor + railing along the front on every floor (chawl) */
+  corridor?: boolean;
+}
+
+/**
+ * One building on a packed plot, dressed the way Indian street buildings are: a shop shutter,
+ * awning and board on the ground floor, balconies with laundry, AC boxes, black water tanks
+ * and a dish on the roof, sometimes a lean-to, an unfinished floor with rebar, a hoarding.
+ */
+export function townBuilding(out: Piece[], p: Plot, front: { nx: number; nz: number }, baseY: number, r: Rand, o: TownOpts): void {
+  const floors = o.minF + Math.floor(r() * (o.maxF - o.minF + 1));
+  const fh = 2.9 + r() * 0.4;
+  const h = floors * fh;
+  const color = pick(r, o.palette);
+  const corridor = o.corridor && floors > 1;
+  // the chawl's open corridor sits inside the plot: the block steps back by 1.4 m
+  const step = corridor ? Math.min(1.4, depthOf(frontOf(p.x, p.z, p.w, p.d, front)) * 0.2) : 0;
+  const bx = p.x - front.nx * step / 2, bz = p.z - front.nz * step / 2;
+  const bw = front.nz !== 0 ? p.w : p.w - step, bd = front.nz !== 0 ? p.d - step : p.d;
+  out.push(P('box', o.mat, bx, baseY, bz, bw, h, bd, color, { solid: true, foot: true }));
+  const f = frontOf(bx, bz, bw, bd, front);
+  const span = spanOf(f);
+  const shop = r() < o.shops;
+  if (shop) {
+    // rolling shutters (one or two shops), a cloth / tin awning, the board above it (every frontage)
+    const n = span > 6.5 && r() < 0.6 ? 2 : 1;
+    const sw = span / n;
+    for (let k = 0; k < n; k++) {
+      const a = -span / 2 + (k + 0.5) * sw;
+      const open = r() < 0.65;
+      out.push(onFront(f, 'box', open ? 'trim' : 'metal', a, 0.02, baseY + 0.02, sw * 0.86, open ? 2.4 : 2.6, 0.05, open ? 0x2a2620 : pick(r, SHUTTER)));
+      out.push(boardOn(f, a, baseY + 2.75, Math.min(sw * 0.92, 5.5), r));
+    }
+    if (r() < 0.8) {
+      const tin = r() < 0.35;
+      out.push({ ...onFront(f, 'box', tin ? 'metal' : 'cloth', 0, 0.55, baseY + 2.55, span * 0.96, 0.08, 1.1, tin ? pick(r, SHEET) : pick(r, AWNING)), pitch: 0.18, perch: true, lod: 'mid' });
+    }
+    // goods stacked outside the open shop, a tube light over the board
+    if (r() < 0.5) out.push(onFront(f, 'box', 'cloth', (r() - 0.5) * span * 0.6, 0.35, baseY, 0.9 + r(), 0.5 + r() * 0.6, 0.6, pick(r, CLOTHES), { lod: 'near', layer: 'clutter' }));
+  } else {
+    // a doorway and a nameplate
+    out.push(onFront(f, 'box', 'trim', (r() - 0.5) * span * 0.5, 0.02, baseY, 1.1, 2.2, 0.05, 0x3a2a1e));
+  }
+  // corridor slabs + railings (chawl), or balconies
+  for (let fl = 1; fl < floors; fl++) {
+    const y = baseY + fl * fh;
+    if (corridor) {
+      out.push(onFront(f, 'box', 'concrete', 0, step / 2 - 0.05, y - 0.15, span, 0.15, step + 0.1, 0xb8b0a0, { perch: true }));
+      out.push(onFront(f, 'box', 'trim', 0, step - 0.03, y, span, 0.95, 0.06, 0x3a3530, { lod: 'mid' }));
+      const nl = Math.floor(r() * 4);
+      for (let k = 0; k < nl; k++) out.push(onFront(f, 'box', 'cloth', (r() - 0.5) * span * 0.8, step + 0.02, y + 0.3, 0.5 + r() * 0.4, 0.75, 0.02, pick(r, CLOTHES), { lod: 'mid' }));
+      continue;
+    }
+    const nb = span > 7 ? 2 : 1;
+    for (let k = 0; k < nb; k++) {
+      if (r() > 0.55) continue;
+      const a = -span / 2 + (k + 0.5) * (span / nb) + (r() - 0.5) * 0.6;
+      const bwid = Math.min(span / nb - 0.6, 2 + r() * 1.6);
+      if (bwid < 1.2) continue;
+      const deep = o.jharokha ? 0.8 : 0.9 + r() * 0.3;
+      if (o.jharokha) {
+        // a closed, carved balcony box with a little roof
+        out.push(onFront(f, 'box', 'plaster', a, deep / 2, y + 0.5, bwid, 1.7, deep, 0xc9b18f, { lod: 'mid' }));
+        out.push(onFront(f, 'box', 'trim', a, deep / 2, y + 2.2, bwid + 0.3, 0.12, deep + 0.3, 0x6a4a30, { perch: true, lod: 'mid' }));
+        continue;
+      }
+      out.push(onFront(f, 'box', 'concrete', a, deep / 2, y - 0.12, bwid, 0.14, deep, 0xb0a898, { perch: true, lod: 'mid' }));
+      out.push(onFront(f, 'box', 'trim', a, deep - 0.03, y, bwid, 0.9, 0.05, r() < 0.5 ? 0x2a3a3a : 0x5a4030, { lod: 'mid' }));
+      // laundry on a line across the balcony / a plant pot
+      if (r() < 0.6) for (let c = 0; c < 2 + Math.floor(r() * 3); c++) out.push(onFront(f, 'box', 'cloth', a + (r() - 0.5) * bwid * 0.8, deep, y + 0.35 + r() * 0.3, 0.35 + r() * 0.3, 0.55 + r() * 0.3, 0.02, pick(r, CLOTHES), { lod: 'mid' }));
+      else out.push(onFront(f, 'cyl', 'leaf', a + bwid * 0.35, deep * 0.6, y + 0.02, 0.4, 0.6, 0.4, 0x3f7a35, { lod: 'mid' }));
+    }
+    // split AC outdoor units hung on the facade
+    const nac = r() < 0.65 ? 1 + Math.floor(r() * 2) : 0;
+    for (let k = 0; k < nac; k++) out.push(onFront(f, 'box', 'plaster', (r() - 0.5) * (span - 1), 0.2, y + 1.6 + r() * 0.4, 0.8, 0.55, 0.32, AC, { lod: 'mid' }));
+  }
+  // monsoon grime under the parapet, the parapet
+  out.push(onFront(f, 'box', 'plaster', 0, 0.01, baseY + h - 0.9, span, 0.9, 0.03, 0x4f4a42, { lod: 'mid' }));
+  out.push(P('box', 'plaster', bx, baseY + h, bz, bw, 0.6, bd, darken(color, 0.82)));
+  // roof: water tanks (black), a dish, sometimes a hoarding or an unfinished floor
+  const roofY = baseY + h;
+  const nt = 1 + (r() < 0.4 ? 1 : 0);
+  for (let k = 0; k < nt; k++) out.push(P('cyl', 'trim', bx + (r() - 0.5) * (bw - 1.6), roofY, bz + (r() - 0.5) * (bd - 1.6), 1.1 + r() * 0.4, 1.0 + r() * 0.5, 1.1 + r() * 0.4, TANK, { lod: 'mid' }));
+  if (r() < 0.4) {
+    const dx = bx + (r() - 0.5) * (bw - 1), dz = bz + (r() - 0.5) * (bd - 1);
+    out.push(P('cyl', 'plaster', dx, roofY + 0.6, dz, 0.08, 0.9, 0.08, 0x777777, { lod: 'mid' }));
+    out.push({ ...P('cyl', 'plaster', dx, roofY + 1.1, dz, 0.75, 0.06, 0.75, 0xd8d8d0, { lod: 'mid' }), yaw: r() * 6, pitch: 1.0 });
+  }
+  if (r() < o.halfBuilt && bw > 3 && bd > 3) {
+    // an unfinished floor: four columns with rebar sticking out, a slab edge
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const cx = bx + sx * (bw / 2 - 0.25), cz = bz + sz * (bd / 2 - 0.25);
+      out.push(P('box', 'concrete', cx, roofY + 0.6, cz, 0.35, 1.4 + r() * 0.8, 0.35, 0x9c968c));
+      for (let k = 0; k < 3; k++) out.push(P('cyl', 'metal', cx + (r() - 0.5) * 0.25, roofY + 2, cz + (r() - 0.5) * 0.25, 0.035, 0.8 + r() * 0.7, 0.035, 0x6b3a20, { lod: 'mid' }));
+    }
+  } else if (r() < o.hoarding && h > 7 && span > 4) {
+    // a hoarding on a steel frame facing the street
+    const hw = Math.min(span * 0.95, 7 + r() * 3);
+    out.push(onFront(f, 'box', 'metal', -hw / 3, -1.2, roofY + 0.6, 0.12, 2.4, 0.12, 0x444444, { lod: 'mid' }));
+    out.push(onFront(f, 'box', 'metal', hw / 3, -1.2, roofY + 0.6, 0.12, 2.4, 0.12, 0x444444, { lod: 'mid' }));
+    out.push({ ...boardOn(f, 0, roofY + 2.2, hw, r, -1.1), sy: hw / 3.2 });
+  }
+  // a tin / tarp lean-to on the front (a tea shop, a cobbler, a puncture-repair stand)
+  if (r() < o.leanTo) {
+    const lw = Math.min(span * 0.7, 2.5 + r() * 2), a = (r() - 0.5) * (span - lw);
+    const tarp = r() < 0.5;
+    out.push({ ...onFront(f, 'box', tarp ? 'tarp' : 'metal', a, 0.05, baseY + 2.35, lw, 0.05, 1.7, tarp ? pick(r, TARP) : pick(r, SHEET)), pitch: 0.28, perch: true, lod: 'mid' });
+    for (const s of [-1, 1]) out.push(onFront(f, 'cyl', 'trunk', a + s * (lw / 2 - 0.1), 1.45, baseY, 0.08, 1.95, 0.08, 0x6a5038, { lod: 'near' }));
+  }
+}
+
+function darken(c: number, k: number): number {
+  const r = ((c >> 16) & 255) * k, g = ((c >> 8) & 255) * k, b = (c & 255) * k;
+  return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(b);
+}
+
+const TOWN: Record<'market' | 'old' | 'mixed' | 'chawl' | 'house', TownOpts> = {
+  market: { minF: 2, maxF: 4, shops: 0.95, mat: 'shop', palette: FADED.concat(SHOP), leanTo: 0.2, halfBuilt: 0.12, hoarding: 0.15 },
+  old: { minF: 3, maxF: 5, shops: 0.9, mat: 'shop', palette: FADED.concat(DECO), leanTo: 0.2, halfBuilt: 0.08, hoarding: 0.08, jharokha: true },
+  mixed: { minF: 3, maxF: 7, shops: 0.75, mat: 'chawl', palette: FADED, leanTo: 0.15, halfBuilt: 0.15, hoarding: 0.2 },
+  chawl: { minF: 2, maxF: 5, shops: 0.45, mat: 'chawl', palette: CHAWL.concat(FADED), leanTo: 0.3, halfBuilt: 0.12, hoarding: 0.06, corridor: true },
+  house: { minF: 2, maxF: 3, shops: 0.35, mat: 'shop', palette: BUNGALOW.concat(FADED), leanTo: 0.1, halfBuilt: 0.2, hoarding: 0.03 },
+};
+
+/** a lot cut into narrow town buildings along its frontage */
+function townLot(lot: LotLike, baseY: number, r: Rand, o: TownOpts, minW = 3.5, maxW = 9): Piece[] {
+  const out: Piece[] = [];
+  const fr = front(lot);
+  for (const p of splitFrontage(lot, fr, r, minW, maxW)) townBuilding(out, p, fr, baseY, r, o);
+  return out;
 }
 
 // ------------------------------------------------------------------ styles
@@ -291,17 +509,25 @@ export function buildIndianLot(style: DistrictStyle, lot: LotLike, baseY: number
   const r = mulberry(lot.seed);
   // the helipad tower stays a flat-roofed tower at the lot's height whatever the district
   if (keepHeight) return glassTower(lot, baseY, r, true);
+  const k = r();
   switch (style) {
-    case 'in-chawl': return chawl(lot, baseY, r);
-    case 'in-slum': return slum(lot, baseY, r);
-    case 'in-highrise': return r() < 0.6 ? glassTower(lot, baseY, r, keepHeight) : decoBlock(lot, baseY, r, Math.max(18, lot.h));
-    case 'in-seaface': return decoBlock(lot, baseY, r, 24);
-    case 'in-techpark': return techpark(lot, baseY, r);
-    case 'in-bungalow': return bungalow(lot, baseY, r);
-    case 'in-market': return shopRow(lot, baseY, r, false);
-    case 'in-oldcity': return shopRow(lot, baseY, r, true);
+    // chawls, with a slum pocket or a new glass tower squeezed in here and there
+    case 'in-chawl': return k < 0.12 ? slum(lot, baseY, r) : k < 0.2 ? glassTower(lot, baseY, r, false) : k < 0.3 ? chawl(lot, baseY, r) : townLot(lot, baseY, r, TOWN.chawl, 6, 14);
+    case 'in-slum': return k < 0.85 ? slum(lot, baseY, r) : townLot(lot, baseY, r, TOWN.mixed, 3, 6);
+    // rich next to poor: towers, art-deco blocks, old mixed buildings and a slum belt
+    case 'in-highrise': return k < 0.36 ? glassTower(lot, baseY, r, false) : k < 0.52 ? decoBlock(lot, baseY, r, Math.max(18, lot.h)) : k < 0.86 ? townLot(lot, baseY, r, TOWN.mixed) : slum(lot, baseY, r);
+    case 'in-seaface': return k < 0.6 ? decoBlock(lot, baseY, r, 24) : townLot(lot, baseY, r, TOWN.old);
+    case 'in-techpark': return k < 0.8 ? techpark(lot, baseY, r) : townLot(lot, baseY, r, TOWN.market);
+    case 'in-bungalow': return k < 0.65 ? bungalow(lot, baseY, r) : townLot(lot, baseY, r, TOWN.house, 6, 11);
+    case 'in-market': return townLot(lot, baseY, r, TOWN.market);
+    case 'in-oldcity': return townLot(lot, baseY, r, TOWN.old);
     default: return [];
   }
+}
+
+/** kept for reference / tests: the old single-box shop row */
+export function shopRowLot(lot: LotLike, baseY: number, old: boolean): Piece[] {
+  return shopRow(lot, baseY, mulberry(lot.seed), old);
 }
 
 // ------------------------------------------------------------------ places of worship
@@ -383,6 +609,116 @@ export function buildWorship(kind: WorshipKind, lot: LotLike, baseY: number): Pi
       out.push(P('cyl', 'cloth', fx, baseY, fz, 0.35, 16, 0.35, 0xff9933));
       out.push(P('flag', 'cloth', fx, baseY + 13.4, fz, 3.2, 2.2, 1, 0xff9933));
       out.push(P('dome', 'gold', fx, baseY + 16, fz, 0.35, 0.5, 0.35, 0xd4a017));
+      break;
+    }
+  }
+  return out;
+}
+
+/**
+ * A neighbourhood-sized place of worship squeezed into the street fabric: it takes a 10-16 m
+ * slice of the lot's frontage and ordinary town buildings fill the rest, wall to wall.
+ * Big lots sometimes keep the full-size version.
+ */
+export function buildWorshipEmbedded(kind: WorshipKind, lot: LotLike, baseY: number, town: 'market' | 'old' | 'mixed' | 'chawl' | 'house' = 'mixed'): Piece[] {
+  const r = mulberry(lot.seed * 0.618 + 0.17);
+  if (Math.min(lot.w, lot.d) >= 20 && r() < 0.35) return buildWorship(kind, lot, baseY);
+  const fr = front(lot);
+  const alongX = fr.nz !== 0;
+  const span = alongX ? lot.w : lot.d;
+  const ww = Math.min(span, 10 + r() * 6);
+  const lo = (alongX ? lot.x : lot.z) - span / 2;
+  const a0 = lo + (span - ww) * (0.2 + r() * 0.6);
+  const rect = (s0: number, s1: number) => (alongX
+    ? { x: (s0 + s1) / 2, z: lot.z, w: s1 - s0, d: lot.d }
+    : { x: lot.x, z: (s0 + s1) / 2, w: lot.w, d: s1 - s0 });
+  const out: Piece[] = [];
+  const sub = { ...rect(a0, a0 + ww), h: lot.h, seed: lot.seed, door: { nx: fr.nx, nz: fr.nz } };
+  out.push(...buildWorshipSmall(kind, sub, baseY, r));
+  const alley = 0.6 + r() * 0.8;
+  for (const [s0, s1] of [[lo, a0 - alley], [a0 + ww + alley, lo + span]]) {
+    if (s1 - s0 < 3) continue;
+    for (const p of splitFrontage(rect(s0, s1), fr, r)) townBuilding(out, p, fr, baseY, r, TOWN[town]);
+  }
+  return out;
+}
+
+/** Small versions: a corner temple, a one-minaret masjid, a chapel with a cross, a small gurdwara. */
+export function buildWorshipSmall(kind: WorshipKind, lot: LotLike, baseY: number, r: Rand): Piece[] {
+  const out: Piece[] = [];
+  const fr = front(lot);
+  const f = frontOf(lot.x, lot.z, lot.w, lot.d, fr);
+  const span = spanOf(f), depth = depthOf(f);
+  // the building sits a little back from the street, with a forecourt
+  const back = Math.min(3, depth * 0.25);
+  const bd = Math.min(depth - back, 12), bw = span - 0.6;
+  const cx = lot.x - fr.nx * (back / 2 + (depth - back - bd) / 2), cz = lot.z - fr.nz * (back / 2 + (depth - back - bd) / 2);
+  const W = fr.nz !== 0 ? bw : bd, D = fr.nz !== 0 ? bd : bw;
+  const b = frontOf(cx, cz, W, D, fr);
+  const s = Math.min(bw, bd);
+  switch (kind) {
+    case 'temple': {
+      const col = pick(r, [0xf3e3c3, 0xe9a46b, 0xf2c94c, 0xe58b6b, 0xfff2dc]);
+      out.push(P('box', 'stone', cx, baseY, cz, W, 0.8, D, 0xd8c8a8, { solid: true, foot: true }));
+      const sw = Math.min(5, s * 0.6);
+      out.push(P('box', 'plaster', cx, baseY + 0.8, cz, sw, 3.6, sw, col, { solid: true }));
+      let y = baseY + 4.4, r0 = sw * 1.02;
+      for (let k = 0; k < 3; k++) {
+        out.push({ ...P('cone4', 'stone', cx, y, cz, r0, 3.2 - k * 0.6, r0, k % 2 ? 0xe8d8b8 : col), yaw: Math.PI / 4 });
+        y += 1.9 - k * 0.3;
+        r0 *= 0.66;
+      }
+      out.push(P('dome', 'gold', cx, y + 0.8, cz, 0.4, 0.5, 0.4, 0xd4a017));
+      out.push(P('cyl', 'trim', cx, y + 0.8, cz, 0.05, 2.4, 0.05, 0x4a3b2c));
+      out.push(P('flag', 'cloth', cx, y + 2.4, cz, 1.2, 0.7, 1, 0xff9933));
+      // bells and marigold strings over the entrance, a bit of a porch
+      out.push(onFront(b, 'box', 'cloth', 0, 0.4, baseY + 3.1, sw * 1.2, 0.16, 0.05, 0xf59e0b));
+      out.push(onFront(b, 'box', 'stone', 0, 0.8, baseY + 3.4, sw * 1.3, 0.25, 1.8, 0xe8d8b8, { perch: true }));
+      for (const sx of [-1, 1]) out.push(onFront(b, 'cyl', 'stone', sx * sw * 0.55, 1.5, baseY + 0.8, 0.3, 2.6, 0.3, 0xeee4cf));
+      break;
+    }
+    case 'mosque': {
+      const white = pick(r, [0xf2efe6, 0xe9f0e6, 0xeef2f6]), green = pick(r, [0x2e7d4f, 0x1f6f5a, 0x3a8a5a]);
+      out.push(P('box', 'stone', cx, baseY, cz, W, 5.6, D, white, { solid: true, foot: true }));
+      out.push(P('box', 'plaster', cx, baseY + 5.1, cz, W + 0.1, 0.5, D + 0.1, green));
+      out.push(onFront(b, 'box', 'plaster', 0, 0.02, baseY + 0.02, Math.min(3, span * 0.3), 3.2, 0.05, green));
+      const dr = s * 0.32;
+      out.push(P('cyl', 'stone', cx, baseY + 5.6, cz, dr * 2, 0.7, dr * 2, white));
+      out.push(P('dome', 'stone', cx, baseY + 6.3, cz, dr * 2, dr * 1.4, dr * 2, white));
+      out.push(P('cyl', 'gold', cx, baseY + 6.3 + dr * 1.4, cz, 0.08, 1, 0.08, 0xd4a017));
+      // one minaret at a front corner, with a loudspeaker balcony
+      const side = r() < 0.5 ? -1 : 1;
+      const m = onFront(b, 'cyl', 'stone', side * (span / 2 - 0.9), -0.9, baseY, 1.3, 13, 1.3, white, { solid: true });
+      out.push(m);
+      out.push({ ...m, mat: 'plaster', y: baseY + 9, sx: 2, sy: 0.4, sz: 2, color: green, solid: false, perch: true });
+      out.push({ ...m, mat: 'plaster', shape: 'dome', y: baseY + 13, sx: 1.3, sy: 1.2, sz: 1.3, color: green, solid: false });
+      out.push({ ...m, mat: 'gold', y: baseY + 14.2, sx: 0.07, sy: 0.9, sz: 0.07, color: 0xd4a017, solid: false });
+      break;
+    }
+    case 'church': {
+      const cream = pick(r, [0xefe7d6, 0xf4f1ea, 0xe8d8c4]), roof = pick(r, [0x8e3b2e, 0x7a5040, 0x5a6a7a]);
+      const nw = Math.min(7, span - 1);
+      const nave = fr.nz !== 0 ? { w: nw, d: D } : { w: W, d: nw };
+      out.push(P('box', 'stone', cx, baseY, cz, nave.w, 6, nave.d, cream, { solid: true, foot: true }));
+      // gable roof prism: its ridge runs along local z, so turn it to run front-to-back
+      out.push({ ...P('prism', 'stone', cx, baseY + 6, cz, nw + 0.5, 2.6, (fr.nz !== 0 ? nave.d : nave.w) + 0.3, roof), yaw: Math.atan2(fr.nx, fr.nz) });
+      // a taller front gable with a cross, a round window, a door
+      const g = frontOf(cx, cz, nave.w, nave.d, fr);
+      out.push(onFront(g, 'box', 'stone', 0, 0.2, baseY, nw * 0.7, 9, 0.4, cream));
+      out.push(onFront(g, 'box', 'gold', 0, 0.3, baseY + 9, 0.16, 2.2, 0.16, 0xf6f4ee));
+      out.push(onFront(g, 'box', 'gold', 0, 0.3, baseY + 10.3, 1.2, 0.16, 0.16, 0xf6f4ee));
+      out.push(onFront(g, 'cyl', 'trim', 0, 0.42, baseY + 6.2, 0.9, 0.04, 0.9, 0x2a3f6a, { pitch: Math.PI / 2 }));
+      out.push(onFront(g, 'box', 'trim', 0, 0.42, baseY, 1.4, 2.6, 0.05, 0x5a3a24));
+      break;
+    }
+    case 'gurdwara': {
+      const white = 0xf6f4ee;
+      out.push(P('box', 'stone', cx, baseY, cz, W, 6, D, white, { solid: true, foot: true }));
+      out.push(P('cyl', 'stone', cx, baseY + 6, cz, s * 0.5, 1, s * 0.5, white));
+      out.push(P('dome', 'stone', cx, baseY + 7, cz, s * 0.5, s * 0.4, s * 0.5, white));
+      out.push(P('dome', 'gold', cx, baseY + 7 + s * 0.4, cz, 0.45, 1.1, 0.45, 0xd4a017));
+      const n = onFront(b, 'cyl', 'cloth', span / 2 - 0.6, back * 0.6, baseY, 0.3, 12, 0.3, 0xff9933);
+      out.push(n, { ...n, shape: 'flag', y: baseY + 10, sx: 2.4, sy: 1.6, sz: 1, yaw: 0 }, { ...n, mat: 'gold', shape: 'dome', y: baseY + 12, sx: 0.3, sy: 0.4, sz: 0.3, color: 0xd4a017 });
       break;
     }
   }

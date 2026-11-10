@@ -1,0 +1,285 @@
+/**
+ * Pure street clutter for the Indian cities (unit tested, no three.js).
+ *
+ * Every block edge gets what an Indian street has on and over its footpath: food stalls and
+ * carts against the shopfronts (chai, vada pav, fruit), parked two-wheelers in clusters at the
+ * kerb, handcarts on the road edge, garbage heaps at the corners, small roadside shrines,
+ * broken kerb stones, and the tangle of overhead cables on leaning poles (with drops to the
+ * buildings and spans across the street). Everything is `Piece`s for the chunked instancing in
+ * IndiaCity, plus the spots other systems use (crowds gather at stalls and shrines, rats come
+ * out at the garbage, birds sit on the wires, cats on the stall roofs).
+ */
+import type { CityLayout } from '../CityGen';
+import type { CityTheme, DistrictStyle } from '../theme';
+import { cable, mulberry, wheel, type Piece } from './buildingGen';
+import { isIndianStyle } from './landmarks';
+
+export type SpotKind = 'stall' | 'shrine' | 'garbage' | 'bikes' | 'cart';
+
+export interface StreetSpot {
+  kind: SpotKind;
+  x: number; z: number;
+  /** facing the road */
+  yaw: number;
+}
+
+export interface StreetLife {
+  pieces: Piece[];
+  spots: StreetSpot[];
+  /** perches for birds: points on the cables and pole tops */
+  wirePoints: { x: number; y: number; z: number }[];
+}
+
+const SCOOTERS = [0x2f6fd6, 0xd8262b, 0xf2f2ee, 0x1a1a1a, 0x8a8f96, 0x3fae6a, 0xe8c547, 0x6b2a8a, 0x9c5a3c];
+const CART = [0x2a6fb0, 0x1e7b3a, 0xd2232a, 0xf59e0b, 0x8a5a30, 0x00838f];
+const FRUIT = [0xf59e0b, 0xd2232a, 0x7cb342, 0xffeb3b, 0xe65100, 0x8bc34a];
+const GARBAGE = [0x4a4238, 0x3a3a30, 0x5a5040, 0x6a6a5a];
+const BAGS = [0x1a1a1a, 0x2a62a8, 0xe0e0e0, 0x2e7d32, 0xd2232a];
+
+/** how busy each style's streets are with stalls (0..1) */
+const STALLS: Partial<Record<DistrictStyle, number>> = {
+  'in-market': 0.75, 'in-oldcity': 0.7, 'in-chawl': 0.5, 'in-slum': 0.45, 'in-highrise': 0.35, 'in-seaface': 0.4, 'in-techpark': 0.3, 'in-bungalow': 0.15,
+};
+
+interface Obstacle { x: number; z: number; r: number }
+
+/**
+ * Clutter for every Indian-styled block. `obstacles` (streetlights, hydrants, bus stops...) are
+ * kept clear. Deterministic for a seed.
+ */
+export function streetLife(L: CityLayout, theme: CityTheme, obstacles: Obstacle[] = []): StreetLife {
+  const out: Piece[] = [];
+  const spots: StreetSpot[] = [];
+  const wirePoints: StreetLife['wirePoints'] = [];
+  const r = mulberry(((theme.seed * 7 + 3) % 8191) / 8191);
+  const taken: Obstacle[] = obstacles.concat(L.streetlights.map((s) => ({ x: s.x, z: s.z, r: 0.5 })));
+  const free = (x: number, z: number, rad: number) => {
+    for (const o of taken) if ((o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + rad) ** 2) return false;
+    return true;
+  };
+  const claim = (x: number, z: number, rad: number) => taken.push({ x, z, r: rad });
+  const sw = L.sidewalk;
+  const CY = 0.18; // kerb top
+  for (const b of L.blocks) {
+    const style = theme.districts[b.district]?.style;
+    if (!isIndianStyle(style)) continue;
+    const park = b.lots.some((l) => l.kind === 'park');
+    const stallP = STALLS[style!] ?? 0.3;
+    const edges: [number, number, number, number, number, number][] = [
+      [b.minX, b.minZ, b.maxX, b.minZ, 0, -1],
+      [b.maxX, b.maxZ, b.minX, b.maxZ, 0, 1],
+      [b.minX, b.maxZ, b.minX, b.minZ, -1, 0],
+      [b.maxX, b.minZ, b.maxX, b.maxZ, 1, 0],
+    ];
+    // poles of this block, in order around it (cables run pole to pole)
+    for (const [x0, z0, x1, z1, nx, nz] of edges) {
+      const len = Math.hypot(x1 - x0, z1 - z0);
+      const tx = (x1 - x0) / len, tz = (z1 - z0) / len;
+      const yaw = Math.atan2(nx, nz);
+      /** a point `along` the edge, `inset` m in from the kerb (negative = out on the road) */
+      const at = (along: number, inset: number) => ({ x: x0 + tx * along - nx * inset, z: z0 + tz * along - nz * inset });
+
+      // --- poles and cables
+      const poles: { x: number; z: number; top: number }[] = [];
+      for (let a = 5 + r() * 4; a < len - 4; a += 15 + r() * 7) {
+        const p = at(a, 0.35);
+        if (!free(p.x, p.z, 0.35)) continue;
+        const top = 7.6 + r() * 1.2;
+        const lean = (r() - 0.5) * 0.08;
+        out.push({ shape: 'cyl', mat: 'concrete', x: p.x, y: CY, z: p.z, sx: 0.22, sy: top, sz: 0.22, yaw: yaw + Math.PI / 2, pitch: lean, color: r() < 0.5 ? 0x8a8478 : 0x5a5248, solid: true, layer: 'wires' });
+        out.push({ shape: 'box', mat: 'metal', x: p.x, y: CY + top - 0.6, z: p.z, sx: 1.4, sy: 0.08, sz: 0.1, yaw, color: 0x3a3a3a, layer: 'wires', lod: 'mid' });
+        // a transformer box or a junction box on some poles
+        if (r() < 0.25) out.push({ shape: 'box', mat: 'metal', x: p.x - nx * 0.25, y: CY + 4.5, z: p.z - nz * 0.25, sx: 0.6, sy: 0.9, sz: 0.4, yaw, color: 0x6a7068, layer: 'wires', lod: 'mid' });
+        claim(p.x, p.z, 0.5);
+        poles.push({ x: p.x, z: p.z, top: CY + top });
+        wirePoints.push({ x: p.x, y: CY + top, z: p.z });
+      }
+      for (let i = 1; i < poles.length; i++) {
+        const A = poles[i - 1], B = poles[i];
+        const n = 3 + Math.floor(r() * 3);
+        for (let k = 0; k < n; k++) {
+          const ya = A.top - 0.55 - k * 0.22 + (r() - 0.5) * 0.1, yb = B.top - 0.55 - k * 0.22 + (r() - 0.5) * 0.1;
+          const off = (k - n / 2) * 0.12;
+          const sag = 0.35 + r() * 0.8;
+          cable(out, A.x + tx * 0 - nx * off, ya, A.z - nz * off, B.x - nx * off, yb, B.z - nz * off, sag);
+          if (k === 0) wirePoints.push({ x: (A.x + B.x) / 2, y: (ya + yb) / 2 - sag, z: (A.z + B.z) / 2 });
+        }
+      }
+      for (const P of poles) {
+        // service drops to the shopfronts behind the footpath
+        const drops = Math.floor(r() * 3);
+        for (let k = 0; k < drops; k++) {
+          const along = (r() - 0.5) * 8;
+          const bx = P.x - nx * (sw - 0.2) + tx * along, bz = P.z - nz * (sw - 0.2) + tz * along;
+          cable(out, P.x, P.top - 0.7, P.z, bx, CY + 5 + r() * 2, bz, 0.25 + r() * 0.3, 0x222222, 0.025);
+        }
+        // a span across the street to the building on the other side (one direction only)
+        if ((nx > 0 || nz > 0) && r() < 0.35) {
+          const across = L.roadWidth + sw - 0.2;
+          const ex = P.x + nx * across, ez = P.z + nz * across;
+          cable(out, P.x, P.top - 0.5, P.z, ex, CY + 6 + r(), ez, 0.6 + r() * 0.6);
+          wirePoints.push({ x: (P.x + ex) / 2, y: P.top - 1.4, z: (P.z + ez) / 2 });
+        }
+      }
+
+      // --- food stalls and carts against the shopfronts (back of the footpath)
+      for (let a = 4 + r() * 6; a < len - 4; a += 7 + r() * 9) {
+        if (r() > stallP) continue;
+        const p = at(a, sw - 0.75);
+        if (!free(p.x, p.z, 1.1)) continue;
+        claim(p.x, p.z, 1.2);
+        stall(out, p.x, CY, p.z, yaw, r);
+        spots.push({ kind: 'stall', x: p.x, z: p.z, yaw });
+      }
+
+      // --- a small roadside shrine (under a tree, at a wall), often
+      if (r() < (park ? 0.5 : 0.4)) {
+        const p = at(3 + r() * (len - 6), sw - 0.45);
+        if (free(p.x, p.z, 0.7)) {
+          claim(p.x, p.z, 0.8);
+          shrine(out, p.x, CY, p.z, yaw, r);
+          spots.push({ kind: 'shrine', x: p.x, z: p.z, yaw });
+        }
+      }
+
+      // --- parked two-wheelers in clusters at the kerb (half on the road)
+      for (let a = 3 + r() * 8; a < len - 5; a += 9 + r() * 12) {
+        if (r() < 0.35) continue;
+        const n = 3 + Math.floor(r() * 6);
+        const p0 = at(a, -0.55);
+        if (!free(p0.x, p0.z, 1.0)) continue;
+        for (let k = 0; k < n; k++) {
+          const p = at(a + k * 0.85, -0.55 + (r() - 0.5) * 0.25);
+          if (!free(p.x, p.z, 0.3)) break;
+          twoWheeler(out, p.x, 0, p.z, yaw + Math.PI / 2 + 0.5 + (r() - 0.5) * 0.3, pickN(r, SCOOTERS));
+          claim(p.x, p.z, 0.4);
+        }
+        spots.push({ kind: 'bikes', x: p0.x, z: p0.z, yaw });
+      }
+
+      // --- a handcart on the road edge
+      if (r() < 0.3) {
+        const p = at(6 + r() * (len - 12), -1.0);
+        if (free(p.x, p.z, 1.2)) {
+          claim(p.x, p.z, 1.2);
+          handcart(out, p.x, 0, p.z, yaw + Math.PI / 2 + (r() - 0.5) * 0.4, r);
+          spots.push({ kind: 'cart', x: p.x, z: p.z, yaw });
+        }
+      }
+
+      // --- broken kerb stones
+      if (r() < 0.45) {
+        const p = at(4 + r() * (len - 8), 0.05);
+        for (let k = 0; k < 2 + Math.floor(r() * 3); k++) {
+          const s = 0.25 + r() * 0.35;
+          out.push({ shape: 'rock', mat: 'concrete', x: p.x + (r() - 0.5) * 1.4, y: 0, z: p.z + (r() - 0.5) * 1.4, sx: s * 1.4, sy: s * 0.8, sz: s, yaw: r() * 6, color: 0x9a968c, layer: 'clutter', lod: 'near' });
+        }
+      }
+    }
+
+    // --- garbage heaps at one or two corners of the block (rats live here)
+    const corners = [[b.minX, b.minZ, 1, 1], [b.maxX, b.minZ, -1, 1], [b.maxX, b.maxZ, -1, -1], [b.minX, b.maxZ, 1, -1]];
+    for (const [cx, cz, sx, sz] of corners) {
+      if (r() > 0.4) continue;
+      const x = cx + sx * (1.6 + r() * 1.5), z = cz + sz * (1.6 + r() * 1.5);
+      if (!free(x, z, 1)) continue;
+      claim(x, z, 1.1);
+      garbage(out, x, CY, z, r);
+      spots.push({ kind: 'garbage', x, z, yaw: 0 });
+    }
+  }
+  return { pieces: out, spots, wirePoints };
+}
+
+const pickN = (r: () => number, a: readonly number[]) => a[Math.min(a.length - 1, Math.floor(r() * a.length))];
+
+/** local → world for a prop facing `yaw` (+z toward the road), x across */
+function L2W(x: number, z: number, yaw: number, lx: number, lz: number): [number, number] {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  return [x + lx * c + lz * s, z - lx * s + lz * c];
+}
+
+function box(out: Piece[], x: number, y: number, z: number, yaw: number, lx: number, lz: number, sx: number, sy: number, sz: number, mat: Piece['mat'], color: number, extra: Partial<Piece> = {}): void {
+  const [wx, wz] = L2W(x, z, yaw, lx, lz);
+  out.push({ shape: 'box', mat, x: wx, y, z: wz, sx, sy, sz, yaw, color, layer: 'clutter', lod: 'near', ...extra });
+}
+
+/** chai counter, vada pav cart or fruit cart (+ a stool or two) */
+function stall(out: Piece[], x: number, y: number, z: number, yaw: number, r: () => number): void {
+  const kind = r();
+  const col = pickN(r, CART);
+  if (kind < 0.35) {
+    // chai: a counter with a kettle on a stove, glasses, a bench in front, a tarp overhead
+    box(out, x, y, z, yaw, 0, 0, 1.5, 0.95, 0.7, 'plaster', 0x8a5a30, { solid: true });
+    const [kx, kz] = L2W(x, z, yaw, 0.35, 0);
+    out.push({ shape: 'cyl', mat: 'metal', x: kx, y: y + 0.95, z: kz, sx: 0.28, sy: 0.32, sz: 0.28, yaw: 0, color: 0xb0b0b0, layer: 'clutter', lod: 'near' });
+    box(out, x, y, z, yaw, 0, 1.1, 1.6, 0.42, 0.35, 'trim', 0x5a4030);
+    box(out, x, y + 2.15, z, yaw, 0, 0.3, 2.4, 0.05, 2.0, 'tarp', pickN(r, [0x2f6db5, 0xd2232a, 0xf59e0b]), { pitch: 0.2, perch: true });
+    for (const s of [-1, 1]) box(out, x, y, z, yaw, s * 1.1, 1.1, 0.06, 2.0, 0.06, 'trunk', 0x6a5038);
+  } else if (kind < 0.65) {
+    // vada pav / snack cart: a cart on wheels with a glass case and a stove, an umbrella
+    box(out, x, y + 0.35, z, yaw, 0, 0, 1.7, 0.6, 0.9, 'plaster', col, { solid: true });
+    box(out, x, y + 0.95, z, yaw, -0.3, 0, 0.8, 0.45, 0.6, 'trim', 0xcfe0e0);
+    for (const s of [-1, 1]) {
+      const [wx, wz] = L2W(x, z, yaw, s * 0.6, 0.48);
+      wheel(out, wx, y + 0.3, wz, yaw - Math.PI / 2, 0.3, 0.06, 0x2a2a2a, { layer: 'clutter' });
+    }
+    const [ux, uz] = L2W(x, z, yaw, 0.6, 0);
+    out.push({ shape: 'cyl', mat: 'trunk', x: ux, y: y + 0.9, z: uz, sx: 0.05, sy: 1.5, sz: 0.05, yaw: 0, color: 0x555555, layer: 'clutter', lod: 'near' });
+    out.push({ shape: 'cone4', mat: 'cloth', x: ux, y: y + 2.2, z: uz, sx: 2.0, sy: 0.45, sz: 2.0, yaw: Math.PI / 4, color: pickN(r, [0x2a6fb0, 0x1e7b3a, 0xd2232a, 0xf59e0b]), layer: 'clutter', lod: 'near', perch: true });
+  } else {
+    // fruit cart: a flat cart heaped with fruit
+    box(out, x, y + 0.6, z, yaw, 0, 0, 2.1, 0.12, 1.0, 'trunk', 0x7a5638, { solid: true });
+    for (const s of [-1, 1]) {
+      const [wx, wz] = L2W(x, z, yaw, s * 0.55, 0.52);
+      wheel(out, wx, y + 0.35, wz, yaw - Math.PI / 2, 0.35, 0.06, 0x3a3a3a, { layer: 'clutter' });
+    }
+    for (let k = 0; k < 5; k++) {
+      const [fx, fz] = L2W(x, z, yaw, -0.8 + k * 0.4, (r() - 0.5) * 0.3);
+      out.push({ shape: 'rock', mat: 'cloth', x: fx, y: y + 0.66, z: fz, sx: 0.5, sy: 0.4, sz: 0.7, yaw: r() * 6, color: pickN(r, FRUIT), layer: 'clutter', lod: 'near' });
+    }
+  }
+}
+
+/** a small shrine: a painted niche on a plinth with a little spire, a flag and marigolds */
+function shrine(out: Piece[], x: number, y: number, z: number, yaw: number, r: () => number): void {
+  box(out, x, y, z, yaw, 0, 0, 1.0, 0.5, 0.75, 'stone', 0xeee4cf);
+  box(out, x, y + 0.5, z, yaw, 0, 0, 0.75, 0.85, 0.6, 'plaster', pickN(r, [0xe65100, 0xd2232a, 0xf59e0b, 0xf2efe6]));
+  box(out, x, y + 0.6, z, yaw, 0, 0.31, 0.4, 0.55, 0.02, 'trim', 0x2a1a10);
+  out.push({ shape: 'cone4', mat: 'stone', x, y: y + 1.35, z, sx: 0.85, sy: 0.75, sz: 0.85, yaw: yaw + Math.PI / 4, color: 0xe8d8b8, layer: 'clutter', lod: 'near' });
+  box(out, x, y + 1.32, z, yaw, 0, 0.32, 0.8, 0.12, 0.04, 'cloth', 0xf59e0b);
+  out.push({ shape: 'cyl', mat: 'trim', x, y: y + 2.0, z, sx: 0.03, sy: 1.1, sz: 0.03, yaw: 0, color: 0x4a3b2c, layer: 'clutter', lod: 'near' });
+  out.push({ shape: 'flag', mat: 'cloth', x, y: y + 2.7, z, sx: 0.6, sy: 0.4, sz: 1, yaw: yaw + Math.PI / 2, color: 0xff9933, layer: 'clutter', lod: 'near' });
+}
+
+/** a parked scooter / motorbike (low-poly: body, seat, handlebar, two wheels) */
+function twoWheeler(out: Piece[], x: number, y: number, z: number, yaw: number, color: number): void {
+  box(out, x, y + 0.3, z, yaw, 0, 0, 0.32, 0.45, 1.25, 'metal', color);
+  box(out, x, y + 0.75, z, yaw, 0, -0.15, 0.3, 0.1, 0.65, 'trim', 0x1a1a1a);
+  box(out, x, y + 0.95, z, yaw, 0, 0.5, 0.6, 0.05, 0.05, 'trim', 0x2a2a2a);
+  for (const s of [-1, 1]) {
+    const [wx, wz] = L2W(x, z, yaw, 0, s * 0.55);
+    wheel(out, wx, y + 0.25, wz, yaw, 0.25, 0.1, 0x1c1c1c, { layer: 'clutter' });
+  }
+}
+
+function handcart(out: Piece[], x: number, y: number, z: number, yaw: number, r: () => number): void {
+  box(out, x, y + 0.55, z, yaw, 0, 0, 1.0, 0.1, 2.2, 'trunk', 0x8a6a48);
+  box(out, x, y + 0.6, z, yaw, 0, -1.4, 0.06, 0.06, 0.9, 'trunk', 0x6a5038);
+  for (const s of [-1, 1]) {
+    const [wx, wz] = L2W(x, z, yaw, s * 0.55, 0.2);
+    wheel(out, wx, y + 0.45, wz, yaw - Math.PI / 2, 0.45, 0.06, 0x3a3a3a, { layer: 'clutter' });
+  }
+  // sacks on it
+  for (let k = 0; k < 3; k++) box(out, x, y + 0.65, z, yaw, (r() - 0.5) * 0.4, -0.6 + k * 0.6, 0.6, 0.35, 0.5, 'cloth', pickN(r, [0xd8c8a0, 0xc0b090, 0xe8e0d0]));
+}
+
+function garbage(out: Piece[], x: number, y: number, z: number, r: () => number): void {
+  for (let k = 0; k < 4; k++) {
+    const s = 0.5 + r() * 0.7;
+    out.push({ shape: 'rock', mat: 'stone', x: x + (r() - 0.5) * 1.6, y: y - 0.05, z: z + (r() - 0.5) * 1.6, sx: s * 1.5, sy: s * 0.7, sz: s * 1.2, yaw: r() * 6, color: pickN(r, GARBAGE), layer: 'clutter', lod: 'near' });
+  }
+  for (let k = 0; k < 4; k++) {
+    out.push({ shape: 'rock', mat: 'cloth', x: x + (r() - 0.5) * 2, y, z: z + (r() - 0.5) * 2, sx: 0.4, sy: 0.35, sz: 0.4, yaw: r() * 6, color: pickN(r, BAGS), layer: 'clutter', lod: 'near' });
+  }
+}

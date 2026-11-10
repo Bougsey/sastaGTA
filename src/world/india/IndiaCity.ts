@@ -6,14 +6,17 @@ import type { DistrictId, Lot } from '../CityGen';
 import type { DistrictStyle } from '../theme';
 import { ChunkedInstances } from '../chunks';
 import { makeBuildingMaterial } from '../materials';
-import { surface } from '../textures';
 import { CITY_MARGIN } from '../harborLogic';
 import { inRampCorridor, rampLayout } from '../Ramps';
 import { garageLayout, nearGarage } from '../resprayLogic';
 import { helipadLayout, nearHelipad } from '../helipadLogic';
 import { inStuntPark, stuntParkLayout } from '../stuntParkLogic';
 import { SignAtlas } from '../signs/SignAtlas';
-import { buildIndianLot, buildWorship, type Mat, type Piece, type Shape, type WorshipKind } from './buildingGen';
+import { buildIndianLot, buildWorship, buildWorshipEmbedded, type Mat, type Piece, type PieceLayer, type Shape, type WorshipKind } from './buildingGen';
+import { PACKED_STYLES } from './density';
+import { streetLife, type StreetSpot } from './streetLife';
+import { streetPropLayout, PROP_RADIUS } from '../propLayout';
+import { grimeTexture, disposeGrime } from './grime';
 import { assignWorship, hillLayout, isIndianStyle, potholeLayout, seafrontLayout, type Hill, type Pothole } from './landmarks';
 
 /**
@@ -30,6 +33,9 @@ const _q = new THREE.Quaternion();
 const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
+const _e = new THREE.Euler();
+/** chunk cell size / draw distance per piece LOD class (small clutter is culled early) */
+const LOD = { near: { cell: 150, far: 170, shadow: false }, mid: { cell: 200, far: 320, shadow: true } } as const;
 
 function unitGeometry(shape: Exclude<Shape, 'sign'>): THREE.BufferGeometry {
   switch (shape) {
@@ -85,10 +91,21 @@ export class IndiaCity {
   readonly worshipSpots: { kind: WorshipKind; x: number; z: number }[] = [];
   readonly potholes: Pothole[] = [];
   readonly hills: Hill[] = [];
+  /** ledges cats sit on (tops of awnings, balconies, stall roofs) */
+  readonly perches: { x: number; y: number; z: number }[] = [];
+  /** stalls, shrines, garbage heaps, bike clusters (crowds, rats, cows use these) */
+  readonly spots: StreetSpot[] = [];
+  /** points on the overhead cables / pole tops (birds) */
+  readonly wirePoints: { x: number; y: number; z: number }[] = [];
+  /** debug-toggleable groups */
+  private layers: Record<PieceLayer, THREE.Group> = { clutter: new THREE.Group(), wires: new THREE.Group() };
 
   constructor(private ctx: GameContext, skyPad: Lot | null) {
     this.group.name = 'india';
     ctx.scene.add(this.group);
+    this.layers.clutter.name = 'india-clutter';
+    this.layers.wires.name = 'india-wires';
+    this.group.add(this.layers.clutter, this.layers.wires);
     this.signs = new SignAtlas(ctx.theme.signs, ctx.theme.seed);
     this.disposables.push(this.signs);
     this.worship = assignWorship(ctx.layout, ctx.theme, (l) => l === skyPad);
@@ -109,12 +126,16 @@ export class IndiaCity {
     if (mat) return mat;
     const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ color: 0xffffff, ...o });
     switch (m) {
-      case 'chawl': mat = makeBuildingMaterial({ winW: 3.0, winH: 3.1, litChance: 0.5, minY: 3.0, wall: { map: surface('concrete').map, metres: 3, strength: 0.7 } }); break;
-      case 'deco': mat = makeBuildingMaterial({ winW: 2.4, winH: 3.3, litChance: 0.45, minY: 3.3, wall: { map: surface('concrete').map, metres: 4, strength: 0.4 } }); break;
+      // weathered walls: procedural grime (streaks, patchy plaster, damp) in world metres
+      case 'chawl': mat = makeBuildingMaterial({ winW: 3.0, winH: 3.1, litChance: 0.5, minY: 3.0, wall: { map: grimeTexture(), metres: 7, strength: 0.85 } }); break;
+      case 'deco': mat = makeBuildingMaterial({ winW: 2.4, winH: 3.3, litChance: 0.45, minY: 3.3, wall: { map: grimeTexture(), metres: 9, strength: 0.7 } }); break;
       case 'glass': mat = makeBuildingMaterial({ winW: 1.6, winH: 3.4, litChance: 0.5, minY: 2.0, roughness: 0.25 }); break;
       case 'office': mat = makeBuildingMaterial({ winW: 1.8, winH: 3.6, litChance: 0.6, minY: 1.0, roughness: 0.3 }); break;
-      case 'shop': mat = makeBuildingMaterial({ winW: 2.8, winH: 3.2, litChance: 0.55, minY: 3.2, wall: { map: surface('brick').map, metres: 2.2, strength: 0.35 } }); break;
-      case 'plaster': case 'concrete': case 'stone': mat = std({ roughness: 0.9 }); break;
+      case 'shop': mat = makeBuildingMaterial({ winW: 2.8, winH: 3.2, litChance: 0.55, minY: 3.2, wall: { map: grimeTexture(), metres: 6, strength: 0.8 } }); break;
+      // window-less walls (windows start far above any roof): grime only
+      case 'plaster': mat = makeBuildingMaterial({ winW: 3, winH: 3, litChance: 0, minY: 9999, roughness: 0.92, wall: { map: grimeTexture(), metres: 5, strength: 0.75 } }); break;
+      case 'concrete': case 'stone': mat = std({ roughness: 0.9 }); break;
+      case 'wire': mat = std({ roughness: 1 }); break;
       case 'tarp': mat = std({ roughness: 0.6 }); break;
       case 'metal': mat = std({ roughness: 0.45, metalness: 0.6 }); break;
       case 'trim': mat = std({ roughness: 0.6 }); break;
@@ -145,14 +166,17 @@ export class IndiaCity {
   addPieces(pieces: Piece[], far = FAR): void {
     const { R, world } = this.ctx.physics;
     const staticGroups = groups(G.STATIC, G.ALL);
-    const buckets = new Map<string, { shape: Shape; mat: Mat; sign: number; m: THREE.Matrix4[]; c: number[] }>();
+    type Bucket = { shape: Shape; mat: Mat; sign: number; layer: PieceLayer | ''; lod: 'near' | 'mid' | ''; m: THREE.Matrix4[]; c: number[] };
+    const buckets = new Map<string, Bucket>();
     for (const p of pieces) {
-      const key = `${p.shape}|${p.mat}|${p.sign ?? 0}`;
+      const key = `${p.shape}|${p.mat}|${p.sign ?? 0}|${p.layer ?? ''}|${p.lod ?? ''}`;
       let b = buckets.get(key);
-      if (!b) buckets.set(key, (b = { shape: p.shape, mat: p.mat, sign: p.sign ?? 0, m: [], c: [] }));
-      _q.setFromAxisAngle(UP, p.yaw);
+      if (!b) buckets.set(key, (b = { shape: p.shape, mat: p.mat, sign: p.sign ?? 0, layer: p.layer ?? '', lod: p.lod ?? '', m: [], c: [] }));
+      if (p.pitch) _q.setFromEuler(_e.set(p.pitch, p.yaw, 0, 'YXZ'));
+      else _q.setFromAxisAngle(UP, p.yaw);
       b.m.push(new THREE.Matrix4().compose(_p.set(p.x, p.y, p.z), _q, _s.set(p.sx, p.sy, p.sz)));
       b.c.push(p.color);
+      if (p.perch && this.perches.length < 6000) this.perches.push({ x: p.x, y: p.y + p.sy, z: p.z });
       if (p.solid) {
         const desc = R.ColliderDesc.cuboid(p.sx / 2, p.sy / 2, p.sz / 2).setTranslation(p.x, p.y + p.sy / 2, p.z).setCollisionGroups(staticGroups);
         if (p.yaw) desc.setRotation({ x: _q.x, y: _q.y, z: _q.z, w: _q.w });
@@ -160,11 +184,27 @@ export class IndiaCity {
       }
     }
     for (const b of buckets.values()) {
-      const cast = b.shape !== 'sign' && b.mat !== 'lawn' && b.mat !== 'cloth';
-      const ch = new ChunkedInstances(this.geometry(b.shape, b.sign), this.material(b.mat), b.m, { cell: CHUNK_CELL, maxDist: far, castShadow: cast, receiveShadow: true, colors: b.c });
+      const lod = b.lod ? LOD[b.lod] : null;
+      const cast = b.shape !== 'sign' && b.mat !== 'lawn' && b.mat !== 'cloth' && b.mat !== 'wire' && (lod ? lod.shadow : true);
+      const ch = new ChunkedInstances(this.geometry(b.shape, b.sign), this.material(b.mat), b.m, { cell: lod ? lod.cell : CHUNK_CELL, maxDist: lod ? lod.far : far, castShadow: cast, receiveShadow: b.mat !== 'wire', colors: b.c });
       this.chunkSets.push(ch);
-      this.group.add(ch.group);
+      (b.layer ? this.layers[b.layer] : this.group).add(ch.group);
     }
+  }
+
+  /** Debug: show / hide a layer (street clutter, overhead wires). */
+  setLayerVisible(layer: PieceLayer, on: boolean): void {
+    this.layers[layer].visible = on;
+  }
+
+  /** Stalls, carts, parked two-wheelers, shrines, garbage and overhead cables (whole city, once). */
+  buildStreetLife(): void {
+    const L = this.ctx.layout;
+    const props = streetPropLayout(L).map((p) => ({ x: p.x, z: p.z, r: PROP_RADIUS[p.kind] }));
+    const life = streetLife(L, this.ctx.theme, props);
+    this.spots.push(...life.spots);
+    this.wirePoints.push(...life.wirePoints);
+    this.addPieces(life.pieces);
   }
 
   /** Pieces for one lot (building or place of worship). */
@@ -172,6 +212,8 @@ export class IndiaCity {
     const w = this.worship.get(lot.id);
     if (w && !keepHeight) {
       this.worshipSpots.push({ kind: w, x: lot.x, z: lot.z });
+      // in packed districts it is squeezed into the street fabric between ordinary buildings
+      if (PACKED_STYLES.includes(style)) return buildWorshipEmbedded(w, lot, baseY, style === 'in-market' ? 'market' : style === 'in-oldcity' || style === 'in-seaface' ? 'old' : style === 'in-chawl' ? 'chawl' : 'mixed');
       return buildWorship(w, lot, baseY);
     }
     return buildIndianLot(style, lot, baseY, keepHeight);
@@ -267,5 +309,6 @@ export class IndiaCity {
     this.ctx.scene.remove(this.group);
     for (const ch of this.chunkSets) ch.dispose();
     for (const d of this.disposables) d.dispose();
+    disposeGrime();
   }
 }
