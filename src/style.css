@@ -314,6 +314,13 @@ body.photo-mode .hud-xp, body.photo-mode .hud-achievement, body.photo-mode .debu
 
 /* vehicle controls card (helicopter / bike) */
 .hud-vehhelp { position: absolute; right: 18px; top: 140px; display: flex; flex-direction: column; gap: 3px; padding: 9px 12px; background: rgba(8, 10, 16, 0.62); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; color: #dfe6ee; font: 500 13px/1.35 Rajdhani, system-ui, sans-serif; max-width: 290px; pointer-events: none; }
+.hud-vehhelp { transition: opacity 0.8s; }
+.hud-vehhelp.faded { opacity: 0; }
+.hud-breath { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); display: none; align-items: center; gap: 8px; color: #cfeaff; font: 700 13px Rajdhani, system-ui, sans-serif; letter-spacing: 0.12em; pointer-events: none; }
+.hud-breath.show { display: flex; }
+.hud-breath div { width: 180px; height: 8px; border-radius: 4px; background: rgba(0, 0, 0, 0.45); overflow: hidden; }
+.hud-breath i { display: block; height: 100%; background: #6cd4ff; transition: width 0.15s linear; }
+.hud-breath.low i { background: #ff5a5a; }
 .hud-vehhelp b { color: #5ad8ff; letter-spacing: 0.1em; font-size: 12px; }
 .hud-vehhelp em { color: #ffd166; font-style: normal; font-weight: 700; }
 .hud-vehhelp kbd { display: inline-block; min-width: 1.3em; padding: 0 4px; border-radius: 3px; background: rgba(255,255,255,0.15); font: inherit; font-size: 11px; text-align: center; }

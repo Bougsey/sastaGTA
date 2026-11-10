@@ -6,6 +6,7 @@ import { airportLayout, ferryLayout } from '../world/airportLogic';
 import { escapeTime, MAX_STARS, searchRadius } from '../ai/wanted';
 import { MELEE } from '../combat/meleeLogic';
 import { formatMoney } from '../world/travelLogic';
+import { BREATH_MAX } from '../character/swimLogic';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent: HTMLElement, html = ''): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -43,6 +44,9 @@ export class HUD {
   /** on-screen control card for helicopters / bikes */
   private vehHelp: HTMLDivElement;
   private vehHelpKind = '';
+  private vehHelpAt = -99;
+  private breathEl: HTMLDivElement;
+  private breathFill: HTMLElement;
   private speedoCtx: CanvasRenderingContext2D;
   private vehHealth: HTMLDivElement;
   private vehHealthFill: HTMLDivElement;
@@ -112,6 +116,9 @@ export class HUD {
     this.ammo = el('div', 'hud-ammo', br);
     this.speedo = el('canvas', 'hud-speedo', br);
     this.vehHelp = el('div', 'hud-vehhelp', this.root);
+    this.breathEl = el('div', 'hud-breath', this.root);
+    this.breathEl.innerHTML = '<span>AIR</span><div><i></i></div>';
+    this.breathFill = this.breathEl.querySelector('i')!;
     this.speedo.width = this.speedo.height = 170;
     this.speedoCtx = this.speedo.getContext('2d')!;
     this.vehHealth = el('div', 'hud-bar hud-vehhealth', br);
@@ -357,10 +364,16 @@ export class HUD {
 
     // Speedometer + vehicle health
     this.speedo.style.display = v ? '' : 'none';
-    // controls card: always on in a helicopter (and for the bike's stunt keys)
+    // air bar while diving (and while it refills)
+    const air = player.breath / BREATH_MAX;
+    this.breathEl.classList.toggle('show', player.underwater || air < 0.999);
+    this.breathFill.style.width = `${Math.round(air * 100)}%`;
+    this.breathEl.classList.toggle('low', air < 0.3);
+    // controls card: shown for a few seconds when you get on (full list in Pause > Controls)
     const kind = !v ? '' : v.cfg.heli ? (v.autoLand ? 'heli-auto' : 'heli') : v.cfg.bike ? 'bike' : '';
     if (kind !== this.vehHelpKind) {
       this.vehHelpKind = kind;
+      this.vehHelpAt = ctx.time;
       this.vehHelp.style.display = kind ? '' : 'none';
       if (kind.startsWith('heli')) {
         this.vehHelp.innerHTML = `<b>HELICOPTER</b>${kind === 'heli-auto' ? '<em>AUTO-LANDING&hellip;</em>' : ''}
@@ -375,6 +388,7 @@ export class HUD {
           <span>In the air: <kbd>W</kbd>/<kbd>S</kbd> flip &middot; <kbd>A</kbd>/<kbd>D</kbd> spin</span>`;
       }
     }
+    this.vehHelp.classList.toggle('faded', ctx.time - this.vehHelpAt > 8);
     this.vehHealth.style.display = v ? '' : 'none';
     if (v) {
       const kmh = Math.round(Math.abs(v.speed) * 3.6);

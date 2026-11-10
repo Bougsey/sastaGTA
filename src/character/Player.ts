@@ -13,6 +13,7 @@ import { dryPoint, inSea, SWIM_Y, WATER_Y } from '../world/harborLogic';
 import { absorbDamage } from '../combat/armorLogic';
 import { canOpenChute, CHUTE_GLIDE, chuteVelY, dropHeight, fallDamage, FALL_STAGGER_HEIGHT } from './fallLogic';
 import { canClimb, climbDuration, climbPath, CLIMB_MAX, CLIMB_REACH } from './climbLogic';
+import { BREATH_MAX, breathStep, chuteClearance, DIVE_DEPTH, drownDamage } from './swimLogic';
 
 const HALF_H = 0.5;
 const RADIUS = 0.36;
@@ -107,6 +108,14 @@ export class Player {
   private walkPhase = 0;
   private enterFrom = new THREE.Vector3();
   private stepTimer = 0;
+  /** seconds of air left (diving: hold Ctrl / X in the water) */
+  breath = BREATH_MAX;
+  /** head under the surface right now */
+  underwater = false;
+  private swimHinted = false;
+  private chuteOpenAt = -99;
+  /** seconds pushing into something low while moving (auto-vault) */
+  private blockedFor = 0;
   /** ledge climb in progress (see tryClimb) */
   private readonly climb = { active: false, t: 0, dur: 0.4, from: new THREE.Vector3(), to: new THREE.Vector3() };
   private exitSideVal = 1;
@@ -255,8 +264,16 @@ export class Player {
     // jump + gravity (in the water: float at swimming depth, Space climbs out)
     this.climbOut = wet ? dryPoint(harbor, this.currPos.x, this.currPos.z, 1.9) : null;
     if (wet) {
-      this.velY += ((SWIM_Y - this.currPos.y) * 4 - this.velY) * Math.min(1, dt * 5);
+      // a canopy doesn't survive a dunk; dive by holding Ctrl / X
+      if (this.chute) this.packChute();
+      const diving = input.isHeld('stunt');
+      const targetY = diving ? WATER_Y - DIVE_DEPTH : SWIM_Y;
+      this.velY += ((targetY - this.currPos.y) * (diving ? 1.5 : 4) - this.velY) * Math.min(1, dt * 5);
       this.grounded = false;
+      if (!this.swimHinted) {
+        this.swimHinted = true;
+        ctx.hud.toast('Swimming: Shift swim fast · hold Ctrl / X to dive (watch your air) · Space climbs out by a pier', 'info');
+      }
       if (input.consume('jump') && this.climbOut) {
         const c = this.climbOut;
         this.teleport(c.x, c.z, c.y);
@@ -285,7 +302,7 @@ export class Player {
       // falling from height: Space opens a parachute
       if (this.velY < -2 && !wet) {
         const hit = ctx.physics.castRay(this.currPos.x, this.currPos.y + 0.2, this.currPos.z, 0, -1, 0, 200, groups(G.ALL, G.STATIC | G.VEHICLE));
-        const h = hit < 0 ? 200 : hit;
+        const h = chuteClearance(hit < 0 ? 200 : hit, inSea(harbor, this.currPos.x, this.currPos.z), this.currPos.y, WATER_Y);
         if (input.consume('jump') && canOpenChute(h, this.velY)) this.openChute();
         else if (!this.chuteHinted && h > 15 && this.velY < -6) {
           this.chuteHinted = true;
@@ -330,6 +347,18 @@ export class Player {
     const t = this.body.translation();
     this.body.setNextKinematicTranslation({ x: t.x + mv.x, y: t.y + mv.y, z: t.z + mv.z });
     this.currPos.set(t.x + mv.x, t.y + mv.y - FOOT_OFFSET, t.z + mv.z);
+    // air: runs down with your head under, refills at the surface; none left = drowning
+    this.underwater = wet && this.currPos.y < WATER_Y - 1.6;
+    this.breath = breathStep(this.breath, this.underwater, dt);
+    const drown = drownDamage(this.breath, this.underwater, dt);
+    if (drown > 0) this.damage(drown, true);
+    // running into something low (bench, bin, barrier, stall) vaults it instead of getting stuck
+    const want = Math.hypot(_v.x, _v.z), got = Math.hypot(mv.x, mv.z);
+    this.blockedFor = this.grounded && !wet && want > 0.02 && got < want * 0.3 ? this.blockedFor + dt : 0;
+    if (this.blockedFor > 0.25) {
+      this.blockedFor = 0;
+      this.tryClimb(1.3);
+    }
     // fell out of the world (interiors live far below the city, so measure from the room's floor there)
     const floorY = ctx.interiors.inside ? ctx.interiors.inside.origin.y : 0;
     if (this.currPos.y < floorY - 30) {
@@ -601,6 +630,7 @@ export class Player {
   private openChute(): void {
     this.chute = true;
     this.chuteMesh.visible = true;
+    this.chuteOpenAt = this.ctx.time;
     this.push.set(0, 0, 0);
     this.tumble = this.tumbleRate = 0;
     this.ctx.audio.splash(this.currPos, 0.35); // the canopy snapping open
@@ -667,7 +697,7 @@ export class Player {
    * Space facing a ledge (car roof, wall, counter) up to CLIMB_MAX high: pull yourself up.
    * Two rays: forward at chest height finds the wall, then down from above it finds the top.
    */
-  private tryClimb(): boolean {
+  private tryClimb(maxHeight = CLIMB_MAX): boolean {
     const p = this.currPos;
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
     const mask = groups(G.ALL, G.STATIC | G.VEHICLE);
@@ -680,7 +710,7 @@ export class Player {
     if (down <= 0) return false; // no top (or starts inside something taller)
     const topY = top0 - down;
     const h = topY - p.y;
-    if (!canClimb(h)) return false;
+    if (!canClimb(h) || h > maxHeight) return false;
     // room to stand up there (nothing at head height above the ledge)
     if (this.ctx.physics.castRay(tx, topY + 0.1, tz, 0, 1, 0, 1.7, mask) >= 0) return false;
     this.climb.active = true;
@@ -766,8 +796,12 @@ export class Player {
     if (hidden) return;
     this.renderPosition(_v);
     if (this.chute) {
-      this.chuteMesh.position.set(_v.x, _v.y + 1.7, _v.z);
-      this.chuteMesh.rotation.set(0, this.yaw, 0);
+      // the canopy blooms open over half a second and banks into turns
+      const k = Math.min(1, (this.ctx.time - this.chuteOpenAt) / 0.5);
+      const bloom = 1 - (1 - k) * (1 - k);
+      this.chuteMesh.scale.set(0.25 + 0.75 * bloom, 0.4 + 0.6 * bloom, 0.25 + 0.75 * bloom);
+      this.chuteMesh.position.set(_v.x, _v.y + 0.6 + 1.1 * bloom, _v.z);
+      this.chuteMesh.rotation.set(0, this.yaw, -this.ctx.input.moveX * 0.3);
     }
     // dead, or flat on the ground for a moment after being thrown
     const lying = m === 'dead' ? Math.min(1, this.deadTime * 3) : Math.min(1, this.downed * 2);
