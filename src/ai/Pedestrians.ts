@@ -12,9 +12,11 @@ import { blockedDamage, NPC_PUNCH } from '../combat/meleeLogic';
 type PedState = 'wander' | 'idle' | 'flee' | 'fight' | 'dead';
 const CURB_Y = 0.18;
 
-interface Ped {
+/** One pedestrian slot (index = the ped's id for combat, dialogue, ...). */
+export interface Ped {
   active: boolean;
-  role: 'civ' | 'cop';
+  /** 'soldier': army guard (world/MilitaryBase): holds a post, tougher, rifle */
+  role: 'civ' | 'cop' | 'soldier';
   state: PedState;
   x: number; z: number; y: number;
   px: number; pz: number; py: number;
@@ -50,6 +52,10 @@ interface Ped {
   punchMove: number;
   app: Appearance;
   visual: CharacterVisual | null;
+  /** random per spawn: picks this ped's voice and lines (ai/dialogue) */
+  seed: number;
+  /** soldiers: guard post */
+  postX: number; postZ: number; postYaw: number;
 }
 
 
@@ -68,6 +74,12 @@ const _sep = { x: 0, z: 0 };
 const _q = new THREE.Quaternion();
 const _muzzle = new THREE.Vector3();
 const FLINCH = 0.35;
+
+/** Olive fatigues and a helmet (the short-hair cap, in olive drab). */
+function soldierAppearance(): Appearance {
+  const a = copAppearance();
+  return { ...a, shirt: 0x4b5a32, sleeve: 0x4b5a32, pants: 0x3e4a2a, shoes: 0x2a2418, hair: 0x3f4a28, width: 1.1, hairStyle: 0 };
+}
 const PUNCH_TOTAL = NPC_PUNCH.windup + 0.35;
 
 export class Pedestrians {
@@ -88,6 +100,8 @@ export class Pedestrians {
   private spawnTimer = 0;
   private lastShotsReport = -99;
   copsSeePlayer = false;
+  /** extra footprints peds are kept out of (e.g. military base buildings), x/z centre + size */
+  readonly obstacles: { x: number; z: number; w: number; d: number }[] = [];
   /** peds drawn last frame (debug overlay) */
   drawn = 0;
 
@@ -123,7 +137,7 @@ export class Pedestrians {
       armed: false, brave: false, block: 0, corner: 0, dir: 1, tx: 0, tz: 0, crossing: false, timer: 0, fireCd: 0,
       threatX: 0, threatZ: 0, phase: 0, deadTime: 0, vx: 0, vz: 0, vy: 0, tumble: 0, tumbleVel: 0, roll: 0, hitCd: 0, reportTimer: -1, losTimer: 0, hasLos: false,
       fists: false, flinch: 0, punchT: 0, punchHit: false, punchMove: 0,
-      app: PLAYER_APPEARANCE, visual: null,
+      app: PLAYER_APPEARANCE, visual: null, seed: (Math.random() * 0x7fffffff) | 0, postX: 0, postZ: 0, postYaw: 0,
     };
   }
 
@@ -211,6 +225,44 @@ export class Pedestrians {
     return i;
   }
 
+  /** Army guard standing at a post (see world/MilitaryBase). Engages when alerted. */
+  spawnSoldier(x: number, z: number, yaw: number): number {
+    const i = this.freeSlot();
+    if (i < 0) return -1;
+    const p = this.blank();
+    p.active = true;
+    p.role = 'soldier';
+    p.state = 'idle';
+    p.x = p.px = p.postX = x;
+    p.z = p.pz = p.postZ = z;
+    p.y = p.py = 0;
+    p.yaw = p.postYaw = yaw;
+    p.health = 140;
+    p.armed = true;
+    p.brave = true;
+    p.app = soldierAppearance();
+    p.fireCd = 0.8 + Math.random();
+    this.setAppearance(i, p, this.peds[i]);
+    this.peds[i] = p;
+    return i;
+  }
+
+  /** Soldiers within `radius` of (x, z) stop guarding and engage the player. */
+  alertSoldiers(x: number, z: number, radius: number): void {
+    for (const p of this.peds) {
+      if (!p.active || p.role !== 'soldier' || p.state === 'dead' || p.state === 'fight') continue;
+      if ((p.x - x) ** 2 + (p.z - z) ** 2 > radius * radius) continue;
+      p.state = 'fight';
+      p.fireCd = Math.min(p.fireCd, 0.4 + Math.random() * 0.6);
+    }
+  }
+
+  get soldierCount(): number {
+    let n = 0;
+    for (const p of this.peds) if (p.active && p.role === 'soldier' && p.state !== 'dead') n++;
+    return n;
+  }
+
   /** Carjacked driver: pops out at the door and runs. */
   spawnFleeing(x: number, z: number, fromX: number, fromZ: number): void {
     const L = this.ctx.layout;
@@ -278,7 +330,7 @@ export class Pedestrians {
   }
 
   private react(p: Ped, fromX: number, fromZ: number): void {
-    if (p.role === 'cop') {
+    if (p.role !== 'civ') {
       p.state = 'fight';
       return;
     }
@@ -388,7 +440,7 @@ export class Pedestrians {
       p.vz += dir.z * 2;
       this.ctx.bus.emit('pedKilled', { position: pos, cop: p.role === 'cop', byPlayer, armed: p.armed });
       if (byPlayer) {
-        this.ctx.bus.emit('crime', { type: p.role === 'cop' ? 'copKilled' : 'pedKilled', position: pos });
+        this.ctx.bus.emit('crime', { type: p.role !== 'civ' ? 'copKilled' : 'pedKilled', position: pos });
         // loot is dropped as a pickup (world/Pickups listens to pedKilled)
       }
       // nearby peds panic
@@ -397,7 +449,7 @@ export class Pedestrians {
       }
       this.ctx.audio.grunt(pos, true);
     } else {
-      if (byPlayer) this.ctx.bus.emit('crime', { type: p.role === 'cop' ? 'copAssault' : 'pedAssault', position: pos });
+      if (byPlayer) this.ctx.bus.emit('crime', { type: p.role !== 'civ' ? 'copAssault' : 'pedAssault', position: pos });
       const pl = this.ctx.player.position;
       this.react(p, pl.x, pl.z);
       this.ctx.audio.grunt(pos, false);
@@ -575,10 +627,11 @@ export class Pedestrians {
       }
 
       // Despawn far away (cops linger while wanted)
-      if (dpl > 150 && !(p.role === 'cop' && wanted > 0)) {
+      if (p.role === 'soldier' ? dpl > 320 : dpl > 150 && !(p.role === 'cop' && wanted > 0)) {
         p.active = false;
         continue;
       }
+      if (p.role === 'soldier' && wanted === 0 && p.state === 'fight') p.state = 'idle';
       if (p.role === 'cop' && wanted === 0 && p.state === 'fight') {
         p.state = 'wander';
         p.block = this.nearestBlock(p.x, p.z);
@@ -598,13 +651,14 @@ export class Pedestrians {
       switch (p.state) {
         case 'wander':
         case 'idle':
-          this.updateWander(p, dt);
+          if (p.role === 'soldier') this.updateGuard(p, dt);
+          else this.updateWander(p, dt);
           break;
         case 'flee':
           this.updateFlee(p, dt);
           break;
         case 'fight':
-          this.updateFight(p, dt, dpl, budget.accuracy, budget.lethal || p.role === 'civ');
+          this.updateFight(p, dt, dpl, budget.accuracy, budget.lethal || p.role !== 'cop');
           break;
       }
       p.phase += dt * (p.speed > 0.1 ? 2 + p.speed * 1.1 : 0);
@@ -751,12 +805,12 @@ export class Pedestrians {
       const hit = ctx.physics.castRay(p.x, p.y + 1.5, p.z, _v.x, _v.y, _v.z, dist, groups(G.ALL, G.STATIC), undefined);
       p.hasLos = hit < 0 && dist < 70;
     }
-    if (p.role === 'cop' && p.hasLos && dpl < 50) this.copsSeePlayer = true;
+    if (p.role !== 'civ' && p.hasLos && dpl < 50) this.copsSeePlayer = true;
     const pp = pl.position;
     const target = Math.atan2(pp.x - p.x, pp.z - p.z);
-    const range = p.role === 'cop' ? 18 : 12;
+    const range = p.role === 'soldier' ? 26 : p.role === 'cop' ? 18 : 12;
     if (dpl > range || !p.hasLos) {
-      p.speed = p.role === 'cop' ? 5.2 : 4;
+      p.speed = p.role === 'civ' ? 4 : 5.2;
       this.moveToward(p, pp.x, pp.z, p.speed, dt);
       this.pushOut(p);
     } else {
@@ -767,9 +821,11 @@ export class Pedestrians {
     }
     const canShoot = p.hasLos && dpl < 45 && (lethal || dpl < 8) && Math.abs(Math.atan2(Math.sin(target - p.yaw), Math.cos(target - p.yaw))) < 0.5;
     if (canShoot && p.fireCd <= 0) {
-      p.fireCd = (p.role === 'cop' ? 0.9 : 1.3) + Math.random() * 0.8;
+      const soldier = p.role === 'soldier';
+      p.fireCd = (soldier ? 0.45 : p.role === 'cop' ? 0.9 : 1.3) + Math.random() * (soldier ? 0.35 : 0.8);
       _muzzle.set(p.x + Math.sin(p.yaw) * 0.55 - Math.cos(p.yaw) * 0.3, p.y + 1.38, p.z + Math.cos(p.yaw) * 0.55 + Math.sin(p.yaw) * 0.3);
-      ctx.combat.npcShoot(_muzzle, p.role === 'cop' ? Math.max(0.12, accuracy) : 0.15, p.role === 'cop' ? 9 : 7);
+      const acc = soldier ? Math.max(0.22, accuracy + 0.06) : p.role === 'cop' ? Math.max(0.12, accuracy) : 0.15;
+      ctx.combat.npcShoot(_muzzle, acc, soldier ? 10 : p.role === 'cop' ? 9 : 7, soldier ? 'rifle' : 'pistol');
     }
   }
 
@@ -822,8 +878,30 @@ export class Pedestrians {
     }
   }
 
+  /** Soldier on guard: walk back to the post, then stand facing out (and glance around). */
+  private updateGuard(p: Ped, dt: number): void {
+    const d = Math.hypot(p.postX - p.x, p.postZ - p.z);
+    if (d > 0.4) {
+      p.speed = 1.6;
+      this.moveToward(p, p.postX, p.postZ, p.speed, dt);
+      this.pushOut(p);
+      return;
+    }
+    p.speed = 0;
+    const look = p.postYaw + Math.sin(this.time * 0.3 + p.seed) * 0.6;
+    const dy = Math.atan2(Math.sin(look - p.yaw), Math.cos(look - p.yaw));
+    p.yaw += dy * Math.min(1, dt * 2);
+  }
+
   /** Keep peds out of building footprints. */
   private pushOut(p: Ped): void {
+    for (const o of this.obstacles) {
+      const ox = o.w / 2 + 0.31 - Math.abs(p.x - o.x);
+      const oz = o.d / 2 + 0.31 - Math.abs(p.z - o.z);
+      if (ox <= 0 || oz <= 0) continue;
+      if (ox < oz) p.x += Math.sign(p.x - o.x || 1) * ox;
+      else p.z += Math.sign(p.z - o.z || 1) * oz;
+    }
     const lot = insideBuilding(this.ctx.layout, p.x, p.z, 0.3);
     if (!lot) return;
     const dxl = p.x - lot.x, dzl = p.z - lot.z;
@@ -865,7 +943,7 @@ export class Pedestrians {
         continue;
       }
       baseMatrix(this.base, x, y, z, p.yaw, lying, p.tumble, p.roll);
-      computePose(this.pose, { phase: p.phase, speed: lying ? 0 : p.speed, aiming: aiming && !lying, aimPitch: 0, time: this.time + i * 1.7, panic });
+      computePose(this.pose, { phase: p.phase, speed: lying ? 0 : p.speed, aiming: aiming && !lying, aimPitch: 0, time: this.time + i * 1.7, panic, rifle: p.role === 'soldier' });
       if (brawl) applyMeleePose(this.pose, 'fists', p.punchMove, p.punchT > 0 ? Math.min(1, p.punchT / PUNCH_TOTAL) : -1, NPC_PUNCH.windup / PUNCH_TOTAL, false, p.speed > 0.2);
       if (p.flinch > 0 && !lying) applyFlinch(this.pose, p.flinch / FLINCH);
       this.rig.evaluate(this.base, this.pose, p.app, this.mats);

@@ -60,7 +60,7 @@ export class CameraRig {
   private vmBob = 0;
 
   constructor(private ctx: GameContext) {
-    this.vmGuns = { pistol: makeGun('pistol', this.vmMat), rifle: makeGun('rifle', this.vmMat), shotgun: makeGun('shotgun', this.vmMat) };
+    this.vmGuns = { pistol: makeGun('pistol', this.vmMat), rifle: makeGun('rifle', this.vmMat), shotgun: makeGun('shotgun', this.vmMat), smg: makeGun('smg', this.vmMat) };
     for (const g of Object.values(this.vmGuns)) this.viewModel.add(g);
     this.viewModel.add(this.vmKnife);
     this.viewModel.visible = false;

@@ -8,7 +8,7 @@ import { createMeleeState, isFinisher, MELEE, MELEE_ORDER, meleeHits, meleeProgr
 
 /** Everything the player can hold: guns plus fists and the knife. Order = wheel / scroll order. */
 export type Slot = WeaponId | MeleeId;
-export const SLOT_ORDER: Slot[] = ['fists', 'pistol', 'rifle', 'shotgun', 'knife'];
+export const SLOT_ORDER: Slot[] = ['fists', 'pistol', 'rifle', 'shotgun', 'smg', 'knife'];
 export const isMelee = (s: Slot): s is MeleeId => (MELEE_ORDER as string[]).includes(s);
 
 const _o = new THREE.Vector3();
@@ -41,7 +41,7 @@ const _result: HitResult = { dist: 0, point: new THREE.Vector3(), kind: 'none' }
 
 export class Combat {
   readonly states: Record<WeaponId, WeaponState>;
-  readonly owned: Record<WeaponId, boolean> = { pistol: true, rifle: true, shotgun: false };
+  readonly owned: Record<WeaponId, boolean> = { pistol: true, rifle: true, shotgun: false, smg: false };
   current: WeaponId = 'pistol';
   /** HUD crosshair spread (radians) */
   spread = 0;
@@ -61,6 +61,7 @@ export class Combat {
       pistol: createWeaponState(WEAPONS.pistol, 48),
       rifle: createWeaponState(WEAPONS.rifle, 90),
       shotgun: createWeaponState(WEAPONS.shotgun, 18),
+      smg: createWeaponState(WEAPONS.smg, 64),
     };
   }
 
@@ -141,6 +142,7 @@ export class Combat {
     if (input.consume('weapon2')) this.switchTo('rifle');
     if (input.consume('weapon3')) this.switchTo('shotgun');
     if (input.consume('weapon4')) this.equip('knife');
+    if (input.consume('weapon5')) this.switchTo('smg');
     if (input.consume('weapon0')) this.equip('fists');
     if (driving) {
       // fists/knife can't be used from the seat: drive-by uses the last gun

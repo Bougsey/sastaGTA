@@ -198,6 +198,13 @@ export class MapView {
     g.rotate(-Math.PI / 2); // the park is a long north-south strip: label it sideways
     g.fillText('STUNT PARK', 0, 20 * dpr); // (rotated: this is just east of the dot)
     g.restore();
+    for (const b of ctx.landmarkBlips ?? []) {
+      dot(b.x, b.z, b.color, 7);
+      if (b.label) {
+        g.fillStyle = 'rgba(255,255,255,0.8)';
+        g.fillText(b.label, X(b.x), X(b.z) - 12 * dpr);
+      }
+    }
     if (this.waypoint) dot(this.waypoint.x, this.waypoint.z, '#c77dff', 8);
     // player arrow
     const p = ctx.player.position;

@@ -30,6 +30,8 @@ export interface SaveData {
   daily?: unknown;
   /** ids of completed unique stunt jumps (optional: older saves don't have it) */
   stuntJumps?: number[];
+  /** body armour 0..100 (optional: older saves don't have it) */
+  armor?: number;
 }
 
 type KV = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -68,6 +70,7 @@ export function validateSave(obj: unknown): SaveData | null {
     weather,
     money: num(o.money) ? Math.max(0, Math.floor(o.money)) : 0,
     coins: num(o.coins) ? Math.max(0, Math.floor(o.coins)) : 0,
+    armor: num(o.armor) ? Math.max(0, Math.min(100, o.armor)) : 0,
     shop: validateShop(o.shop),
     progress: validateProgress(o.progress),
     garage: validateGarage(o.garage),

@@ -85,6 +85,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 .hud-bar .fill { height: 100%; background: #4ee07a; transition: width 0.2s; }
 .hud-bar.low .fill { background: #ff4a4a; }
 .hud-health .fill { background: #4ee07a; }
+.hud-armor { margin-top: 4px; height: 5px; }
+.hud-armor .fill { background: #5ab0ff; }
 
 .hud-br { position: absolute; right: 26px; bottom: 22px; text-align: right; display: flex; flex-direction: column; align-items: flex-end; }
 .hud-weapon { font-size: 18px; font-weight: 600; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); }
@@ -320,3 +322,25 @@ body.photo-mode .hud-xp, body.photo-mode .hud-achievement, body.photo-mode .debu
 /* title music toggle */
 .title-music { position: absolute; right: 18px; bottom: 18px; padding: 6px 12px; font-size: 13px; opacity: 0.75; }
 .title-music:hover { opacity: 1; }
+
+/* gun store counter (world/GunShop) */
+.gunshop { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(460px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto; display: none; z-index: 30; background: var(--panel); border: 1px solid rgba(217, 180, 74, 0.6); border-radius: 6px; padding: 16px 18px; }
+.gunshop.show { display: block; }
+.gunshop h2 { margin: 0; font-size: 28px; letter-spacing: 0.08em; text-transform: uppercase; color: #f2efe6; }
+.gunshop-sub { margin: 2px 0 12px; color: var(--muted); font-size: 16px; }
+.gunshop-list { display: flex; flex-direction: column; gap: 4px; }
+.gunshop-list button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 10px; background: rgba(255, 255, 255, 0.06); border: 1px solid transparent; border-radius: 4px; color: var(--text); font: 600 18px var(--font); text-align: left; cursor: pointer; }
+.gunshop-list button:hover { border-color: rgba(217, 180, 74, 0.7); }
+.gunshop-list button.no { opacity: 0.5; }
+.gunshop-list button span { flex: 1; }
+.gunshop-list button b { color: #d9b44a; }
+.gunshop kbd { display: inline-block; min-width: 22px; padding: 0 4px; border: 1px solid rgba(255, 255, 255, 0.5); border-radius: 3px; font: 600 14px var(--font); text-align: center; }
+.gunshop-status { min-height: 24px; margin: 10px 0; color: #ffd27a; font-size: 17px; }
+.gunshop-close { padding: 6px 14px; background: transparent; border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 4px; color: var(--text); font: 600 17px var(--font); cursor: pointer; }
+
+/* ped speech bubbles (ai/Barks) */
+.barks { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
+.bark { position: absolute; left: 0; top: 0; max-width: 220px; padding: 4px 10px; background: rgba(250, 250, 246, 0.92); color: #15171b; border-radius: 10px; font-weight: 600; font-size: 15px; font-family: var(--font), 'Nirmala UI', 'Noto Sans Devanagari', 'Noto Sans Kannada', sans-serif; line-height: 1.2; text-align: center; display: none; }
+.bark::after { content: ''; position: absolute; left: 50%; bottom: -6px; margin-left: -6px; border: 6px solid transparent; border-bottom: 0; border-top-color: rgba(250, 250, 246, 0.92); }
+.bark.urgent { background: rgba(255, 236, 200, 0.95); color: #5a1408; }
+.bark.urgent::after { border-top-color: rgba(255, 236, 200, 0.95); }

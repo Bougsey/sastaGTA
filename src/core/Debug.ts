@@ -19,6 +19,7 @@ export class Debug {
   fps = 0;
   private lines: THREE.LineSegments | null = null;
   readonly allowed: boolean;
+  private talkN = 0;
 
   constructor(private ctx: GameContext, container: HTMLElement, startVisible: boolean) {
     this.allowed = import.meta.env.DEV || startVisible;
@@ -40,6 +41,7 @@ export class Debug {
         <div class="debug-row">Shop: <button data-coins>+100 coins</button> Props: <button data-unbreak>restore streetlights</button> Camera: <button data-camview>next view</button> Radio: <button data-radio>next station</button></div>
         <div class="debug-row">Pickups: <button data-pickup="cash">cash</button><button data-pickup="health">health</button><button data-pickup="ammo">ammo</button><button data-pickup="weapon">shotgun drop</button> Melee: <button data-knife>give knife</button><button data-fists>fists</button><button data-brawler>punch test (brawler)</button></div>
         <div class="debug-row">Car: <button data-repair>repair</button><button data-smash>smash front</button><button data-garage>go to respray</button> Progress: <button data-xp>+500 XP</button><button data-stash>go to a stash</button> Air: <button data-helipad>go to helipad</button><button data-map>open map</button><button data-garage2>go to garage</button> Sea: <button data-pier>go to pier</button><button data-island>go to island</button> 911: <button data-svc="fire">fire call</button><button data-svc="medical">medic call</button> <button data-skids>wipe skid marks</button></div>
+        <div class="debug-row">US: <button data-gunshop>go to gun shop</button><button data-base>go to base</button><button data-armor>+armour</button> Talk: <button data-talk>talk test</button><label><input type="checkbox" data-barks checked> barks</label></div>
         <div class="debug-row">Time <input type="range" min="0" max="24" step="0.25" data-time></div>
         <div class="debug-row">Teleport: ${(Object.keys(DISTRICT_NAMES) as DistrictId[]).map((d) => `<button data-tp="${d}">${DISTRICT_NAMES[d]}</button>`).join('')}</div>
       </div>`;
@@ -49,6 +51,7 @@ export class Debug {
     this.root.addEventListener('change', (e) => {
       const t = e.target as HTMLInputElement;
       if (t.dataset.flag) ctx.debug[t.dataset.flag as keyof DebugFlags] = t.checked;
+      if (t.dataset.barks !== undefined && ctx.dialogue) ctx.dialogue.enabled = t.checked;
     });
     this.root.addEventListener('input', (e) => {
       const t = e.target as HTMLInputElement;
@@ -146,6 +149,10 @@ export class Debug {
         ctx.combat.equip('fists');
         ctx.peds.debugSpawnBrawler(p.x + Math.sin(yaw) * 3, p.z + Math.cos(yaw) * 3);
       });
+      if (b.dataset.gunshop !== undefined) this.queue(() => (ctx.gunShop ? ctx.gunShop.debugGoto() : ctx.hud.toast('No gun shop in this city', 'info')));
+      if (b.dataset.base !== undefined) this.queue(() => (ctx.militaryBase ? ctx.militaryBase.debugGoto() : ctx.hud.toast('No military base in this city', 'info')));
+      if (b.dataset.armor !== undefined) ctx.player.armor = 100;
+      if (b.dataset.talk !== undefined) this.queue(() => ctx.dialogue?.debugTalk(this.talkN++));
       if (b.dataset.mission) ctx.missions.start(b.dataset.mission);
       if (b.dataset.race !== undefined) this.queue(() => ctx.races.debugStart());
       if (b.dataset.raceAbort !== undefined) this.queue(() => ctx.races.debugAbort());
