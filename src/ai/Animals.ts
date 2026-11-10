@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameContext } from '../core/GameContext';
 import { blockAt } from '../world/CityGen';
-import { animalBudget, animalStep, createAnimal, knockDown, SPECIES, SPECIES_DEF, type Animal, type AnimalEvent, type Senses, type Species } from './animalLogic';
+import { animalBudget, animalStep, createAnimal, knockDown, loungeChance, preferredHaunt, SPECIES, SPECIES_DEF, type Animal, type AnimalEvent, type Senses, type Species } from './animalLogic';
+import type { SpotKind, StreetSpot } from '../world/india/streetLife';
 import { bark, meow, moo, squeak } from '../audio/ambientSounds';
 
 /**
@@ -27,13 +28,16 @@ interface PartDef { geo: THREE.BufferGeometry; x: number; y: number; z: number; 
 interface Body { parts: PartDef[]; meshes: THREE.InstancedMesh[]; colors: number[]; cap: number }
 
 const CURB_Y = 0.18;
+/** how far the body drops when an animal lies down */
+const LIE_DROP: Record<Species, number> = { dog: 0.3, cat: 0.14, rat: 0, cow: 0.55 };
 const VIEW = 95;
-const CAPS: Record<Species, number> = { dog: 24, cat: 10, rat: 14, cow: 6 };
+const CAPS: Record<Species, number> = { dog: 36, cat: 18, rat: 18, cow: 10 };
 const COLORS: Record<Species, number[]> = {
-  dog: [0xb08850, 0x8a6a3a, 0x3a2a1a, 0xd8c8a8, 0x6b4a2a, 0xc9a070],
+  dog: [0xb08850, 0x8a6a3a, 0x3a2a1a, 0xd8c8a8, 0x6b4a2a, 0xc9a070, 0xe8dcc0, 0x1e1a16, 0xa0703a],
   cat: [0x9a7a5a, 0x2a2a2a, 0xd8a060, 0xe8e0d0, 0x6a6a6a],
   rat: [0x5a5048, 0x4a4038, 0x6a5e52],
-  cow: [0xece8e0, 0xd8d0c4, 0xa89a88, 0x8a6a4a],
+  // instance tint over the baked black patches: mostly black-and-white, a few brown or cream
+  cow: [0xffffff, 0xffffff, 0xffffff, 0xf4f0ea, 0xffffff, 0x9a6a44, 0xc89a6a, 0xe8e0d0],
 };
 
 const _m = new THREE.Matrix4();
@@ -53,6 +57,19 @@ const _sphere = new THREE.Sphere();
 
 const box = (w: number, h: number, l: number, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, l).translate(x, y, z).toNonIndexed();
 const leg = (w: number, len: number) => new THREE.BoxGeometry(w, len, w).translate(0, -len / 2, 0);
+/** a subdivided box (so painted vertex colours have enough vertices to form patches) */
+const segBox = (w: number, h: number, l: number, sx: number, sy: number, sz: number, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, l, sx, sy, sz).translate(x, y, z).toNonIndexed();
+/** Bakes a grey level per vertex into a colour attribute (multiplied by the instance colour). */
+function paint(geo: THREE.BufferGeometry, f: (x: number, y: number, z: number) => number): THREE.BufferGeometry {
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const col = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const v = f(pos.getX(i), pos.getY(i), pos.getZ(i));
+    col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = v;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return geo;
+}
 
 function bodyDefs(kind: Species): PartDef[] {
   switch (kind) {
@@ -72,20 +89,45 @@ function bodyDefs(kind: Species): PartDef[] {
       { geo: mergeGeometries([box(0.08, 0.07, 0.18), new THREE.ConeGeometry(0.035, 0.09, 6).rotateX(Math.PI / 2).translate(0, 0, 0.13).toNonIndexed()])!, x: 0, y: 0.06, z: 0 },
       { geo: box(0.012, 0.012, 0.22, 0, 0, -0.11), x: 0, y: 0.05, z: -0.09, tail: true },
     ];
-    case 'cow': return [
-      // zebu-like: hump over the shoulders, a dewlap, horns
-      { geo: mergeGeometries([box(0.6, 0.62, 1.6), box(0.34, 0.26, 0.36, 0, 0.36, 0.5), box(0.12, 0.3, 0.4, 0, -0.38, 0.6)])!, x: 0, y: 1.05, z: 0 },
-      { geo: mergeGeometries([box(0.3, 0.32, 0.46), box(0.24, 0.2, 0.16, 0, -0.08, 0.28), box(0.04, 0.2, 0.04, 0.12, 0.24, -0.1), box(0.04, 0.2, 0.04, -0.12, 0.24, -0.1)])!, x: 0, y: 1.2, z: 0.98 },
-      ...[[0.2, 0.6], [-0.2, 0.6], [0.2, -0.6], [-0.2, -0.6]].map(([x, z]) => ({ geo: leg(0.13, 0.78), x, y: 0.8, z, leg: true })),
-      { geo: box(0.05, 0.6, 0.05, 0, -0.3, 0), x: 0, y: 1.3, z: -0.8, tail: true },
-    ];
+    case 'cow': {
+      // An Indian street cow (zebu): deep body with black-and-white patches (vertex colours,
+      // tinted by the instance colour), a hump over the shoulders, a dewlap, a long narrow face
+      // with a pale muzzle, horns curving up and out, floppy ears, thin legs with dark hooves,
+      // a long tail with a dark tuft.
+      const patches = (x: number, y: number, z: number): number => {
+        const s = Math.sin(x * 7.3 + 1.1) * Math.sin(y * 6.1 + z * 4.7) + Math.sin(z * 5.3 - x * 2.9 + 0.6) * 0.8;
+        return s > 0.35 ? 0.09 : 1;
+      };
+      const body = paint(mergeGeometries([
+        segBox(0.64, 0.74, 1.7, 4, 4, 10),
+        segBox(0.36, 0.3, 0.36, 2, 2, 2, 0, 0.47, 0.55), // hump
+        segBox(0.14, 0.34, 0.46, 1, 2, 2, 0, -0.42, 0.62), // dewlap
+      ])!, (x, y, z) => (y > 0.3 && z > 0.35 ? 0.92 : patches(x, y, z)));
+      const head = paint(mergeGeometries([
+        segBox(0.22, 0.24, 0.28, 2, 2, 2, 0, 0, 0.05), // neck end / poll
+        segBox(0.2, 0.22, 0.42, 2, 2, 3, 0, -0.1, 0.32).rotateX(0.55), // long face, angled down
+        segBox(0.17, 0.14, 0.12, 1, 1, 1, 0, -0.33, 0.5), // muzzle
+        new THREE.ConeGeometry(0.04, 0.32, 5).rotateZ(-0.7).translate(0.15, 0.2, -0.02).toNonIndexed(), // horns
+        new THREE.ConeGeometry(0.04, 0.32, 5).rotateZ(0.7).translate(-0.15, 0.2, -0.02).toNonIndexed(),
+        segBox(0.18, 0.05, 0.09, 1, 1, 1, 0.19, 0.02, 0.06).rotateZ(-0.3), // ears
+        segBox(0.18, 0.05, 0.09, 1, 1, 1, -0.19, 0.02, 0.06).rotateZ(0.3),
+      ].map((g) => g.index ? g.toNonIndexed() : g))!, (x, y, z) => (y > 0.1 && Math.abs(x) > 0.08 && z < 0.1 ? 0.75 : z > 0.42 && y < -0.24 ? 0.6 : Math.abs(x) < 0.05 && z > 0.2 && y > -0.2 ? 1 : patches(x * 2, y, z + 3) < 0.5 ? 0.12 : 1));
+      const cowLeg = paint(leg(0.1, 0.86).toNonIndexed(), (_x, y) => (y < -0.74 ? 0.1 : 1));
+      const tail = paint(mergeGeometries([box(0.035, 0.72, 0.035, 0, -0.36, 0), box(0.08, 0.16, 0.08, 0, -0.76, 0)])!, (_x, y) => (y < -0.66 ? 0.1 : 1));
+      return [
+        { geo: body, x: 0, y: 1.12, z: 0 },
+        { geo: head, x: 0, y: 1.42, z: 0.9 },
+        ...[[0.2, 0.62], [-0.2, 0.62], [0.2, -0.64], [-0.2, -0.64]].map(([x, z]) => ({ geo: cowLeg, x, y: 0.86, z, leg: true })),
+        { geo: tail, x: 0, y: 1.4, z: -0.85, tail: true },
+      ];
+    }
   }
 }
 
 export class Animals {
   readonly list: Stray[] = [];
   private bodies = {} as Record<Species, Body>;
-  private material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
+  private material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, vertexColors: true });
   private budget: Record<Species, number>;
   private senses: Senses = { playerX: 0, playerZ: 0, playerSpeed: 0, carDist: Infinity, carX: 0, carZ: 0, noiseX: 0, noiseZ: 0, noiseAge: 99, leaderX: 0, leaderZ: 0 };
   private noiseT = -99;
@@ -94,13 +136,27 @@ export class Animals {
   private time = 0;
   /** debug: spawned on request, kept until far away even over the budget */
   enabled = true;
+  /** Indian cities: strays spawn where they live (ledges, stalls, garbage, under cars) and some doze */
+  private indian: boolean;
+  private seeded = false;
+  private spotCache = new Map<SpotKind, StreetSpot[]>();
+  private spotsOf(kind: SpotKind): StreetSpot[] {
+    let l = this.spotCache.get(kind);
+    if (!l) {
+      l = (this.ctx.city.india?.spots ?? []).filter((s) => s.kind === kind);
+      this.spotCache.set(kind, l);
+    }
+    return l;
+  }
 
   constructor(private ctx: GameContext) {
     const th = ctx.theme;
     this.budget = animalBudget(th?.animals ?? { dog: 2, cat: 1, rat: 1, cow: 0 }, ctx.layout.size);
+    this.indian = th?.country === 'india';
     for (const k of SPECIES) {
       const parts = bodyDefs(k);
       const meshes = parts.map((p) => {
+        if (!p.geo.attributes.color) paint(p.geo, () => 1);
         p.geo.computeVertexNormals();
         const mesh = new THREE.InstancedMesh(p.geo, this.material, CAPS[k]);
         mesh.castShadow = k === 'cow' || k === 'dog';
@@ -199,6 +255,98 @@ export class Animals {
     return null;
   }
 
+  /** Spawn one animal lying about (optionally up on a ledge). */
+  spawnLounging(kind: Species, x: number, z: number, perchY = 0, leader = -1): number {
+    const i = this.spawn(kind, x, z, leader);
+    if (i < 0) return i;
+    const a = this.list[i];
+    a.lounge = true;
+    a.perchY = perchY;
+    if (perchY > 0) a.y = a.py = perchY;
+    return i;
+  }
+
+  /** a random element of `pts` within [min, max] m of (px, pz), or null */
+  private near<T extends { x: number; z: number }>(pts: readonly T[], px: number, pz: number, min: number, max: number): T | null {
+    if (!pts.length) return null;
+    for (let t = 0; t < 14; t++) {
+      const p = pts[Math.floor(Math.random() * pts.length)];
+      const d = Math.hypot(p.x - px, p.z - pz);
+      if (d >= min && d <= max) return p;
+    }
+    // fall back to a scan (cheap enough a few times a second)
+    for (const p of pts) {
+      const d = Math.hypot(p.x - px, p.z - pz);
+      if (d >= min && d <= max && Math.random() < 0.3) return p;
+    }
+    return null;
+  }
+
+  /** parked, empty cars near the player (dogs sleep under them) */
+  private parkedNear(px: number, pz: number, min: number, max: number): { x: number; z: number; yaw: number } | null {
+    for (const v of this.ctx.vehicles.list) {
+      if (v.driver !== 'none' || Math.abs(v.speed) > 0.1 || v.cfg.bike || v.cfg.heli || v.cfg.boat) continue;
+      const d = Math.hypot(v.position.x - px, v.position.z - pz);
+      if (d >= min && d <= max && Math.random() < 0.5) return { x: v.position.x, z: v.position.z, yaw: 0 };
+    }
+    return null;
+  }
+
+  /**
+   * Indian cities: make the strays obvious right away. A pack dozing on the footpath ahead, dogs
+   * under a parked car, a cat up on an awning, a cow standing in the road, all within ~25 m.
+   */
+  private seedAround(px: number, pz: number): void {
+    const india = this.ctx.city.india;
+    const yaw = this.ctx.cameraRig?.yaw ?? 0;
+    const fx = Math.sin(yaw), fz = Math.cos(yaw);
+    const fp = this.sidewalkPoint(px + fx * 12, pz + fz * 12, 0, 14) ?? { x: px + fx * 9, z: pz + fz * 9 };
+    const lead = this.spawnLounging('dog', fp.x, fp.z);
+    for (let k = 0; k < 2; k++) this.spawnLounging('dog', fp.x + (Math.random() - 0.5) * 2.5, fp.z + (Math.random() - 0.5) * 2.5, 0, lead);
+    const car = this.parkedNear(px, pz, 4, 30);
+    if (car) this.spawnLounging('dog', car.x, car.z);
+    const perch = india ? this.near(india.perches, px, pz, 5, 28) : null;
+    if (perch) this.spawnLounging('cat', perch.x, perch.z, perch.y + 0.02);
+    else this.spawn('cat', px - fx * 5 + fz * 3, pz - fz * 5 - fx * 3);
+    const road = this.roadPoint(px, pz, 12, 30);
+    if (road) this.spawn('cow', road.x, road.z);
+    const stall = india ? this.near(this.spotsOf('stall'), px, pz, 10, 45) : null;
+    if (stall) this.spawn('cow', stall.x + 1.5, stall.z + 1.5);
+  }
+
+  /** one spawn per tick, at the kind of place each species likes (see animalLogic.preferredHaunt) */
+  private spawnIndian(px: number, pz: number, night: number): void {
+    const india = this.ctx.city.india;
+    for (const k of SPECIES) {
+      const want = k === 'rat' && night < 0.4 ? 0 : this.budget[k];
+      if (this.countOf(k) >= want) continue;
+      const haunt = preferredHaunt(k, Math.random(), night);
+      const lounge = Math.random() < loungeChance(k, night);
+      let pt: { x: number; z: number; y?: number } | null = null;
+      if (haunt === 'perch' && india) pt = this.near(india.perches, px, pz, 8, 45);
+      else if (haunt === 'garbage' && india) pt = this.near(this.spotsOf('garbage'), px, pz, 8, 50);
+      else if (haunt === 'stall' && india) pt = this.near(this.spotsOf('stall'), px, pz, 12, 60);
+      else if (haunt === 'parkedCar') pt = this.parkedNear(px, pz, 10, 60);
+      else if (haunt === 'road') pt = this.roadPoint(px, pz, 15, 70);
+      if (!pt) pt = this.sidewalkPoint(px, pz, 10, 60);
+      if (!pt) continue;
+      const ox = haunt === 'stall' || haunt === 'garbage' ? (Math.random() - 0.5) * 2.5 : 0;
+      const oz = haunt === 'stall' || haunt === 'garbage' ? (Math.random() - 0.5) * 2.5 : 0;
+      if (k === 'dog' && haunt !== 'parkedCar') {
+        const n = Math.min(1 + Math.floor(Math.random() * 3), this.budget.dog - this.countOf('dog'));
+        const lead = lounge ? this.spawnLounging('dog', pt.x, pt.z) : this.spawn('dog', pt.x, pt.z);
+        for (let j = 1; j < n && lead >= 0; j++) {
+          const x = pt.x + (Math.random() - 0.5) * 3, z = pt.z + (Math.random() - 0.5) * 3;
+          if (lounge) this.spawnLounging('dog', x, z, 0, lead);
+          else this.spawn('dog', x, z, lead);
+        }
+      } else if (haunt === 'perch' && pt.y !== undefined) this.spawnLounging(k, pt.x, pt.z, pt.y + 0.02);
+      else if (lounge) this.spawnLounging(k, pt.x + ox, pt.z + oz);
+      else this.spawn(k, pt.x + ox, pt.z + oz);
+      return;
+    }
+  }
+
   /** a point near the edge of a road (cows like the road) */
   private roadPoint(px: number, pz: number, min: number, max: number): { x: number; z: number } | null {
     const L = this.ctx.layout;
@@ -224,7 +372,14 @@ export class Animals {
     const night = ctx.env?.night ?? 0;
     // population
     this.spawnTimer -= dt;
-    if (this.spawnTimer <= 0 && this.enabled && !ctx.interiors.inside) {
+    if (this.indian && this.enabled && !this.seeded && !ctx.interiors.inside) {
+      this.seeded = true;
+      this.seedAround(pp.x, pp.z);
+    }
+    if (this.spawnTimer <= 0 && this.enabled && !ctx.interiors.inside && this.indian) {
+      this.spawnTimer = 0.35;
+      this.spawnIndian(pp.x, pp.z, night);
+    } else if (this.spawnTimer <= 0 && this.enabled && !ctx.interiors.inside) {
       this.spawnTimer = 1.2;
       const want = (k: Species) => (k === 'rat' && night < 0.4 ? 0 : this.budget[k]);
       for (const k of SPECIES) {
@@ -289,7 +444,7 @@ export class Animals {
         a.x = a.px; a.z = a.pz;
         a.tx = a.homeX; a.tz = a.homeZ;
       }
-      a.y = this.groundAt(a.x, a.z);
+      a.y = a.perchY > 0 ? a.perchY : this.groundAt(a.x, a.z);
       a.phase += dt * (a.speed > 0.05 ? 3 + a.speed * 2.2 : 0);
     }
     this.carHits();
@@ -386,7 +541,8 @@ export class Animals {
         const down = a.mode === 'down' && a.vy === 0 ? 1 : 0;
         _e.set(a.tumble, a.pyaw + dyaw * alpha, down * Math.PI / 2, 'YXZ');
         _q.setFromEuler(_e);
-        _base.compose(_p.set(x, y + down * 0.15, z), _q, _one);
+        const lie = a.lounge && !down ? LIE_DROP[k] : 0;
+        _base.compose(_p.set(x, y + down * 0.15 - lie, z), _q, _one);
         const swing = Math.sin(a.phase) * Math.min(0.7, a.speed * 0.25 + (a.speed > 0 ? 0.25 : 0));
         let legIdx = 0;
         for (let pi = 0; pi < body.parts.length; pi++) {
@@ -394,7 +550,7 @@ export class Animals {
           let rx = 0;
           if (p.leg) {
             // diagonal pairs move together (trot)
-            rx = (legIdx === 0 || legIdx === 3 ? 1 : -1) * swing;
+            rx = lie ? (legIdx < 2 ? -1.35 : 1.35) : (legIdx === 0 || legIdx === 3 ? 1 : -1) * swing; // lying: legs folded fore and aft
             legIdx++;
           } else if (p.tail) {
             rx = k === 'cow' ? Math.sin(this.time * 2 + a.phase) * 0.2 : -0.6 + Math.sin(this.time * (a.mode === 'chase' ? 14 : 4) + a.phase) * 0.25;

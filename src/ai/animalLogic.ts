@@ -52,6 +52,10 @@ export interface Animal {
   voiceCd: number;
   /** cooldown after a chase so a dog doesn't chase forever */
   chaseCd: number;
+  /** lying about (dogs on the footpath and under cars, cats on ledges, a cow in the road) until disturbed */
+  lounge: boolean;
+  /** sitting up on a ledge at this height (m above the road), 0 = on the ground */
+  perchY: number;
 }
 
 export interface Senses {
@@ -69,7 +73,7 @@ export interface Senses {
 export type AnimalEvent = 'bark' | 'meow' | 'moo' | 'squeak' | null;
 
 export function createAnimal(kind: Species, x: number, z: number, leader = -1): Animal {
-  return { kind, x, z, yaw: 0, mode: 'idle', speed: 0, timer: 0.5, tx: x, tz: z, homeX: x, homeZ: z, leader, voiceCd: 2, chaseCd: 0 };
+  return { kind, x, z, yaw: 0, mode: 'idle', speed: 0, timer: 0.5, tx: x, tz: z, homeX: x, homeZ: z, leader, voiceCd: 2, chaseCd: 0, lounge: false, perchY: 0 };
 }
 
 function fleeFrom(a: Animal, fx: number, fz: number, time: number, r: () => number): void {
@@ -106,6 +110,19 @@ export function animalStep(a: Animal, s: Senses, dt: number, r: () => number): A
     return null;
   }
   const dPlayer = Math.hypot(a.x - s.playerX, a.z - s.playerZ);
+  if (a.lounge) {
+    a.speed = 0;
+    if (!loungeDisturbed(a, s, dPlayer)) {
+      // a lazy grumble at someone walking right past
+      if (a.kind === 'dog' && dPlayer < 4 && s.playerSpeed >= 0 && a.voiceCd <= 0 && r() < 0.01) { ev = 'bark'; a.voiceCd = 5; }
+      if (a.kind === 'cat' && dPlayer < 6 && a.voiceCd <= 0 && r() < 0.004) { ev = 'meow'; a.voiceCd = 8; }
+      return ev;
+    }
+    // up and off (a cat jumps down from its ledge)
+    a.lounge = false;
+    a.perchY = 0;
+    a.homeX = a.x; a.homeZ = a.z;
+  }
   // threats, most urgent first
   if (s.noiseAge < 0.2 && Math.hypot(a.x - s.noiseX, a.z - s.noiseZ) < def.noiseRadius && a.mode !== 'flee') {
     fleeFrom(a, s.noiseX, s.noiseZ, a.kind === 'cow' ? 4 : 3 + r() * 2, r);
@@ -190,12 +207,52 @@ export function animalStep(a: Animal, s: Senses, dt: number, r: () => number): A
   return ev;
 }
 
+/**
+ * Does something wake a lounging animal? Gunshots nearby, a car right on top of it, or the
+ * player: running close by, or (for cats and rats) just walking up to it. A cow lying in the
+ * road ignores cars (traffic goes round her) and only gets up for gunfire.
+ */
+export function loungeDisturbed(a: Animal, s: Senses, dPlayer: number): boolean {
+  const def = SPECIES_DEF[a.kind];
+  if (s.noiseAge < 0.2 && Math.hypot(a.x - s.noiseX, a.z - s.noiseZ) < def.noiseRadius * 0.8) return true;
+  if (a.kind === 'cow') return false;
+  if (def.carRadius > 0 && s.carDist < def.carRadius * 0.5 && a.perchY === 0) return true;
+  if (s.playerSpeed < 0) return false; // the player is in a vehicle: handled by carDist
+  if (s.playerSpeed > RUN_SPEED && dPlayer < 5) return true;
+  if (def.shyRadius > 0 && dPlayer < def.shyRadius * (a.perchY > 0 ? 0.4 : 0.7)) return true;
+  return dPlayer < 1.2;
+}
+
 /** A car hit: light animals are knocked flying (and get up later), a cow stays put. */
 export function knockDown(a: Animal): number {
   a.mode = 'down';
+  a.lounge = false;
+  a.perchY = 0;
   a.timer = a.kind === 'cow' ? 1.2 : 2 + (a.kind === 'dog' ? 1.5 : 0.5);
   a.speed = 0;
   return a.timer;
+}
+
+export type Haunt = 'footpath' | 'parkedCar' | 'perch' | 'stall' | 'garbage' | 'road';
+
+/**
+ * Where a stray of this kind turns up (Indian cities), for a roll r in [0,1): dogs doze on the
+ * footpath and under parked cars and hang round food stalls; cats sit on ledges and awnings and
+ * near the stalls; rats come out at the garbage; cows stand at the markets and in the road.
+ */
+export function preferredHaunt(kind: Species, r: number, night: number): Haunt {
+  switch (kind) {
+    case 'dog': return r < 0.45 ? 'footpath' : r < 0.7 ? 'parkedCar' : r < 0.9 ? 'stall' : 'garbage';
+    case 'cat': return r < 0.55 ? 'perch' : r < 0.85 ? 'stall' : 'garbage';
+    case 'rat': return night > 0.3 || r < 0.2 ? 'garbage' : 'footpath';
+    case 'cow': return r < 0.4 ? 'stall' : r < 0.55 ? 'garbage' : 'road';
+  }
+}
+
+/** Chance a newly placed stray is lying about (more in the midday heat and at night). */
+export function loungeChance(kind: Species, night: number): number {
+  const base = kind === 'dog' ? 0.55 : kind === 'cat' ? 0.5 : kind === 'cow' ? 0.25 : 0;
+  return Math.min(0.9, base + night * 0.2);
 }
 
 /** How many of each species to keep around: theme density (per km²) × the city's area. */
