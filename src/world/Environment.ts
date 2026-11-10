@@ -95,6 +95,9 @@ export class Environment {
   /** One real light for the player's car headlights (always in the scene; intensity 0 by day). */
   private headlight = new THREE.SpotLight(0xfff0d0, 0, 60, 0.55, 0.5, 1.2);
 
+  /** set once per launch from assetTier() */
+  static hdrSky = true;
+
   constructor(private ctx: GameContext) {
     const scene = ctx.scene;
     this.sun = new THREE.DirectionalLight(0xffffff, 3);
@@ -134,7 +137,8 @@ export class Environment {
     // Separate scene with the same sky material, used to bake the reflection environment.
     this.envScene.add(new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), this.skyMat));
     if (ctx.quality.envReflections) this.pmrem = new THREE.PMREMGenerator(ctx.renderer);
-    new RGBELoader().load(`${import.meta.env.BASE_URL}textures/sky_1k.hdr`, (tex) => {
+    // the photographic sky is skipped on light devices / slow connections (procedural sky only)
+    if (Environment.hdrSky) new RGBELoader().load(`${import.meta.env.BASE_URL}textures/sky_1k.hdr`, (tex) => {
       if (this.disposed) {
         tex.dispose();
         return;

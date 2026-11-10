@@ -15,3 +15,4 @@ The originals were resized and re-compressed (color 1K, normal 512, roughness 25
 ## Fonts
 
 Sign fonts (Noto Sans Devanagari, Noto Sans Kannada; SIL OFL 1.1) are listed in `public/fonts/CREDITS.md`.
+- `half/*_c.jpg`: 512 px downscales of the colour maps above (same CC0 sources), used on weak devices / slow connections.

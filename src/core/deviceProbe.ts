@@ -87,3 +87,31 @@ export class DynamicRes {
     return false;
   }
 }
+
+/** Network hints (Network Information API; Chromium only, absent elsewhere). */
+export interface NetInfo {
+  saveData: boolean;
+  /** 'slow-2g' | '2g' | '3g' | '4g', or null when unknown */
+  effectiveType: string | null;
+}
+
+export function probeNet(): NetInfo {
+  const c = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  return { saveData: !!c?.saveData, effectiveType: typeof c?.effectiveType === 'string' ? c.effectiveType : null };
+}
+
+export interface AssetTier {
+  /** 'half' = 512 px colour maps (a quarter of the download) */
+  textures: 'full' | 'half';
+  /** the 1 MB photographic sky (otherwise the procedural sky only) */
+  hdrSky: boolean;
+  /** download the game in the background while the title screen is up */
+  prefetch: boolean;
+}
+
+/** What to download for this device and connection. Pure, unit tested. */
+export function assetTier(q: Quality, net: NetInfo): AssetTier {
+  const slow = net.saveData || net.effectiveType === 'slow-2g' || net.effectiveType === '2g' || net.effectiveType === '3g';
+  const light = q === 'low' || slow;
+  return { textures: light ? 'half' : 'full', hdrSky: !light, prefetch: !net.saveData && net.effectiveType !== 'slow-2g' && net.effectiveType !== '2g' };
+}

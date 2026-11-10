@@ -6,7 +6,8 @@ import { Input } from './core/Input';
 import { Physics } from './core/Physics';
 import { QUALITY_PROFILES, saveSettings, safeStorage, type Settings } from './core/Settings';
 import { Debug } from './core/Debug';
-import { DynamicRes } from './core/deviceProbe';
+import { assetTier, DynamicRes, probeNet } from './core/deviceProbe';
+import { setTextureTier } from './world/textures';
 import { onIsland, onPier } from './world/harborLogic';
 import { generateCity, districtAt, insideBuilding, nearestNode, type DistrictId } from './world/CityGen';
 import { City } from './world/City';
@@ -118,6 +119,10 @@ export class Game {
     progress(0.05, 'Starting physics');
     const physics = await Physics.create();
     const quality = QUALITY_PROFILES[opts.settings.quality];
+    // what to download for this device / connection (half-size textures, no photo sky on weak ones)
+    const tier = assetTier(opts.settings.quality, probeNet());
+    setTextureTier(tier.textures);
+    Environment.hdrSky = tier.hdrSky;
 
     const renderer = new THREE.WebGLRenderer({ antialias: opts.settings.quality !== 'low', powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality.pixelRatio));

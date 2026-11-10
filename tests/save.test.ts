@@ -133,3 +133,14 @@ describe('graphics auto-detect', () => {
     expect(r.scale).toBe(r.min);
   });
 });
+
+import { assetTier } from '../src/core/deviceProbe';
+describe('asset tier', () => {
+  it('weak devices and slow connections get light assets; Data Saver skips prefetch', () => {
+    expect(assetTier('high', { saveData: false, effectiveType: '4g' })).toEqual({ textures: 'full', hdrSky: true, prefetch: true });
+    expect(assetTier('low', { saveData: false, effectiveType: '4g' })).toMatchObject({ textures: 'half', hdrSky: false, prefetch: true });
+    expect(assetTier('high', { saveData: false, effectiveType: '3g' })).toMatchObject({ textures: 'half', hdrSky: false });
+    expect(assetTier('medium', { saveData: true, effectiveType: null }).prefetch).toBe(false);
+    expect(assetTier('medium', { saveData: false, effectiveType: null }).textures).toBe('full');
+  });
+});

@@ -21,7 +21,7 @@ const KEYMAP: Record<string, Action> = {
   Digit0: 'weapon0', Digit1: 'weapon1', Digit2: 'weapon2', Digit3: 'weapon3', Digit4: 'weapon4', Digit5: 'weapon5', KeyQ: 'nextWeapon',
   KeyH: 'horn',
   Escape: 'pause', KeyP: 'pause',
-  F3: 'debug', Backquote: 'debug',
+  F3: 'debug',
   KeyV: 'camera',
   KeyM: 'map',
   KeyO: 'photo',

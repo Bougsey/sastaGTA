@@ -5,7 +5,7 @@
 import './style.css';
 import './ui/travel.css';
 import { loadSettings, resolveQuality, safeStorage } from './core/Settings';
-import { detectQuality, probeDevice } from './core/deviceProbe';
+import { assetTier, detectQuality, probeDevice, probeNet } from './core/deviceProbe';
 import { SaveSystem, type SaveData } from './save/SaveSystem';
 import { CITIES, type CityId } from './world/theme';
 import type { ArrivalKind } from './world/travelLogic';
@@ -147,6 +147,7 @@ async function launch(useSave: boolean, trip?: { save: SaveData; how: ArrivalKin
       },
       online,
       onProgress: (p, l) => {
+        performance.mark(`load:${l}`); // load-stage timings (DevTools Performance panel)
         bar.style.width = `${Math.round(p * 100)}%`;
         label.textContent = l;
       },
@@ -191,3 +192,23 @@ cloudBtn.addEventListener('click', () => {
 });
 refreshTitle();
 if (autostart) void launch(false);
+else prefetchGame();
+
+/**
+ * While the player looks at the title screen, quietly download the game (code, physics engine,
+ * textures) so pressing Play is near-instant. Skipped on Data Saver / 2G.
+ */
+function prefetchGame(): void {
+  const tier = assetTier(resolveQuality(loadSettings(), detectQuality(probeDevice())).quality, probeNet());
+  if (!tier.prefetch) return;
+  const idle = (fn: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(fn, { timeout: 3000 }) : setTimeout(fn, 1200));
+  idle(() => {
+    void import('./Game').catch(() => {});
+    void import('@dimforge/rapier3d-compat').catch(() => {});
+    const base = `${import.meta.env.BASE_URL}textures/`;
+    const dir = tier.textures === 'half' ? 'half/' : '';
+    const files = ['asphalt', 'paving', 'brick', 'roof', 'grass', 'concrete'].flatMap((n) => [`${dir}${n}_c.jpg`, `${n}_n.jpg`, `${n}_r.jpg`]);
+    if (tier.hdrSky) files.push('sky_1k.hdr');
+    for (const f of files) void fetch(base + f, { priority: 'low' } as RequestInit).catch(() => {});
+  });
+}

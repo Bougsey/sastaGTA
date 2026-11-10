@@ -16,6 +16,11 @@ export interface PBRSet {
 const loader = new THREE.TextureLoader();
 const cache = new Map<SurfaceName, PBRSet>();
 const base = `${import.meta.env.BASE_URL}textures/`;
+/** 'half' = 512 px colour maps for weak devices / slow connections (see assetTier) */
+let colorDir = '';
+export function setTextureTier(tier: 'full' | 'half'): void {
+  colorDir = tier === 'half' ? 'half/' : '';
+}
 
 function load(url: string, srgb: boolean, anisotropy: number): THREE.Texture {
   const t = loader.load(url);
@@ -30,7 +35,7 @@ export function surface(name: SurfaceName, anisotropy = 8): PBRSet {
   let s = cache.get(name);
   if (!s) {
     s = {
-      map: load(`${base}${name}_c.jpg`, true, anisotropy),
+      map: load(`${base}${colorDir}${name}_c.jpg`, true, anisotropy),
       normalMap: load(`${base}${name}_n.jpg`, false, anisotropy),
       roughnessMap: load(`${base}${name}_r.jpg`, false, 1),
     };

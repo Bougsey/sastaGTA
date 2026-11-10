@@ -12,6 +12,7 @@ import type { InteriorAction } from '../world/Interiors';
 import { dryPoint, inSea, SWIM_Y, WATER_Y } from '../world/harborLogic';
 import { absorbDamage } from '../combat/armorLogic';
 import { canOpenChute, CHUTE_GLIDE, chuteVelY, dropHeight, fallDamage, FALL_STAGGER_HEIGHT } from './fallLogic';
+import { canClimb, climbDuration, climbPath, CLIMB_MAX, CLIMB_REACH } from './climbLogic';
 
 const HALF_H = 0.5;
 const RADIUS = 0.36;
@@ -19,7 +20,7 @@ const FOOT_OFFSET = HALF_H + RADIUS; // body center -> feet
 const WALK = 3.4;
 const RUN = 7.0;
 const AIM_WALK = 2.3;
-const JUMP = 5.2;
+const JUMP = 5.6;
 const GRAVITY = 20;
 const ENTER_RADIUS = 3.6;
 const SWIM = 2.2;
@@ -106,6 +107,8 @@ export class Player {
   private walkPhase = 0;
   private enterFrom = new THREE.Vector3();
   private stepTimer = 0;
+  /** ledge climb in progress (see tryClimb) */
+  private readonly climb = { active: false, t: 0, dur: 0.4, from: new THREE.Vector3(), to: new THREE.Vector3() };
   private exitSideVal = 1;
 
   constructor(private ctx: GameContext, x: number, z: number, yaw: number) {
@@ -215,6 +218,10 @@ export class Player {
     const ctx = this.ctx;
     const input = ctx.input;
     this.collider.setEnabled(true);
+    if (this.climb.active) {
+      this.updateClimb(dt);
+      return;
+    }
     const camYaw = ctx.cameraRig.yaw;
     const mx = input.moveX, my = input.moveY;
     // in the sea? (feet below the surface, out in open water)
@@ -261,7 +268,7 @@ export class Player {
     } else if (this.grounded) {
       this.velY = -1;
       if (this.chute) this.packChute();
-      if (input.consume('jump') && this.stagger <= 0) {
+      if (input.consume('jump') && this.stagger <= 0 && !this.tryClimb()) {
         this.velY = JUMP;
         this.grounded = false;
       }
@@ -654,6 +661,54 @@ export class Player {
     v.driver = 'none';
     this.vehicle = null;
     this.teleport(_v.x, _v.z, _v.y);
+  }
+
+  /**
+   * Space facing a ledge (car roof, wall, counter) up to CLIMB_MAX high: pull yourself up.
+   * Two rays: forward at chest height finds the wall, then down from above it finds the top.
+   */
+  private tryClimb(): boolean {
+    const p = this.currPos;
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+    const mask = groups(G.ALL, G.STATIC | G.VEHICLE);
+    const wall = this.ctx.physics.castRay(p.x, p.y + 0.75, p.z, fx, 0, fz, CLIMB_REACH + RADIUS, mask);
+    if (wall < 0) return false;
+    const ahead = wall + RADIUS + 0.15;
+    const tx = p.x + fx * ahead, tz = p.z + fz * ahead;
+    const top0 = p.y + CLIMB_MAX + 0.4;
+    const down = this.ctx.physics.castRay(tx, top0, tz, 0, -1, 0, CLIMB_MAX + 0.4, mask);
+    if (down <= 0) return false; // no top (or starts inside something taller)
+    const topY = top0 - down;
+    const h = topY - p.y;
+    if (!canClimb(h)) return false;
+    // room to stand up there (nothing at head height above the ledge)
+    if (this.ctx.physics.castRay(tx, topY + 0.1, tz, 0, 1, 0, 1.7, mask) >= 0) return false;
+    this.climb.active = true;
+    this.climb.t = 0;
+    this.climb.dur = climbDuration(h);
+    this.climb.from.copy(p);
+    this.climb.to.set(tx, topY + 0.02, tz);
+    this.velY = 0;
+    this.ctx.audio.footstep(p, true);
+    return true;
+  }
+
+  private updateClimb(dt: number): void {
+    const c = this.climb;
+    c.t += dt / c.dur;
+    const k = climbPath(c.t);
+    this.currPos.set(
+      c.from.x + (c.to.x - c.from.x) * k.fwd,
+      c.from.y + (c.to.y - c.from.y) * k.up,
+      c.from.z + (c.to.z - c.from.z) * k.fwd,
+    );
+    this.body.setNextKinematicTranslation({ x: this.currPos.x, y: this.currPos.y + FOOT_OFFSET, z: this.currPos.z });
+    this.moveSpeed = 0;
+    if (c.t >= 1) {
+      c.active = false;
+      this.grounded = true;
+      this.velY = 0;
+    }
   }
 
   /** Teleport feet to (x, y, z). Fixed-step only. */

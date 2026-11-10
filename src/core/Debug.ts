@@ -9,7 +9,7 @@ import { CITIES, type CityId } from '../world/theme';
 
 /**
  * Dev-only debug overlay: FPS/perf counters, feature toggles, spawners.
- * Enabled in dev builds (F3 / backtick) or with ?debug=1 in any build.
+ * Enabled in dev builds (F3) or with ?debug=1 in any build.
  */
 export class Debug {
   readonly root: HTMLDivElement;
