@@ -125,11 +125,15 @@ export class Properties {
       canvas.height = 128;
       const tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
-      const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.35, roughness: 0.8, side: THREE.DoubleSide });
-      const board = new THREE.Mesh(boardGeo, mat);
-      board.position.set(s.sign.x, s.sign.y + 1.75, s.sign.z);
-      board.rotation.y = s.sign.yaw;
-      this.group.add(post, board);
+      const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.12, roughness: 0.8 });
+      // two single-sided boards back to back, so the text reads correctly from both sides
+      for (const flip of [0, Math.PI]) {
+        const board = new THREE.Mesh(boardGeo, mat);
+        board.position.set(s.sign.x, s.sign.y + 1.75, s.sign.z);
+        board.rotation.y = s.sign.yaw + flip;
+        this.group.add(board);
+      }
+      this.group.add(post);
       this.disposables.push(tex, mat);
       this.signs.set(s.id, { tex, canvas });
       const blip: Blip = { x: s.door.x, z: s.door.z, color: SALE_COLOR };
