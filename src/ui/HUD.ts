@@ -5,6 +5,7 @@ import { cityFeatures, districtName } from '../world/themeHelpers';
 import { airportLayout, ferryLayout } from '../world/airportLogic';
 import { escapeTime, MAX_STARS, searchRadius } from '../ai/wanted';
 import { MELEE } from '../combat/meleeLogic';
+import { formatMoney } from '../world/travelLogic';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent: HTMLElement, html = ''): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -31,6 +32,7 @@ export class HUD {
   private evadeLabel: HTMLSpanElement;
   private evadeFill: HTMLDivElement;
   private lastCoins = -1;
+  private lastMoney = NaN;
   private health: HTMLDivElement;
   private healthFill: HTMLDivElement;
   private armorBar: HTMLDivElement;
@@ -315,7 +317,10 @@ export class HUD {
       this.evadeFill.style.width = `${Math.min(100, (ctx.wanted.unseenTime / escapeTime(stars)) * 100)}%`;
       this.evadeLabel.textContent = out ? 'LOSING THEM ×2' : 'HIDING: get out of the red zone';
     }
-    this.money.textContent = `$${player.money.toLocaleString()}`;
+    if (player.money !== this.lastMoney) {
+      this.lastMoney = player.money;
+      this.money.textContent = formatMoney(player.money, ctx.theme.country);
+    }
     if (player.coins !== this.lastCoins) {
       if (this.lastCoins >= 0 && player.coins > this.lastCoins) {
         this.coins.classList.remove('pop');
