@@ -43,6 +43,7 @@ import { Helipads } from './world/Helipads';
 import { StreetProps } from './world/StreetProps';
 import { Garage } from './world/Garage';
 import { HarborSystem } from './world/HarborSystem';
+import { CITIES } from './world/theme';
 import { StuntPark } from './world/StuntPark';
 import { Emergency } from './ai/Emergency';
 import { StreetRaces } from './missions/StreetRaces';
@@ -122,7 +123,7 @@ export class Game {
       settings: opts.settings,
       wanted: createWanted(),
       debug: { godMode: false, infiniteAmmo: false, physicsLines: false, freezeTime: false, noPolice: false, noIntercept: false },
-      time: 0, alpha: 0, paused: false,
+      time: 0, alpha: 0, paused: false, theme: CITIES.sasta,
       ads: new AdManager(),
     } as unknown as GameContext;
     const game = new Game(container, opts, ctx);

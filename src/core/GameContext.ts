@@ -15,6 +15,7 @@ import type { Helipads } from '../world/Helipads';
 import type { StreetProps } from '../world/StreetProps';
 import type { Garage } from '../world/Garage';
 import type { HarborSystem } from '../world/HarborSystem';
+import type { CityTheme } from '../world/theme';
 import type { StuntPark } from '../world/StuntPark';
 import type { Emergency } from '../ai/Emergency';
 import type { StreetRaces } from '../missions/StreetRaces';
@@ -65,6 +66,8 @@ export interface GameContext {
   settings: Settings;
   quality: QualityProfile;
   layout: CityLayout;
+  /** which city / country is loaded (see world/theme.ts) */
+  theme: CityTheme;
   city: City;
   env: Environment;
   interiors: Interiors;
