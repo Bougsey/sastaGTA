@@ -38,12 +38,12 @@ export function speedTo(v: Vehicle, desired: number): void {
 }
 
 /** Distance to the nearest obstacle ahead (vehicles/walls/player/peds), or Infinity. */
-export function obstacleAhead(ctx: GameContext, v: Vehicle, range: number): number {
+export function obstacleAhead(ctx: GameContext, v: Vehicle, range: number, halfWidth = 0.6): number {
   v.forward(_f);
   const [, , hz] = v.cfg.halfExtents;
   const ox = v.currPos.x + _f.x * (hz + 0.2), oz = v.currPos.z + _f.z * (hz + 0.2);
   let best = Infinity;
-  for (const side of [-0.6, 0.6]) {
+  for (const side of [-halfWidth, halfWidth]) {
     const sx = ox + _f.z * side, sz = oz - _f.x * side;
     const d = ctx.physics.castRay(sx, v.currPos.y, sz, _f.x, 0, _f.z, range, groups(G.ALL, G.STATIC | G.VEHICLE), undefined, v.body);
     if (d >= 0 && d < best) best = d;
@@ -52,7 +52,7 @@ export function obstacleAhead(ctx: GameContext, v: Vehicle, range: number): numb
   _q.copy(v.currQuat).invert();
   const check = (x: number, z: number) => {
     _v.set(x - v.currPos.x, 0, z - v.currPos.z).applyQuaternion(_q);
-    if (_v.z > hz && _v.z < hz + range && Math.abs(_v.x) < 1.6) best = Math.min(best, _v.z - hz);
+    if (_v.z > hz && _v.z < hz + range && Math.abs(_v.x) < halfWidth + 1.0) best = Math.min(best, _v.z - hz);
   };
   const p = ctx.player;
   if (!p.inVehicle && p.mode !== 'dead') check(p.position.x, p.position.z);

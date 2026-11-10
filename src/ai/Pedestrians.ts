@@ -11,6 +11,7 @@ import { blockedDamage, NPC_PUNCH } from '../combat/meleeLogic';
 import { copLook, generateAppearance, type PeoplePool } from '../character/appearance';
 import { EXTRA_KINDS, EXTRA_PART, type ExtraKind } from '../character/extraKinds';
 import { extraGeometry } from '../character/extras';
+import { peakFactor, pedLane } from './indiaTraffic';
 
 type PedState = 'wander' | 'idle' | 'flee' | 'fight' | 'dead';
 const CURB_Y = 0.18;
@@ -59,6 +60,8 @@ export interface Ped {
   seed: number;
   /** soldiers: guard post */
   postX: number; postZ: number; postYaw: number;
+  /** walking line, m in from the block edge (India: some at the kerb or out on the road, < 0) */
+  lane: number;
 }
 
 
@@ -109,6 +112,14 @@ export class Pedestrians {
   private spawnTimer = 0;
   private lastShotsReport = -99;
   copsSeePlayer = false;
+  /** Indian cities: denser, bolder pedestrians who also walk along the road edge */
+  private indian: boolean;
+  /** how many civilians to keep around now */
+  private civTarget(): number {
+    const n = this.ctx.quality.pedCount;
+    if (!this.indian) return n;
+    return Math.min(this.capacity - 14, Math.round(n * 1.15 * peakFactor(this.ctx.env?.timeOfDay ?? 12)));
+  }
   /** extra footprints peds are kept out of (e.g. military base buildings), x/z centre + size */
   readonly obstacles: { x: number; z: number; w: number; d: number }[] = [];
   /** ped the player is talking to (frozen, faces the player); -1 = none */
@@ -117,7 +128,9 @@ export class Pedestrians {
   drawn = 0;
 
   constructor(private ctx: GameContext) {
-    this.capacity = ctx.quality.pedCount + 14;
+    this.indian = ctx.theme?.country === 'india';
+    // Indian streets: more people on foot (scaled by the clock at spawn time, see civTarget)
+    this.capacity = Math.round(ctx.quality.pedCount * (this.indian ? 1.6 : 1)) + 14;
     this.pool = ctx.theme?.people ?? 'us';
     this.material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 });
     const makeMesh = (geo: THREE.BufferGeometry, mat: THREE.Material = this.material) => {
@@ -153,13 +166,13 @@ export class Pedestrians {
       armed: false, brave: false, block: 0, corner: 0, dir: 1, tx: 0, tz: 0, crossing: false, timer: 0, fireCd: 0,
       threatX: 0, threatZ: 0, phase: 0, deadTime: 0, vx: 0, vz: 0, vy: 0, tumble: 0, tumbleVel: 0, roll: 0, hitCd: 0, reportTimer: -1, losTimer: 0, hasLos: false,
       fists: false, flinch: 0, punchT: 0, punchHit: false, punchMove: 0,
-      app: PLAYER_APPEARANCE, visual: null, seed: (Math.random() * 0x7fffffff) | 0, postX: 0, postZ: 0, postYaw: 0,
+      app: PLAYER_APPEARANCE, visual: null, seed: (Math.random() * 0x7fffffff) | 0, postX: 0, postZ: 0, postYaw: 0, lane: 1.75,
     };
   }
 
   // ------------------------------------------------------------ helpers
-  private cornerOf(b: Block, corner: number, out: THREE.Vector3): THREE.Vector3 {
-    const inset = this.ctx.layout.sidewalk / 2;
+  private cornerOf(b: Block, corner: number, out: THREE.Vector3, laneInset = this.ctx.layout.sidewalk / 2): THREE.Vector3 {
+    const inset = laneInset; // India: some walk at the kerb or out on the road edge (negative)
     const xs = corner === 0 || corner === 3 ? b.minX + inset : b.maxX - inset;
     const zs = corner === 0 || corner === 1 ? b.minZ + inset : b.maxZ - inset;
     return out.set(xs, CURB_Y, zs);
@@ -200,8 +213,9 @@ export class Pedestrians {
     p.block = blockIdx;
     p.corner = corner;
     p.dir = Math.random() < 0.5 ? 1 : -1;
-    this.cornerOf(b, corner, _v);
-    const next = this.cornerOf(b, (corner + p.dir + 4) % 4, _v2);
+    if (this.indian) p.lane = pedLane(Math.random(), this.ctx.layout.sidewalk);
+    this.cornerOf(b, corner, _v, p.lane);
+    const next = this.cornerOf(b, (corner + p.dir + 4) % 4, _v2, p.lane);
     const t = Math.random();
     p.x = _v.x + (next.x - _v.x) * t;
     p.z = _v.z + (next.z - _v.z) * t;
@@ -542,10 +556,10 @@ export class Pedestrians {
     // Population management
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
-      this.spawnTimer = 0.5;
+      this.spawnTimer = this.indian ? 0.25 : 0.5;
       let civs = 0;
       for (const p of this.peds) if (p.active && p.role === 'civ') civs++;
-      if (civs < ctx.quality.pedCount && !ctx.interiors.inside) {
+      if (civs < this.civTarget() && !ctx.interiors.inside) {
         // choose a block 35..110 m away, preferably behind the camera
         for (let tries = 0; tries < 8; tries++) {
           const bi = Math.floor(Math.random() * L.blocks.length);
@@ -553,7 +567,7 @@ export class Pedestrians {
           const corner = Math.floor(Math.random() * 4);
           this.cornerOf(b, corner, _v);
           const d = Math.hypot(_v.x - pl.x, _v.z - pl.z);
-          if (d < 30 || d > 110) continue;
+          if (d < (this.indian ? 18 : 30) || d > (this.indian ? 85 : 110)) continue;
           this.spawnCivilian(bi, corner);
           break;
         }
@@ -749,7 +763,7 @@ export class Pedestrians {
     }
     if (p.speed < 0.5) p.speed = 1.3;
     // Stop at the curb if the crossing light is red / cars nearby (simple: avoid crossing in front of fast cars)
-    if (p.crossing && this.carApproaching(p)) {
+    if (p.crossing && this.carApproaching(p, this.indian ? 7 : 20)) {
       return;
     }
     const d = this.moveToward(p, p.tx, p.tz, p.speed, dt);
@@ -757,7 +771,7 @@ export class Pedestrians {
       const b = L.blocks[p.block];
       if (p.crossing) {
         p.crossing = false;
-      } else if (Math.random() < 0.25) {
+      } else if (Math.random() < (this.indian ? 0.5 : 0.25)) {
         // cross to the neighbouring block at this corner
         const c = p.corner;
         const horizontal = Math.random() < 0.5;
@@ -768,7 +782,7 @@ export class Pedestrians {
           const map = horizontal ? [1, 0, 3, 2] : [3, 2, 1, 0];
           p.block = nb;
           p.corner = map[c];
-          this.cornerOf(L.blocks[nb], p.corner, _v);
+          this.cornerOf(L.blocks[nb], p.corner, _v, p.lane);
           p.tx = _v.x;
           p.tz = _v.z;
           p.crossing = true;
@@ -780,17 +794,17 @@ export class Pedestrians {
         p.timer = 1 + Math.random() * 4;
       }
       p.corner = (p.corner + p.dir + 4) % 4;
-      this.cornerOf(L.blocks[p.block], p.corner, _v);
+      this.cornerOf(L.blocks[p.block], p.corner, _v, p.lane);
       p.tx = _v.x;
       p.tz = _v.z;
     }
   }
 
-  private carApproaching(p: Ped): boolean {
+  private carApproaching(p: Ped, range = 20): boolean {
     for (const v of this.ctx.vehicles.list) {
       if (Math.abs(v.speed) < 3) continue;
       const dx = p.x - v.currPos.x, dz = p.z - v.currPos.z;
-      if (dx * dx + dz * dz > 400) continue;
+      if (dx * dx + dz * dz > range * range) continue;
       v.forward(_v);
       if (dx * _v.x + dz * _v.z > 0) return true; // car is heading toward us
     }
@@ -804,7 +818,7 @@ export class Pedestrians {
       p.speed = 1.4;
       p.block = this.nearestBlock(p.x, p.z);
       p.corner = Math.floor(Math.random() * 4);
-      this.cornerOf(this.ctx.layout.blocks[p.block], p.corner, _v);
+      this.cornerOf(this.ctx.layout.blocks[p.block], p.corner, _v, p.lane);
       p.tx = _v.x;
       p.tz = _v.z;
       return;
