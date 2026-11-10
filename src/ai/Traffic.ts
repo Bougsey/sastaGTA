@@ -58,7 +58,7 @@ export class Traffic {
     const x = A.x + fx * len * t - fz * lane;
     const z = A.z + fz * len * t + fx * lane;
     for (const o of this.ctx.vehicles.list) if (Math.hypot(o.position.x - x, o.position.z - z) < 9) return null;
-    // the city's traffic mix (unknown ids fall back to the closest existing config)
+    // the city's traffic mix (autos, scooters, buses in India) (unknown ids fall back to the closest existing config)
     const type = resolveVehicleId(pickTraffic(this.ctx.theme, Math.random()), VEHICLE_CONFIGS);
     const v = this.ctx.vehicles.spawn(type, x, z, Math.atan2(fx, fz));
     v.driver = 'traffic';

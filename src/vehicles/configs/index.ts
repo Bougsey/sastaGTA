@@ -40,7 +40,7 @@ export interface VehicleConfig {
   drive: 'rear' | 'front' | 'all';
   toughness: number;
   /** body styling */
-  body: { color: number; cabinColor: number; cabinLength: number; cabinHeight: number; cabinOffsetZ: number; style: 'sedan' | 'sports' | 'super' | 'muscle' | 'truck' | 'police' | 'heli' | 'bike' | 'boat' };
+  body: { color: number; cabinColor: number; cabinLength: number; cabinHeight: number; cabinOffsetZ: number; style: 'sedan' | 'sports' | 'super' | 'muscle' | 'truck' | 'police' | 'heli' | 'bike' | 'boat' | 'auto' | 'taxi' | 'hatch' | 'scooter' | 'bus' };
   /** present = this is a helicopter (arcade flight model instead of wheels) */
   heli?: HeliConfig;
   /** motorbike: narrow physics base held upright, two visible wheels, leans into turns, throws its rider in a crash */
@@ -225,6 +225,68 @@ VEHICLE_CONFIGS.policeBoat = {
   halfExtents: [1.2, 0.55, 3.2], maxSpeed: 30,
   body: { color: 0x14223a, cabinColor: 0x1b2a3a, cabinLength: 1.2, cabinHeight: 0.7, cabinOffsetZ: 0.3, style: 'boat' },
   boat: { maxSpeed: 30, accel: 8, turnRate: 1.3, grip: 2.6, draft: 0.22, police: true },
+};
+
+// India content kit (original designs, no real makes): a three-wheel autorickshaw, a black-and-yellow
+// cab, a small tall-boy hatchback, a step-through scooter (bike physics) and a single-decker city bus.
+// Liveries per city come from vehicles/liveries.ts.
+VEHICLE_CONFIGS.auto = {
+  ...base,
+  id: 'auto', name: 'Rikshaw Rani',
+  // three wheels drawn (one in front, two at the back) on the usual 4-raycast base; a high centre
+  // of mass on a narrow track makes it lean hard (and tip if you throw it into a turn)
+  halfExtents: [0.66, 0.55, 1.32], mass: 380, comDrop: 0.08,
+  engineForce: 1350, reverseForce: 650, brakeForce: 17, handbrakeForce: 20,
+  maxSpeed: 16, maxSteer: 0.72, steerRate: 3.4, steerSpeedFalloff: 0.4,
+  wheelRadius: 0.22, wheelWidth: 0.12, wheelX: 0.52, wheelFrontZ: 0.98, wheelRearZ: -0.62, wheelY: -0.3,
+  suspensionRest: 0.2, suspensionStiffness: 26, frictionSlip: 2.0, sideFriction: 1.05, downforce: 0.2, yawAssist: 0.6, driftSideFriction: 0.45,
+  drive: 'rear', toughness: 0.5,
+  body: { color: 0x111111, cabinColor: 0xf2c200, cabinLength: 1.3, cabinHeight: 0.9, cabinOffsetZ: -0.2, style: 'auto' },
+};
+VEHICLE_CONFIGS.taxi = {
+  ...base,
+  id: 'taxi', name: 'Kaali-Peeli Cab',
+  halfExtents: [0.8, 0.4, 1.85], mass: 950, comDrop: 0.3,
+  engineForce: 4300, reverseForce: 2400, brakeForce: 42, handbrakeForce: 55,
+  maxSpeed: 33, maxSteer: 0.58, steerRate: 2.6,
+  wheelRadius: 0.3, wheelWidth: 0.2, wheelX: 0.7, wheelFrontZ: 1.2, wheelRearZ: -1.15, wheelY: -0.2,
+  suspensionRest: 0.32, suspensionStiffness: 21, suspensionRelaxation: 2.6, frictionSlip: 2.0, downforce: 0.8,
+  drive: 'rear', toughness: 0.95,
+  body: { color: 0x111111, cabinColor: 0x1b2a3a, cabinLength: 1.85, cabinHeight: 0.55, cabinOffsetZ: -0.15, style: 'taxi' },
+};
+VEHICLE_CONFIGS.hatch = {
+  ...base,
+  id: 'hatch', name: 'Chhota Hatch',
+  halfExtents: [0.8, 0.42, 1.78], mass: 900, comDrop: 0.3,
+  engineForce: 4700, reverseForce: 2500, brakeForce: 42, handbrakeForce: 55,
+  maxSpeed: 39, maxSteer: 0.6, steerRate: 3.0,
+  wheelRadius: 0.3, wheelWidth: 0.2, wheelX: 0.7, wheelFrontZ: 1.15, wheelRearZ: -1.1, wheelY: -0.2,
+  suspensionRest: 0.3, suspensionStiffness: 25, frictionSlip: 2.2, downforce: 0.9,
+  drive: 'front', toughness: 0.9,
+  body: { color: 0xe8e8e8, cabinColor: 0x1b2a3a, cabinLength: 2.15, cabinHeight: 0.66, cabinOffsetZ: -0.32, style: 'hatch' },
+};
+VEHICLE_CONFIGS.scooter = {
+  ...base,
+  id: 'scooter', name: 'Sakhi 110', bike: true,
+  // step-through scooter on the bike physics path (narrow 4-raycast base held upright)
+  halfExtents: [0.3, 0.38, 0.85], mass: 150, comDrop: 0.35,
+  engineForce: 950, reverseForce: 380, brakeForce: 9, handbrakeForce: 11,
+  maxSpeed: 24, maxSteer: 0.7, steerRate: 3.8, steerSpeedFalloff: 0.65,
+  wheelRadius: 0.24, wheelWidth: 0.11, wheelX: 0.2, wheelFrontZ: 0.6, wheelRearZ: -0.55, wheelY: -0.2,
+  suspensionRest: 0.2, suspensionStiffness: 28, frictionSlip: 2.3, sideFriction: 1.1, downforce: 0.3, yawAssist: 1.1,
+  drive: 'rear', toughness: 0.5,
+  body: { color: 0x2f6fd6, cabinColor: 0x111111, cabinLength: 0.6, cabinHeight: 0.3, cabinOffsetZ: -0.2, style: 'scooter' },
+};
+VEHICLE_CONFIGS.bus = {
+  ...base,
+  id: 'bus', name: 'Nagar Bus',
+  halfExtents: [1.25, 1.3, 5.4], mass: 9000, comDrop: 0.55,
+  engineForce: 32000, reverseForce: 12000, brakeForce: 330, handbrakeForce: 360,
+  maxSpeed: 22, maxSteer: 0.5, steerRate: 1.5, steerSpeedFalloff: 0.5,
+  wheelRadius: 0.52, wheelWidth: 0.32, wheelX: 1.05, wheelFrontZ: 3.6, wheelRearZ: -2.9, wheelY: -1.1,
+  suspensionRest: 0.35, suspensionStiffness: 30, frictionSlip: 2.0, driftSideFriction: 0.6, yawAssist: 0.4, downforce: 0.6,
+  drive: 'rear', toughness: 3,
+  body: { color: 0xc1272d, cabinColor: 0x1b2a3a, cabinLength: 9, cabinHeight: 0.9, cabinOffsetZ: 3.8, style: 'bus' },
 };
 
 export const CIVILIAN_TYPES = ['sedan', 'sedan', 'sedan', 'sports', 'truck', 'muscle', 'sedan', 'super', 'bike'] as const;

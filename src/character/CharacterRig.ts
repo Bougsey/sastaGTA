@@ -2,6 +2,7 @@ import { WEAPONS, WEAPON_ORDER, type WeaponId } from '../combat/weapons/configs'
 import type { MeleeAnim, MeleeId } from '../combat/meleeLogic';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { Extra } from './extraKinds';
 
 /**
  * Procedural articulated human, used by the player (regular meshes) and by pedestrians
@@ -43,6 +44,8 @@ export interface Appearance {
   height: number;
   width: number;
   hairStyle: 0 | 1 | 2; // short, long, bald
+  /** optional garments / details drawn on top (saree, turban, bindi...; see extraKinds.ts) */
+  extras?: Extra[];
 }
 
 const SKINS = [0xf1c8a5, 0xe0ac85, 0xc68a62, 0xa06a45, 0x7a4b2e, 0x5a3520];

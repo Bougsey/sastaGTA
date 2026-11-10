@@ -45,6 +45,9 @@ export class Debug {
         <div class="debug-row">Car: <button data-repair>repair</button><button data-smash>smash front</button><button data-garage>go to respray</button> Progress: <button data-xp>+500 XP</button><button data-stash>go to a stash</button> Air: <button data-helipad>go to helipad</button><button data-map>open map</button><button data-garage2>go to garage</button> Sea: <button data-pier>go to pier</button><button data-island>go to island</button> 911: <button data-svc="fire">fire call</button><button data-svc="medical">medic call</button> <button data-skids>wipe skid marks</button></div>
         <div class="debug-row">US: <button data-gunshop>go to gun shop</button><button data-base>go to base</button><button data-armor>+armour</button> Talk: <button data-talk>talk test</button><label><input type="checkbox" data-barks checked> barks</label></div>
         <div class="debug-row">Travel: ${Object.values(CITIES).map((c) => `<button data-fly="${c.id}" ${c.id === ctx.theme.id ? 'disabled' : ''}>fly to ${c.name}</button>`).join('')}<button data-visa>give visa</button><button data-airport>go to airport</button><button data-illegal>toggle no papers</button></div>
+        <div class="debug-row">India kit: <button data-world="mumbai">preview Mayanagri</button><button data-world="bengaluru">preview Udyana Nagara</button><button data-world="sasta">back to Sasta City</button>
+          Spawn: <button data-spawn="auto">auto</button><button data-spawn="taxi">taxi</button><button data-spawn="scooter">scooter</button><button data-spawn="hatch">hatch</button><button data-spawn="bus">bus</button>
+          <button data-animals>spawn animals</button><label><input type="checkbox" data-strays checked> strays</label><label><input type="checkbox" data-ambience checked> street ambience</label></div>
         <div class="debug-row">Time <input type="range" min="0" max="24" step="0.25" data-time></div>
         <div class="debug-row">Teleport: ${(Object.entries(districtNames(ctx.theme)) as [DistrictId, string][]).map(([d, name]) => `<button data-tp="${d}">${name}</button>`).join('')}</div>
       </div>`;
@@ -55,6 +58,8 @@ export class Debug {
       const t = e.target as HTMLInputElement;
       if (t.dataset.flag) ctx.debug[t.dataset.flag as keyof DebugFlags] = t.checked;
       if (t.dataset.barks !== undefined && ctx.dialogue) ctx.dialogue.enabled = t.checked;
+      if (t.dataset.strays !== undefined) ctx.animals.enabled = t.checked;
+      if (t.dataset.ambience !== undefined && ctx.ambience) ctx.ambience.enabled = t.checked;
     });
     this.root.addEventListener('input', (e) => {
       const t = e.target as HTMLInputElement;
@@ -64,6 +69,14 @@ export class Debug {
       const b = (e.target as HTMLElement).closest('button');
       if (!b) return;
       if (b.dataset.spawn) this.queue(() => this.spawnVehicle(b.dataset.spawn!));
+      if (b.dataset.animals !== undefined) this.queue(() => ctx.animals.debugSpawnAround());
+      if (b.dataset.world) {
+        // reload into another city (the WORLD loader reads ?world=<cityId>)
+        const u = new URL(location.href);
+        u.searchParams.set('world', b.dataset.world);
+        u.searchParams.set('autostart', '1');
+        location.href = u.toString();
+      }
       if (b.dataset.w === '+') {
         addCrime(ctx.wanted, 'copAssault', 1.5);
         ctx.bus.emit('wantedChanged', { stars: ctx.wanted.stars });
@@ -224,6 +237,7 @@ export class Debug {
           `render scale ${g ? Math.round(g.dynRes.scale * 100) : 100}%  quality ${this.ctx.settings.quality} (${this.ctx.settings.qualityMode})`,
           `frame ${(1000 / Math.max(1, this.fps)).toFixed(1)} ms  calls ${info.render.calls}  tris ${(info.render.triangles / 1000).toFixed(0)}k`,
           `bodies ${ctx.physics.world.bodies.len()}  colliders ${ctx.physics.world.colliders.len()}`,
+          `city ${ctx.theme.name} (${ctx.theme.id})  strays ${ctx.animals.activeCount}`,
           `vehicles ${ctx.vehicles.list.length} (traffic ${ctx.traffic.cars.length}, police ${ctx.police.cars.length})  peds ${ctx.peds.activeCount}`,
           `wanted ★${ctx.wanted.stars} heat ${ctx.wanted.heat.toFixed(0)} unseen ${ctx.wanted.unseenTime.toFixed(1)}s seen ${ctx.wanted.seen}`,
           `pos ${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}  mode ${ctx.player.mode}`,

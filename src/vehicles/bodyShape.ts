@@ -5,7 +5,7 @@
  * (tumblehome) and a lifted chin. Original shapes per body style, not copies of real cars.
  */
 
-export type BodyStyle = 'sedan' | 'sports' | 'super' | 'muscle' | 'truck' | 'police' | 'heli' | 'bike' | 'boat';
+export type BodyStyle = 'sedan' | 'sports' | 'super' | 'muscle' | 'truck' | 'police' | 'heli' | 'bike' | 'boat' | 'auto' | 'taxi' | 'hatch' | 'scooter' | 'bus';
 
 export interface BodyProfile {
   /** how far the top drops at the nose (fraction of the half height) */
@@ -34,6 +34,13 @@ export const PROFILES: Record<BodyStyle, BodyProfile> = {
   heli: { noseDrop: 0, hoodStart: 1, tailDrop: 0, tailStart: 1, round: 0, tumble: 0, haunch: 0 },
   bike: { noseDrop: 0, hoodStart: 1, tailDrop: 0, tailStart: 1, round: 0, tumble: 0, haunch: 0 },
   boat: { noseDrop: 0, hoodStart: 1, tailDrop: 0, tailStart: 1, round: 0, tumble: 0, haunch: 0 },
+  // India kit: a short-nosed tall-boy hatch, an upright 1960s-style cab with a proper boot,
+  // and the custom-built shapes (auto, scooter, bus have their own mesh builders)
+  hatch: { noseDrop: 0.5, hoodStart: 0.55, tailDrop: 0.12, tailStart: 0.88, round: 0.18, tumble: 0.05, haunch: 0 },
+  taxi: { noseDrop: 0.3, hoodStart: 0.5, tailDrop: 0.25, tailStart: 0.62, round: 0.12, tumble: 0.05, haunch: 0 },
+  auto: { noseDrop: 0, hoodStart: 1, tailDrop: 0, tailStart: 1, round: 0, tumble: 0, haunch: 0 },
+  scooter: { noseDrop: 0, hoodStart: 1, tailDrop: 0, tailStart: 1, round: 0, tumble: 0, haunch: 0 },
+  bus: { noseDrop: 0, hoodStart: 1, tailDrop: 0, tailStart: 1, round: 0, tumble: 0, haunch: 0 },
 };
 
 export const smoothstep = (a: number, b: number, x: number) => {

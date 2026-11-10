@@ -215,7 +215,7 @@ export class Vehicle {
     this.parts = buildVehicleMesh(cfg, color);
     this.leanBaseY = this.parts.lean ? this.parts.lean.position.y : 0;
     const st = cfg.body.style;
-    this.suspension = st === 'super' || st === 'sports' ? SPORTS_CAR : st === 'truck' ? TALL_VAN : ROAD_CAR;
+    this.suspension = st === 'super' || st === 'sports' ? SPORTS_CAR : st === 'truck' || st === 'bus' || st === 'auto' ? TALL_VAN : ROAD_CAR;
     ctx.scene.add(this.parts.root);
     this.syncTransforms();
     this.prevPos.copy(this.currPos);

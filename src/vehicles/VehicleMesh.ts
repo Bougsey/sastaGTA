@@ -3,6 +3,7 @@ import type { VehicleConfig } from './configs';
 import type { PartId } from './parts';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PROFILES, sculptBody, topAt, type BodyStyle } from './bodyShape';
+import { buildAutoMesh, buildBusMesh, buildScooterMesh, addTaxiExtras } from './IndiaVehicleMesh';
 
 /**
  * Procedural placeholder car: a subdivided body (cloned per vehicle so it can dent),
@@ -98,6 +99,11 @@ function getShared() {
     exhaustGeo: new THREE.CylinderGeometry(0.055, 0.06, 0.18, 12).rotateX(Math.PI / 2),
   };
   return shared;
+}
+
+/** Shared tyres, rims, glass, lights and trim (for the content-kit mesh builders). */
+export function vehicleShared() {
+  return getShared();
 }
 
 /** How much the cabin top is pulled in along the length (rake) and shifted back, per style. */
@@ -573,7 +579,9 @@ function serviceMats() {
 export function buildVehicleMesh(cfg: VehicleConfig, color: number): VehicleMeshParts {
   if (cfg.heli) return buildHeliMesh(cfg, color);
   if (cfg.boat) return buildBoatMesh(cfg, color);
-  if (cfg.bike) return buildBikeMesh(cfg, color);
+  if (cfg.bike) return cfg.body.style === 'scooter' ? buildScooterMesh(cfg, color) : buildBikeMesh(cfg, color);
+  if (cfg.body.style === 'auto') return buildAutoMesh(cfg, color);
+  if (cfg.body.style === 'bus') return buildBusMesh(cfg, color);
   const s = getShared();
   const [hx, hy, hz] = cfg.halfExtents;
   const root = new THREE.Group();
@@ -619,6 +627,7 @@ export function buildVehicleMesh(cfg: VehicleConfig, color: number): VehicleMesh
     roof.castShadow = true;
     root.add(roof);
   }
+  if (style === 'taxi') addTaxiExtras(root, cfg, cabBase, lodMid);
   if (style === 'police') {
     // white doors on the police cruiser
     for (const side of [-1, 1]) {

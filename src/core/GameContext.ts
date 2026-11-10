@@ -44,6 +44,8 @@ import type { StuntSystem } from '../vehicles/StuntSystem';
 import type { GunShop } from '../world/GunShop';
 import type { MilitaryBase } from '../world/MilitaryBase';
 import type { Dialogue } from '../ai/Barks';
+import type { Animals } from '../ai/Animals';
+import type { IndiaAmbience } from '../world/india/IndiaAmbience';
 
 /** Debug flags toggled from the debug panel. */
 export interface DebugFlags {
@@ -118,6 +120,10 @@ export interface GameContext {
   dialogue?: Dialogue;
   /** extra minimap / map blips other systems can push (landmarks); label shows on the full map */
   landmarkBlips?: { x: number; z: number; color: string; label?: string }[];
+  /** stray dogs, cats, rats and cows (theme.animals) */
+  animals: Animals;
+  /** honks, temple bells, train horn, pothole jolts: only in Indian cities (else null) */
+  ambience: IndiaAmbience | null;
   debug: DebugFlags;
   /** seconds of simulated (fixed-step) time since boot */
   time: number;
