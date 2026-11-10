@@ -10,6 +10,8 @@ import { helipadLayout, nearHelipad, tallestTower } from './helipadLogic';
 import { ChunkedInstances } from './chunks';
 import { CITY_MARGIN, harborLayout, SEA_FLOOR_Y, WATER_Y, type Harbor } from './harborLogic';
 import { inStuntPark, stuntParkLayout } from './stuntParkLogic';
+import { IndiaCity } from './india/IndiaCity';
+import type { Piece } from './india/buildingGen';
 
 export interface DoorInfo {
   position: THREE.Vector3;
@@ -114,6 +116,8 @@ export class City {
   private waterNormal: THREE.CanvasTexture | null = null;
   private lighthouseBeam: THREE.Group | null = null;
   private lighthouseLamp: THREE.MeshBasicMaterial | null = null;
+  /** India content kit: dresses districts whose theme style is `in-*` (null in the US-like city) */
+  readonly india: IndiaCity | null = null;
 
   constructor(private ctx: GameContext) {
     this.group.name = 'city';
@@ -132,6 +136,10 @@ export class City {
     };
     this.disposables.push({ dispose: disposeSurfaces }, this.poleMat, this.roadMat, this.sidewalkMat, this.waterMat, this.neonMat, this.lampMat, this.poolMat, this.doorGlowMat, this.sharedBox, ...Object.values(this.buildingMats));
     this.buildBase();
+    if (IndiaCity.wanted(ctx)) {
+      this.india = new IndiaCity(ctx, tallestTower(ctx.layout) as Lot | null);
+      this.india.buildCityWide(ctx.layout.half + 10, this.harbor.piers);
+    }
   }
 
   // ---------------------------------------------------------------- base
@@ -368,6 +376,9 @@ export class City {
     const trees: [number, number][] = [];
     const palette = PALETTES[d];
     const skyPad = tallestTower(L); // its roof is a helipad: keep it clear
+    // Indian district styles are built by the India kit (world/india); us-* keeps the path below
+    const style = this.india?.styleOf(d) ?? null;
+    const indiaPieces: Piece[] = [];
 
     for (const b of blocks) {
       const w = b.maxX - b.minX, dd = b.maxZ - b.minZ;
@@ -381,6 +392,9 @@ export class City {
           for (let k = 0; k < 14; k++) trees.push([lot.x + (rand() - 0.5) * lot.w * 0.85, lot.z + (rand() - 0.5) * lot.d * 0.85]);
           continue;
         }
+        if (style && this.india) {
+          indiaPieces.push(...this.india.lotPieces(lot, style, CURB_H, lot === skyPad));
+        } else {
         const color = palette[Math.floor(lot.seed * palette.length) % palette.length];
         byKind[lot.kind].push({ m: new THREE.Matrix4().compose(_p.set(lot.x, CURB_H, lot.z), _q.identity(), _s.set(lot.w, lot.h, lot.d)), color });
         world.createCollider(R.ColliderDesc.cuboid(lot.w / 2, lot.h / 2, lot.d / 2).setTranslation(lot.x, CURB_H + lot.h / 2, lot.z).setCollisionGroups(staticGroups));
@@ -444,11 +458,12 @@ export class City {
             neon.push({ m: new THREE.Matrix4().compose(_p, _q, _s.set(0.12, lot.h * 0.35, 1.2)), color: NEON_COLORS[Math.floor(rand() * NEON_COLORS.length)] });
           }
         }
+        }
         if (lot.door) {
           const n = lot.door;
           _q.setFromAxisAngle(UP, Math.atan2(n.nx, n.nz));
           doors.push(new THREE.Matrix4().compose(_p.set(n.x + n.nx * 0.05, CURB_H, n.z + n.nz * 0.05), _q, _s.set(1.8, 2.6, 0.12)));
-          if (lot.kind === 'shop' || (lot.kind === 'tower' && rand() < 0.4)) {
+          if (!style && (lot.kind === 'shop' || (lot.kind === 'tower' && rand() < 0.4))) {
             _p.set(n.x + n.nx * 1.0, CURB_H + 3.0, n.z + n.nz * 1.0);
             awnings.push({ m: new THREE.Matrix4().compose(_p, _q, _s.set(4.5, 0.15, 2)), color: NEON_COLORS[Math.floor(rand() * NEON_COLORS.length)] });
           }
@@ -513,6 +528,7 @@ export class City {
       this.group.add(this.chunked(this.sharedBox, doorMat, doors, false, true, 250));
     }
     if (trees.length) this.addTrees(trees, false);
+    if (indiaPieces.length) this.india!.addPieces(indiaPieces);
     this.addStreetlights(blocks.map((b) => b.ix * 1000 + b.iz));
   }
 
@@ -774,6 +790,7 @@ export class City {
   update(dt: number, time: number): void {
     const cam = this.ctx.camera.position;
     for (const ch of this.chunkSets) ch.cull(cam.x, cam.z);
+    this.india?.update(this.ctx.env.night);
     if (this.waterNormal) {
       this.waterNormal.offset.set(time * 0.012, time * 0.007);
     }
@@ -802,6 +819,7 @@ export class City {
 
   dispose(): void {
     this.ctx.scene.remove(this.group);
+    this.india?.dispose();
     for (const d of this.disposables) d.dispose();
     for (const ch of this.chunkSets) ch.dispose();
   }

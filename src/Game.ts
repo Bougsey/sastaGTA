@@ -44,6 +44,8 @@ import { StreetProps } from './world/StreetProps';
 import { Garage } from './world/Garage';
 import { HarborSystem } from './world/HarborSystem';
 import { CITIES } from './world/theme';
+import { Animals } from './ai/Animals';
+import { IndiaAmbience } from './world/india/IndiaAmbience';
 import { StuntPark } from './world/StuntPark';
 import { Emergency } from './ai/Emergency';
 import { StreetRaces } from './missions/StreetRaces';
@@ -178,6 +180,8 @@ export class Game {
     ctx.map = new MapView(ctx, container, () => ctx.hud.cityMap, 70);
     ctx.photo = new PhotoMode(ctx, container);
     ctx.weaponWheel = new WeaponWheel(ctx, container);
+    ctx.animals = new Animals(ctx);
+    ctx.ambience = ctx.theme.country === 'india' ? new IndiaAmbience(ctx) : null;
     ctx.vehicles.spawnParked(26);
     // a car waiting right next to the spawn point
     ctx.vehicles.spawn(opts.vehicle ?? 'super', layout.spawn.x, layout.spawn.z - 8, Math.PI, 0xe23a2e);
@@ -529,6 +533,8 @@ export class Game {
     ctx.police.update(dt);
     ctx.emergency.update(dt);
     ctx.peds.update(dt);
+    ctx.animals.update(dt);
+    ctx.ambience?.update(dt);
     ctx.pickups.update(dt);
     ctx.breakables.update(dt);
     ctx.streetProps.update(dt);
@@ -592,6 +598,7 @@ export class Game {
     ctx.env.render(rdt, _v);
     ctx.city.update(rdt, ctx.time);
     ctx.peds.render(ctx.alpha, rdt);
+    ctx.animals.render(ctx.alpha);
     ctx.missions.render(rdt);
     ctx.races.render(rdt);
     ctx.pickups.render(rdt);
@@ -651,6 +658,8 @@ export class Game {
     c.police.dispose();
     c.traffic.dispose();
     c.peds.dispose();
+    c.animals.dispose();
+    c.ambience?.dispose();
     c.vehicles.dispose();
     c.player.dispose();
     c.combat.dispose();

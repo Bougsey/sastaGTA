@@ -57,5 +57,7 @@ export function obstacleAhead(ctx: GameContext, v: Vehicle, range: number): numb
   const p = ctx.player;
   if (!p.inVehicle && p.mode !== 'dead') check(p.position.x, p.position.z);
   for (const ped of ctx.peds.peds) if (ped.active && ped.state !== 'dead') check(ped.x, ped.z);
+  // cows standing in the road: traffic waits for them
+  if (ctx.animals) best = Math.min(best, ctx.animals.cowAhead(ox, oz, _f.x, _f.z, range));
   return best;
 }

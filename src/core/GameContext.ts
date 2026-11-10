@@ -40,6 +40,8 @@ import type { Breakables } from '../world/Breakables';
 import type { ShopSystem } from '../shop/ShopSystem';
 import type { ProgressSystem } from '../progress/ProgressSystem';
 import type { StuntSystem } from '../vehicles/StuntSystem';
+import type { Animals } from '../ai/Animals';
+import type { IndiaAmbience } from '../world/india/IndiaAmbience';
 
 /** Debug flags toggled from the debug panel. */
 export interface DebugFlags {
@@ -104,6 +106,10 @@ export interface GameContext {
   shop: ShopSystem;
   progress: ProgressSystem;
   stunts: StuntSystem;
+  /** stray dogs, cats, rats and cows (theme.animals) */
+  animals: Animals;
+  /** honks, temple bells, train horn, pothole jolts: only in Indian cities (else null) */
+  ambience: IndiaAmbience | null;
   debug: DebugFlags;
   /** seconds of simulated (fixed-step) time since boot */
   time: number;

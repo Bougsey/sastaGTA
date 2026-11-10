@@ -312,6 +312,17 @@ export class AudioSystem {
     o.stop(t + dur + 0.02);
   }
 
+  /**
+   * Low-level access for content kits (audio/ambientSounds.ts): a positional output node for a
+   * one-shot at `pos` (scaled by `gain`), or null when silent / out of range / over budget.
+   */
+  synth(pos: THREE.Vector3 | null, gain: number, range = 80): { ac: AudioContext; out: AudioNode; noise: AudioBuffer } | null {
+    if (!this.ac || !this.noise) return null;
+    const [g, pan] = this.spatial(pos, range);
+    const out = this.out(g * gain, pan);
+    return out ? { ac: this.ac, out, noise: this.noise } : null;
+  }
+
   gunshot(pos: THREE.Vector3, weapon: string, byPlayer: boolean): void {
     if (weapon === 'shotgun') {
       this.noiseBurst(pos, { gain: byPlayer ? 1.15 : 0.9, dur: 0.42, type: 'lowpass', freq: 2600, sweepTo: 160, range: 190 });

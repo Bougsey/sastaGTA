@@ -11,3 +11,7 @@ All CC0 (public domain). Attribution isn't required, but credit where it's due:
 - `sky_1k.hdr`: "Kloofendal 48d Partly Cloudy (Pure Sky)", Poly Haven (https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky)
 
 The originals were resized and re-compressed (color 1K, normal 512, roughness 256).
+
+## Fonts
+
+Sign fonts (Noto Sans Devanagari, Noto Sans Kannada; SIL OFL 1.1) are listed in `public/fonts/CREDITS.md`.
