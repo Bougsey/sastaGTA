@@ -8,6 +8,9 @@ import { explosionDamage } from '../vehicles/damage';
 import { pushOutOfBox } from '../world/breakLogic';
 import { policeBudget } from './wanted';
 import { blockedDamage, NPC_PUNCH } from '../combat/meleeLogic';
+import { copLook, generateAppearance, type PeoplePool } from '../character/appearance';
+import { EXTRA_KINDS, EXTRA_PART, type ExtraKind } from '../character/extraKinds';
+import { extraGeometry } from '../character/extras';
 
 type PedState = 'wander' | 'idle' | 'flee' | 'fight' | 'dead';
 const CURB_Y = 0.18;
@@ -69,12 +72,18 @@ const _q = new THREE.Quaternion();
 const _muzzle = new THREE.Vector3();
 const FLINCH = 0.35;
 const PUNCH_TOTAL = NPC_PUNCH.windup + 0.35;
+const _ek = {} as Record<ExtraKind, number>;
 
 export class Pedestrians {
   readonly peds: Ped[] = [];
   /** instanced body parts (procedural humans); hair has one mesh per style */
   private meshes = {} as Record<PartName, THREE.InstancedMesh>;
   private hairMeshes: THREE.InstancedMesh[] = [];
+  /** optional garments / details (India kit), one instanced mesh per kind; empty in the US-like city */
+  private extraMeshes = {} as Partial<Record<ExtraKind, THREE.InstancedMesh>>;
+  private extraMat: THREE.MeshStandardMaterial | null = null;
+  /** which look pool this city's people come from (world/theme.ts) */
+  private pool: PeoplePool;
   private mats = newPartMatrices();
   private base = new THREE.Matrix4();
   private pose = newPose();
@@ -93,9 +102,10 @@ export class Pedestrians {
 
   constructor(private ctx: GameContext) {
     this.capacity = ctx.quality.pedCount + 14;
+    this.pool = ctx.theme?.people ?? 'us';
     this.material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 });
-    const makeMesh = (geo: THREE.BufferGeometry) => {
-      const mesh = new THREE.InstancedMesh(geo, this.material, this.capacity);
+    const makeMesh = (geo: THREE.BufferGeometry, mat: THREE.Material = this.material) => {
+      const mesh = new THREE.InstancedMesh(geo, mat, this.capacity);
       mesh.castShadow = true;
       mesh.frustumCulled = false; // instances span the whole city
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -109,6 +119,10 @@ export class Pedestrians {
     if (!this.skinned) {
       for (const p of PARTS) if (p !== 'hair') this.meshes[p] = makeMesh(partGeometry(p));
       for (const style of [0, 1]) this.hairMeshes.push(makeMesh(partGeometry('hair', style)));
+      if (this.pool !== 'us') {
+        this.extraMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, side: THREE.DoubleSide });
+        for (const k of EXTRA_KINDS) this.extraMeshes[k] = makeMesh(extraGeometry(k), this.extraMat);
+      }
     }
     for (let i = 0; i < this.capacity; i++) this.peds.push(this.blank());
     this.offs.push(
@@ -183,7 +197,7 @@ export class Pedestrians {
     p.armed = Math.random() < 0.12;
     p.brave = p.armed || Math.random() < 0.05;
     p.fists = !p.armed && Math.random() < 0.35;
-    p.app = randomAppearance();
+    p.app = this.pool === 'us' ? randomAppearance() : generateAppearance(this.pool, Math.random);
     p.speed = 1.2 + Math.random() * 0.5;
     p.phase = Math.random() * 6;
     this.setAppearance(i, p, this.peds[i]);
@@ -204,7 +218,7 @@ export class Pedestrians {
     p.health = 70;
     p.armed = true;
     p.brave = true;
-    p.app = copAppearance();
+    p.app = this.pool === 'us' ? copAppearance() : copLook(this.pool, Math.random);
     p.fireCd = 1 + Math.random();
     this.setAppearance(i, p, this.peds[i]);
     this.peds[i] = p;
@@ -846,6 +860,7 @@ export class Pedestrians {
     _frustum.setFromProjectionMatrix(_pm);
     let k = 0;
     _hk[0] = _hk[1] = 0;
+    for (const ek of EXTRA_KINDS) _ek[ek] = 0;
     for (let i = 0; i < this.peds.length; i++) {
       const p = this.peds[i];
       let show = p.active && (p.x - camPos.x) ** 2 + (p.z - camPos.z) ** 2 <= viewDist * viewDist;
@@ -882,6 +897,16 @@ export class Pedestrians {
         hm.setColorAt(_hk[hs], _c.setHex(p.app.hair));
         _hk[hs]++;
       }
+      const extras = p.app.extras;
+      if (extras && this.extraMat) {
+        for (let e = 0; e < extras.length; e++) {
+          const ex = extras[e];
+          const em = this.extraMeshes[ex.kind]!;
+          const n = _ek[ex.kind]++;
+          em.setMatrixAt(n, this.mats[EXTRA_PART[ex.kind]]);
+          em.setColorAt(n, _c.setHex(ex.color));
+        }
+      }
       k++;
     }
     if (!this.skinned) {
@@ -898,6 +923,13 @@ export class Pedestrians {
         hm.instanceMatrix.needsUpdate = true;
         if (hm.instanceColor) hm.instanceColor.needsUpdate = true;
       }
+      for (const ek of EXTRA_KINDS) {
+        const em = this.extraMeshes[ek];
+        if (!em) continue;
+        em.count = _ek[ek];
+        em.instanceMatrix.needsUpdate = true;
+        if (em.instanceColor) em.instanceColor.needsUpdate = true;
+      }
     }
     this.drawn = k;
   }
@@ -906,6 +938,8 @@ export class Pedestrians {
     for (const o of this.offs) o();
     for (const part of PARTS) if (this.meshes[part]) this.ctx.scene.remove(this.meshes[part]);
     for (const hm of this.hairMeshes) this.ctx.scene.remove(hm);
+    for (const em of Object.values(this.extraMeshes)) if (em) this.ctx.scene.remove(em);
+    this.extraMat?.dispose();
     for (const p of this.peds) {
       if (!p.visual) continue;
       this.ctx.scene.remove(p.visual.root);

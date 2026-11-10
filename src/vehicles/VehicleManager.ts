@@ -4,6 +4,8 @@ import { CIVILIAN_COLORS, CIVILIAN_TYPES, VEHICLE_CONFIGS } from './configs';
 import { Vehicle } from './Vehicle';
 import { explosionDamage, explosionImpulse } from './damage';
 import { mulberry32 } from '../world/CityGen';
+import { liveryFor } from './liveries';
+import { pickTraffic } from '../world/theme';
 
 const _d = new THREE.Vector3();
 
@@ -19,7 +21,9 @@ export class VehicleManager {
   spawn(configId: string, x: number, z: number, yaw: number, color?: number): Vehicle {
     const cfg = VEHICLE_CONFIGS[configId] ?? VEHICLE_CONFIGS.sedan;
     const official = cfg.body.style === 'police' || !!cfg.heli?.police || !!cfg.boat?.police || !!cfg.service;
-    const c = color ?? (official ? cfg.body.color : CIVILIAN_COLORS[Math.floor(Math.random() * CIVILIAN_COLORS.length)]);
+    // city liveries (autos, cabs, buses) and the local colour mix (India kit, see liveries.ts)
+    const livery = official ? null : liveryFor(cfg.id, this.ctx.theme?.id ?? 'sasta', Math.random());
+    const c = color ?? (official ? cfg.body.color : livery ?? CIVILIAN_COLORS[Math.floor(Math.random() * CIVILIAN_COLORS.length)]);
     const v = new Vehicle(this.ctx, cfg, c, x, z, yaw);
     this.list.push(v);
     return v;
@@ -58,7 +62,10 @@ export class VehicleManager {
       if (this.list.some((v) => v.position.distanceToSquared(_d.set(x, v.position.y, z)) < 49)) continue;
       // Right-hand traffic: parked facing the direction of their lane
       const yaw = alongX ? (side > 0 ? Math.PI / 2 : -Math.PI / 2) : side > 0 ? Math.PI : 0;
-      const type = CIVILIAN_TYPES[Math.floor(rand() * CIVILIAN_TYPES.length)];
+      const th = this.ctx.theme;
+      // Indian cities park their own mix (no buses at the kerb); the US-like city is unchanged
+      let type: string = th?.country === 'india' ? pickTraffic(th, rand()) : CIVILIAN_TYPES[Math.floor(rand() * CIVILIAN_TYPES.length)];
+      if (type === 'bus') type = 'hatch';
       this.spawn(type, x, z, yaw);
       placed++;
     }

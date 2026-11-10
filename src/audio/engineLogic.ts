@@ -55,6 +55,16 @@ export const ENGINE_VOICES: Record<string, EngineVoice> = {
   firetruck: V({ cylinders: 6, idleRpm: 550, redlineRpm: 2600, gears: 6, formants: [[60, 1, 1.1], [190, 1.4, 0.8], [1600, 2, 0.6]], pulse: 0.92, roughness: 0.25, intake: 0.45, gain: 0.08 }),
   // 600 cc inline-four sport bike: revs to 14k, airbox howl, crackles on the overrun
   bike: V({ cylinders: 4, idleRpm: 1300, redlineRpm: 14000, gears: 6, formants: [[230, 1.4, 1], [1200, 1.8, 1], [3200, 2.5, 0.75]], pulse: 0.75, roughness: 0.08, intake: 0.65, crackle: 0.65, drive: 0.8, scream: 0.7, gain: 0.05 }),
+  // India kit. Autorickshaw: a single-cylinder two-stroke putter ("tuk-tuk"): one bang per
+  // revolution at 25-90 Hz, harsh harmonics through a ~300 Hz box resonance, very uneven
+  auto: V({ cylinders: 1, stroke: 2, idleRpm: 1500, redlineRpm: 5400, gears: 4, formants: [[300, 1.6, 1.1], [850, 2.2, 0.7], [2400, 2.5, 0.35]], pulse: 0.85, roughness: 0.55, intake: 0.15, drive: 0.55, scream: 0, gain: 0.07 }),
+  // scooter: small single four-stroke behind a CVT (one long "gear"), a buzzy saw-ish whine
+  scooter: V({ cylinders: 1, stroke: 4, idleRpm: 1700, redlineRpm: 8500, gears: 1, formants: [[160, 1.4, 1], [700, 2.2, 0.8], [2600, 2.5, 0.45]], pulse: 0.7, roughness: 0.35, intake: 0.35, drive: 0.4, scream: 0.15, gain: 0.055 }),
+  // small hatch / cab: 1.0-1.2 l inline-three and an old 1.1 l four (both mild)
+  hatch: V({ cylinders: 3, idleRpm: 850, redlineRpm: 6200, formants: [[140, 1.3, 1], [560, 2.1, 0.75], [1700, 2.5, 0.35]], pulse: 0.5, roughness: 0.22, intake: 0.2, drive: 0.2, scream: 0.05, gain: 0.065 }),
+  taxi: V({ cylinders: 4, idleRpm: 750, redlineRpm: 5200, gears: 4, formants: [[110, 1.1, 1], [420, 1.9, 0.7], [1300, 2.4, 0.35]], pulse: 0.5, roughness: 0.2, intake: 0.2, drive: 0.25, scream: 0, gain: 0.07 }),
+  // city bus: big low-revving diesel
+  bus: V({ cylinders: 6, idleRpm: 550, redlineRpm: 2500, gears: 5, formants: [[55, 1, 1.1], [180, 1.4, 0.8], [1500, 2, 0.5]], pulse: 0.92, roughness: 0.25, intake: 0.45, gain: 0.08 }),
   // outboard motors: two-strokes (fire every revolution), no gearbox
   boat: V({ cylinders: 3, stroke: 2, idleRpm: 800, redlineRpm: 6000, gears: 1, formants: [[150, 1.2, 1], [600, 2, 0.7], [2000, 2.5, 0.5]], pulse: 0.6, roughness: 0.3, intake: 0.2 }),
   policeBoat: V({ cylinders: 4, stroke: 2, idleRpm: 750, redlineRpm: 5800, gears: 1, formants: [[130, 1.2, 1], [520, 2, 0.75], [1800, 2.5, 0.5]], pulse: 0.6, roughness: 0.25, intake: 0.25 }),
