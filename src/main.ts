@@ -7,6 +7,7 @@ import { loadSettings, resolveQuality, safeStorage } from './core/Settings';
 import { detectQuality, probeDevice } from './core/deviceProbe';
 import { SaveSystem } from './save/SaveSystem';
 import type { Game, Scenario } from './Game';
+import { TitleMusic } from './audio/titleTheme';
 
 const params = new URLSearchParams(location.search);
 const scenario = (params.get('scenario') as Scenario) ?? null;
@@ -25,6 +26,32 @@ const saves = new SaveSystem(safeStorage());
 
 let game: Game | null = null;
 
+// Title music: starts on the first click / key press (browsers block sound before that),
+// mute is remembered, and it fades out when the game loads.
+const store = safeStorage();
+const MUTE_KEY = 'sasta.titleMusicMuted';
+const music = new TitleMusic(store?.getItem(MUTE_KEY) === '1');
+const muteBtn = document.createElement('button');
+muteBtn.className = 'title-music';
+const paintMute = () => {
+  muteBtn.textContent = music.muted ? '♪ Music: off' : '♪ Music: on';
+};
+paintMute();
+muteBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  music.muted = !music.muted;
+  store?.setItem(MUTE_KEY, music.muted ? '1' : '0');
+  if (music.muted) music.stop(0.4);
+  else music.start();
+  paintMute();
+});
+title.appendChild(muteBtn);
+const startMusic = () => {
+  if (!game && !title.classList.contains('hidden')) music.start();
+};
+window.addEventListener('pointerdown', startMusic, { once: true });
+window.addEventListener('keydown', startMusic, { once: true });
+
 function refreshTitle(): void {
   const s = saves.load();
   continueBtn.hidden = !s;
@@ -33,6 +60,7 @@ function refreshTitle(): void {
 
 async function launch(useSave: boolean): Promise<void> {
   playBtn.disabled = continueBtn.disabled = true;
+  music.stop(1.5);
   title.classList.add('hidden');
   loader.classList.add('show');
   try {

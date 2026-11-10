@@ -80,3 +80,26 @@ export function heliAutopilot(px: number, py: number, pz: number, yaw: number, t
   out.brake = dist < 5 ? 0.4 : 0;
   out.lift = clamp((ty - py) / 4, -1, 1);
 }
+
+// ------------------------------------------------------------------ landing assist
+
+/** below this height above the ground (m) the descent is cushioned */
+export const LAND_ASSIST_HEIGHT = 10;
+
+/**
+ * Vertical speed the helicopter is allowed to have given its height above the ground (AGL):
+ * descending is cushioned close to the ground so you touch down gently instead of slamming
+ * in, and auto-land (L, or the pilot bailing out) brings it straight down on its own.
+ */
+export function landingVy(wantVy: number, agl: number, autoLand: boolean): number {
+  if (autoLand) return -Math.max(1.2, Math.min(6, agl * 0.45));
+  if (wantVy >= 0 || agl >= LAND_ASSIST_HEIGHT) return wantVy;
+  // the closer to the ground, the gentler (about 1.5 m/s at touchdown)
+  const max = 1.5 + (agl / LAND_ASSIST_HEIGHT) * 5;
+  return Math.max(wantVy, -max);
+}
+
+/** On the ground (or as good as)? Auto-land ends here and an empty helicopter spools down. */
+export function touchedDown(agl: number): boolean {
+  return agl < 0.4;
+}

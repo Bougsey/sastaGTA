@@ -86,6 +86,9 @@ export class Player {
   private stagger = 0;
   private thrownFrom: Vehicle | null = null;
   private thrownAt = -99;
+  private leftVehicle: Vehicle | null = null;
+  private leftAt = -99;
+  private jumpWarnAt = -99;
   /** thrown off a bike: head-over-heels spin (rad) and its rate; lying on the ground after */
   private tumble = 0;
   private tumbleRate = 0;
@@ -370,6 +373,10 @@ export class Player {
       if (sp < 4) continue;
       // the bike you were just thrown from slides along with you: that's not a second hit
       if (v === this.thrownFrom && this.ctx.time - this.thrownAt < 2) continue;
+      // an empty helicopter settling next to you isn't "being run over", nor is the vehicle
+      // you're just stepping out of
+      if (v.cfg.heli && v.driver === 'none') continue;
+      if (v === this.leftVehicle && this.ctx.time - this.leftAt < 1.5) continue;
       // distance from player to the vehicle's oriented box (in vehicle local space)
       _q.copy(v.currQuat).invert();
       _v.subVectors(this.currPos, v.currPos).applyQuaternion(_q);
@@ -492,6 +499,12 @@ export class Player {
       v.controls.strafe = input.steer;
       v.controls.steer = 0;
       v.controls.yawTarget = ctx.cameraRig.heliYaw;
+      // L: auto-land straight down (climbing cancels it)
+      if (input.consume('autoLand')) {
+        v.autoLand = !v.autoLand && v.agl > 0.5;
+        ctx.hud.toast(v.autoLand ? 'Auto-land: bringing you down gently' : 'Auto-land off', 'info');
+      }
+      if (v.autoLand && v.controls.lift > 0) v.autoLand = false;
     } else {
       v.controls.strafe = 0;
       v.controls.yawTarget = undefined;
@@ -502,7 +515,14 @@ export class Player {
     this.body.setNextKinematicTranslation({ x: v.currPos.x, y: v.currPos.y + 1, z: v.currPos.z });
     if (input.consume('horn')) ctx.audio.horn(v.position);
     if (input.consume('reload')) ctx.hud.toast(ctx.audio.radioNext(), 'info');
-    if (input.consume('interact')) {
+    let wantOut = input.consume('interact');
+    // high up in a helicopter: the first F only warns (second F within 3 s jumps)
+    if (wantOut && v.cfg.heli && v.agl > 6 && ctx.time - this.jumpWarnAt > 3) {
+      this.jumpWarnAt = ctx.time;
+      ctx.hud.toast(`You're ${Math.round(v.agl)} m up! F again to jump (Space opens your parachute), or L to auto-land`, 'warn');
+      wantOut = false;
+    }
+    if (wantOut) {
       v.controls.throttle = 0;
       v.controls.brake = 0;
       v.controls.steer = 0;
@@ -518,8 +538,16 @@ export class Player {
     const v = this.vehicle;
     if (!v) return;
     v.controls.throttle = 0;
-    v.controls.brake = 1;
-    v.controls.handbrake = true;
+    // (a helicopter's "brake" flies it backwards: over the person climbing out. Hover instead.)
+    v.controls.brake = v.cfg.heli ? 0 : 1;
+    v.controls.handbrake = !v.cfg.heli;
+    if (v.cfg.heli) {
+      v.controls.lift = 0;
+      v.controls.strafe = 0;
+      v.controls.yawTarget = v.heliState.yaw;
+    }
+    this.leftVehicle = v;
+    this.leftAt = this.ctx.time;
     const side = this.exitSideVal;
     this.doorPoint(v, _v, side);
     this.currPos.lerpVectors(v.currPos, _v, Math.min(1, this.state.progress * 1.6));
@@ -553,6 +581,8 @@ export class Player {
     v.controls.handbrake = false;
     v.controls.yawTarget = undefined;
     v.controls.strafe = 0;
+    // stepping out of a helicopter in the air: it lands itself instead of dropping like a stone
+    if (v.cfg.heli && v.agl > 1.5 && !v.exploded) v.autoLand = true;
     this.teleport(_v.x, _v.z, _v.y);
     this.ctx.cameraRig.setMode('foot');
   }

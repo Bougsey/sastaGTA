@@ -62,3 +62,20 @@ export function carHitDamage(speed: number): number {
   if (s < 4) return 0;
   return Math.min(70, 4 + (s - 4) * 2);
 }
+
+// ------------------------------------------------------------------ stability control
+
+/** slip angle (rad) the stability assist tolerates before it steps in */
+export const ESC_THRESHOLD = 0.05;
+
+/**
+ * ESC-style stability assist (like a modern road car): when the car isn't meant to be
+ * sliding (no handbrake, not in a drift), it nudges the yaw rate so the nose lines back up
+ * with the direction of travel. d(slip)/dt = yawRate − headingRate, so the target yaw rate
+ * is headingRate − slip·k. Returns the new yaw rate (rad/s).
+ */
+export function escYawRate(yawRate: number, headingRate: number, slip: number, speed: number, dt: number): number {
+  if (Math.abs(slip) < ESC_THRESHOLD || Math.abs(speed) < 4) return yawRate;
+  const target = headingRate - slip * 6;
+  return yawRate + (target - yawRate) * Math.min(1, dt * 9);
+}

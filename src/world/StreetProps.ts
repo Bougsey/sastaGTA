@@ -12,7 +12,7 @@ const PROP_VIEW = 230;
 const CURB = 0.18;
 const CELL = 16;
 const RESPAWN = 60;
-const FOUNTAIN_TIME = 25;
+const FOUNTAIN_TIME = 8;
 const _q = new THREE.Quaternion();
 const _p = new THREE.Vector3();
 const _s = new THREE.Vector3(1, 1, 1);
@@ -222,7 +222,7 @@ export class StreetProps {
     for (const ch of Object.values(this.chunks)) ch.cull(cam.x, cam.z);
     if (dt <= 0) return;
     for (const f of this.fountains) {
-      if (Math.hypot(f.x - cam.x, f.z - cam.z) > 150) continue;
+      if (Math.hypot(f.x - cam.x, f.z - cam.z) > 90) continue;
       _p.set(f.x, CURB + 0.5, f.z);
       this.ctx.effects.water(_p, Math.min(1, f.t / 6 + 0.35));
     }

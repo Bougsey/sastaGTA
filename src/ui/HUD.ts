@@ -32,6 +32,9 @@ export class HUD {
   private weapon: HTMLDivElement;
   private ammo: HTMLDivElement;
   private speedo: HTMLCanvasElement;
+  /** on-screen control card for helicopters / bikes */
+  private vehHelp: HTMLDivElement;
+  private vehHelpKind = '';
   private speedoCtx: CanvasRenderingContext2D;
   private vehHealth: HTMLDivElement;
   private vehHealthFill: HTMLDivElement;
@@ -98,6 +101,7 @@ export class HUD {
     this.weapon = el('div', 'hud-weapon', br);
     this.ammo = el('div', 'hud-ammo', br);
     this.speedo = el('canvas', 'hud-speedo', br);
+    this.vehHelp = el('div', 'hud-vehhelp', this.root);
     this.speedo.width = this.speedo.height = 170;
     this.speedoCtx = this.speedo.getContext('2d')!;
     this.vehHealth = el('div', 'hud-bar hud-vehhealth', br);
@@ -311,6 +315,24 @@ export class HUD {
 
     // Speedometer + vehicle health
     this.speedo.style.display = v ? '' : 'none';
+    // controls card: always on in a helicopter (and for the bike's stunt keys)
+    const kind = !v ? '' : v.cfg.heli ? (v.autoLand ? 'heli-auto' : 'heli') : v.cfg.bike ? 'bike' : '';
+    if (kind !== this.vehHelpKind) {
+      this.vehHelpKind = kind;
+      this.vehHelp.style.display = kind ? '' : 'none';
+      if (kind.startsWith('heli')) {
+        this.vehHelp.innerHTML = `<b>HELICOPTER</b>${kind === 'heli-auto' ? '<em>AUTO-LANDING&hellip;</em>' : ''}
+          <span><kbd>Mouse</kbd> turn (nose follows the camera)</span>
+          <span><kbd>W</kbd>/<kbd>S</kbd> forward / back &middot; <kbd>A</kbd>/<kbd>D</kbd> slide</span>
+          <span><kbd>Space</kbd> climb &middot; <kbd>Shift</kbd> descend (gentle near the ground)</span>
+          <span><kbd>L</kbd> auto-land &middot; <kbd>F</kbd> get out</span>`;
+      } else if (kind === 'bike') {
+        this.vehHelp.innerHTML = `<b>BIKE</b>
+          <span><kbd>S</kbd> brakes &middot; <kbd>Space</kbd> rear brake / slide</span>
+          <span><kbd>Ctrl</kbd>/<kbd>X</kbd> wheelie (hold) &middot; <kbd>Shift</kbd> nitro</span>
+          <span>In the air: <kbd>W</kbd>/<kbd>S</kbd> flip &middot; <kbd>A</kbd>/<kbd>D</kbd> spin</span>`;
+      }
+    }
     this.vehHealth.style.display = v ? '' : 'none';
     if (v) {
       const kmh = Math.round(Math.abs(v.speed) * 3.6);

@@ -7,7 +7,7 @@
 export type Action =
   | 'forward' | 'back' | 'left' | 'right'
   | 'sprint' | 'jump' | 'interact' | 'fire' | 'aim' | 'reload'
-  | 'weapon1' | 'weapon2' | 'weapon3' | 'nextWeapon' | 'prevWeapon' | 'map' | 'weaponWheel' | 'handbrake' | 'horn' | 'pause' | 'debug' | 'camera' | 'photo' | 'stunt';
+  | 'weapon1' | 'weapon2' | 'weapon3' | 'nextWeapon' | 'prevWeapon' | 'map' | 'weaponWheel' | 'handbrake' | 'horn' | 'pause' | 'debug' | 'camera' | 'photo' | 'stunt' | 'autoLand';
 
 const KEYMAP: Record<string, Action> = {
   KeyW: 'forward', ArrowUp: 'forward',
@@ -26,6 +26,9 @@ const KEYMAP: Record<string, Action> = {
   KeyM: 'map',
   KeyO: 'photo',
   KeyX: 'stunt',
+  // GTA-style lean back / wheelie (Ctrl+W only reaches the page in fullscreen, see Menu)
+  ControlLeft: 'stunt',
+  KeyL: 'autoLand',
   Tab: 'weaponWheel',
 };
 

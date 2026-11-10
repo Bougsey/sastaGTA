@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { heliAutopilot, heliBlend, heliStep, heliTargetVelocity, type HeliInput, type HeliState } from '../src/vehicles/heliLogic';
+import { heliAutopilot, heliBlend, heliStep, heliTargetVelocity, landingVy, touchedDown, LAND_ASSIST_HEIGHT, type HeliInput, type HeliState } from '../src/vehicles/heliLogic';
 import { VEHICLE_CONFIGS } from '../src/vehicles/configs';
 import { helipadLayout, nearHelipad, tallestTower } from '../src/world/helipadLogic';
 import { generateCity } from '../src/world/CityGen';
@@ -53,6 +53,22 @@ describe('helicopter flight', () => {
     for (let k = 0; k < 60; k++) heliStep(b, input({ strafe: 1, yawTarget: 0 }), 1 / 60, cfg, 0);
     expect(b.roll).toBeGreaterThan(0.15); // banks right
     expect(Math.abs(b.yaw)).toBeLessThan(1e-6); // without turning
+  });
+
+  it('cushions the descent near the ground and auto-lands gently', () => {
+    expect(landingVy(-9, 40, false)).toBe(-9); // high up: full descent rate
+    expect(landingVy(-9, 2, false)).toBeGreaterThan(-3); // near the ground: gentle
+    expect(landingVy(-9, 0.2, false)).toBeCloseTo(-1.5 - 0.1, 1);
+    expect(landingVy(5, 1, false)).toBe(5); // climbing is never limited
+    expect(landingVy(0, 30, true)).toBeLessThan(-4); // auto-land comes down briskly from height
+    expect(landingVy(0, 1, true)).toBeGreaterThan(-1.3); // and gently at the end
+    expect(touchedDown(0.2)).toBe(true);
+    expect(touchedDown(LAND_ASSIST_HEIGHT)).toBe(false);
+    // simulate an auto-land from 40 m: it lands, and the touchdown speed is soft
+    let y = 40, vy = 0, t = 0;
+    while (!touchedDown(y) && t < 60) { vy = landingVy(0, y, true); y += vy / 60; t += 1 / 60; }
+    expect(t).toBeLessThan(25);
+    expect(Math.abs(vy)).toBeLessThan(1.5);
   });
 
   it('velocity easing is frame-rate independent', () => {

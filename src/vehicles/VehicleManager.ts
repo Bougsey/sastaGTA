@@ -27,7 +27,10 @@ export class VehicleManager {
 
   remove(v: Vehicle): void {
     const i = this.list.indexOf(v);
-    if (i >= 0) this.list.splice(i, 1);
+    // already removed (two systems both letting go of the same car): disposing twice would
+    // free its Rapier body twice and crash the physics world
+    if (i < 0) return;
+    this.list.splice(i, 1);
     this.wreckTimers.delete(v);
     v.dispose();
   }

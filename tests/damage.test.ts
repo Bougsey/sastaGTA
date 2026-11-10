@@ -78,3 +78,22 @@ describe('car parts', () => {
     expect(Object.keys(PARTS).length).toBe(9);
   });
 });
+
+import { escYawRate } from '../src/vehicles/damage';
+
+describe('stability control (ESC)', () => {
+  it('leaves a gripping car alone', () => {
+    expect(escYawRate(0.5, 0.5, 0.02, 20, 1 / 60)).toBe(0.5);
+    expect(escYawRate(0.5, 0.2, 0.3, 2, 1 / 60)).toBe(0.5); // parking speed
+  });
+  it('pulls a sliding car back in line', () => {
+    // slip grows when yawRate > headingRate; ESC should push the yaw rate down
+    let slip = 0.25, yaw = 0.8;
+    const heading = 0.4;
+    for (let k = 0; k < 60; k++) {
+      yaw = escYawRate(yaw, heading, slip, 20, 1 / 60);
+      slip += (yaw - heading) / 60;
+    }
+    expect(Math.abs(slip)).toBeLessThan(0.08);
+  });
+});

@@ -288,8 +288,16 @@ export class Game {
       }),
     );
     document.addEventListener('pointerlockchange', this.onPointerLock);
+    window.addEventListener('beforeunload', this.onBeforeUnload);
     document.addEventListener('visibilitychange', this.onVisibility);
   }
+
+  /** Ask before leaving mid-game (Ctrl+W while holding Ctrl for a wheelie closes the tab). */
+  private onBeforeUnload = (e: BeforeUnloadEvent) => {
+    if (!this.running) return;
+    e.preventDefault();
+    e.returnValue = '';
+  };
 
   private onPointerLock = () => {
     // Losing pointer lock while playing (Esc) opens the pause menu
@@ -617,6 +625,7 @@ export class Game {
     cancelAnimationFrame(this.raf);
     window.removeEventListener('resize', this.onResize);
     document.removeEventListener('pointerlockchange', this.onPointerLock);
+    window.removeEventListener('beforeunload', this.onBeforeUnload);
     document.removeEventListener('visibilitychange', this.onVisibility);
     for (const o of this.offs) o();
     const c = this.ctx;

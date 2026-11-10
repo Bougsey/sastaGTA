@@ -4,9 +4,9 @@ import type { GameContext } from '../core/GameContext';
 import { G, groups } from '../core/Physics';
 import type { VehicleConfig } from './configs';
 import { buildVehicleMesh, dentBody, disposeVehicleMesh, resetBody, type VehicleMeshParts } from './VehicleMesh';
-import { BURN_TIME, enginePowerFactor, impactDamage, PLAYER_CAR_DAMAGE_SCALE, SMOKE_THRESHOLD, VEHICLE_MAX_HEALTH } from './damage';
+import { BURN_TIME, enginePowerFactor, escYawRate, impactDamage, PLAYER_CAR_DAMAGE_SCALE, SMOKE_THRESHOLD, VEHICLE_MAX_HEALTH } from './damage';
 import { createParts, hitParts, partHealth, partsLost, PARTS, PART_IDS, type PartId, type PartsState } from './parts';
-import { heliBlend, heliStep, heliTargetVelocity, type HeliState } from './heliLogic';
+import { heliBlend, heliStep, heliTargetVelocity, landingVy, touchedDown, type HeliState } from './heliLogic';
 import { boatStep, buoyancyVy, inSea, waveHeight, WATER_Y, type BoatState } from '../world/harborLogic';
 import { bodyStep, createBodyMotion, ROAD_CAR, SPORTS_CAR, TALL_VAN, type Suspension } from './bodyMotion';
 import { cleanLanding, createWheelie, trickResult, wheelieStep, type AirTrick } from './bikeLogic';
@@ -71,6 +71,10 @@ export class Vehicle {
   /** boats: on the water this step (false = beached or airborne) */
   afloat = false;
   private sinkTime = 0;
+  /** helicopters: height of the skids above whatever is below (m), and auto-land (L, or the pilot bailed out) */
+  agl = 0;
+  autoLand = false;
+  private aglTimer = 0;
   /** bikes: brake lever pressures + front-overload timer (see bikeLogic) */
   readonly bikeBrakes = createBikeBrakes();
   private leanBaseY = 0;
@@ -249,7 +253,16 @@ export class Vehicle {
     this.speed = lv.x * _fwd.x + lv.z * _fwd.z;
     this.wheelsInContact = 0;
     this.drifting = false;
-    const powered = !this.exploded && this.health > 0 && this.driver !== 'none';
+    // height above whatever is below (ground, roof, pad), measured a few times a second
+    this.aglTimer -= dt;
+    if (this.aglTimer <= 0) {
+      this.aglTimer = 0.08;
+      const hit = this.ctx.physics.castRay(this.currPos.x, this.currPos.y, this.currPos.z, 0, -1, 0, 300, groups(G.ALL, G.STATIC | G.VEHICLE), undefined, this.body);
+      this.agl = hit < 0 ? 300 : Math.max(0, hit - this.cfg.halfExtents[1]);
+    }
+    // an empty helicopter that's auto-landing keeps its rotor turning until it's down
+    const powered = !this.exploded && this.health > 0 && (this.driver !== 'none' || this.autoLand);
+    if (this.autoLand && touchedDown(this.agl) && Math.abs(lv.y) < 2) this.autoLand = false;
     this.rotor = THREE.MathUtils.clamp(this.rotor + (powered ? 0.6 : -0.22) * dt, 0, 1);
     this.rotorPhase += this.rotor * dt * 32;
     if (powered && this.rotor > 0.8) {
@@ -261,6 +274,9 @@ export class Vehicle {
       _v.x *= power;
       _v.z *= power;
       if (power < 1) _v.y = Math.min(_v.y, (power - 1) * 4);
+      // landing assist: a cushioned descent near the ground; auto-land comes straight down
+      if (this.autoLand && this.driver === 'none') _v.x = _v.z = 0;
+      _v.y = landingVy(_v.y, this.agl, this.autoLand);
       const kh = heliBlend(h.response, dt), kv = heliBlend(3, dt);
       this.body.setLinvel({ x: lv.x + (_v.x - lv.x) * kh, y: lv.y + (_v.y - lv.y) * kv, z: lv.z + (_v.z - lv.z) * kh }, true);
       const s = this.heliState;
@@ -504,6 +520,12 @@ export class Vehicle {
         } else {
           const torque = (desired - av.y) * iy * k * dt;
           this.body.applyTorqueImpulse({ x: 0, y: torque, z: 0 }, true);
+          // stability control: no unintended slides (only the handbrake / a drift break traction)
+          if (!c.handbrake && !cfg.bike) {
+            const av2 = this.body.angvel();
+            const y = escYawRate(av2.y, this.headingRate, this.slip, this.speed, dt);
+            if (y !== av2.y) this.body.setAngvel({ x: av2.x, y, z: av2.z }, true);
+          }
         }
       }
     }

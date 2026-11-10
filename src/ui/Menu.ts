@@ -147,6 +147,7 @@ export class Menu {
           <button data-a="save">Save game</button>
           <button data-a="load">Load last save</button>
           <button data-a="ad">▶ Watch ad &middot; refill ammo</button>
+          <button data-a="fs">Fullscreen (lets Ctrl work as a key)</button>
           <button data-a="quit">Quit to title</button>
         </div>
         <div class="menu-flash"></div>`;
@@ -158,6 +159,13 @@ export class Menu {
         else if (a === 'ad') {
           this.cb.refillAd();
           this.flash('Ammo refilled (placeholder ad)');
+        } else if (a === 'fs') {
+          // fullscreen + keyboard lock: browser shortcuts like Ctrl+W go to the game instead
+          // of closing the tab (Chrome/Edge; elsewhere it's just fullscreen)
+          void document.documentElement.requestFullscreen?.().then(() => {
+            const kb = (navigator as Navigator & { keyboard?: { lock?(keys?: string[]): Promise<void> } }).keyboard;
+            return kb?.lock?.(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyR', 'KeyT', 'KeyN', 'ControlLeft']);
+          }).then(() => this.flash('Fullscreen: Ctrl is safe to use now'), () => this.flash('Fullscreen not available here'));
         } else if (a === 'quit') this.cb.quit();
       });
     } else if (tab === 'settings') {
