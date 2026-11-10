@@ -1,5 +1,7 @@
 import type { GameContext } from '../core/GameContext';
-import { DISTRICT_NAMES, districtAt, type DistrictId } from '../world/CityGen';
+import { districtAt, type DistrictId } from '../world/CityGen';
+import { cityFeatures, districtName } from '../world/themeHelpers';
+import { airportLayout, ferryLayout } from '../world/airportLogic';
 import { escapeTime, MAX_STARS, searchRadius } from '../ai/wanted';
 import { MELEE } from '../combat/meleeLogic';
 
@@ -183,6 +185,28 @@ export class HUD {
     g.beginPath();
     g.arc(ox + H.island.x, ox + H.island.z, 3, 0, Math.PI * 2);
     g.fill();
+    // airport (runway + apron + terminal) and the ferry, from the same pure layouts Travel uses
+    const feat = cityFeatures(this.ctx.theme);
+    if (feat.airport) {
+      const A = airportLayout(L);
+      g.fillStyle = '#8f9295';
+      g.fillRect(ox + A.terminal.maxX, ox + A.terminal.minZ - 15, A.runway.x - A.runway.halfW - A.terminal.maxX, A.terminal.maxZ - A.terminal.minZ + 30);
+      g.fillStyle = '#2b2d31';
+      g.fillRect(ox + A.runway.x - A.runway.halfW, ox + A.runway.z0, A.runway.halfW * 2, A.runway.z1 - A.runway.z0);
+      g.fillStyle = '#e9e9e4';
+      for (let z = A.runway.z0 + 6; z < A.runway.z1 - 6; z += 14) g.fillRect(ox + A.runway.x - 0.6, ox + z, 1.2, 7);
+      g.fillStyle = '#c9ced4';
+      g.fillRect(ox + A.terminal.minX, ox + A.terminal.minZ, A.terminal.maxX - A.terminal.minX, A.terminal.maxZ - A.terminal.minZ);
+    }
+    if (feat.ferry) {
+      const F = ferryLayout(L, H.piers);
+      if (F) {
+        g.fillStyle = '#e6e1d6';
+        g.fillRect(ox + F.kiosk.minX, ox + F.kiosk.minZ, F.kiosk.maxX - F.kiosk.minX, F.kiosk.maxZ - F.kiosk.minZ);
+        g.fillStyle = '#1d2c44';
+        g.fillRect(ox + F.ship.x - F.ship.length / 2, ox + F.ship.z - F.ship.beam / 2, F.ship.length, F.ship.beam);
+      }
+    }
     g.fillStyle = '#4a4e55';
     g.fillRect(ox - L.half, ox - L.half, L.size, L.size);
     const colors: Record<DistrictId, string> = { downtown: '#8b8f99', suburbs: '#a59e8a', industrial: '#8a7f70', waterfront: '#8fa1a8' };
@@ -385,6 +409,7 @@ export class HUD {
     const ms = ctx.missions;
     if (ms.prompt) prompt = ms.prompt;
     if (ctx.races.prompt) prompt = ctx.races.prompt;
+    if (ctx.travel?.prompt) prompt = ctx.travel.prompt;
     this.prompt.innerHTML = prompt;
     this.prompt.style.opacity = prompt ? '1' : '0';
 
@@ -392,7 +417,7 @@ export class HUD {
     if (!ctx.interiors.inside) {
       const d = districtAt(ctx.layout, player.position.x, player.position.z);
       if (d !== this.lastDistrict) {
-        if (this.lastDistrict !== null) this.toast(DISTRICT_NAMES[d], 'district');
+        if (this.lastDistrict !== null) this.toast(districtName(ctx.theme, d), 'district');
         this.lastDistrict = d;
       }
     }
@@ -546,8 +571,10 @@ export class HUD {
       if (ctx.garage.spot) this.blip(g, ctx.garage.spot.x - p.x, ctx.garage.spot.z - p.z, zoom, '#3ba7ff', 5);
       // helipads (cyan)
       for (const b of ctx.helipads.blips) this.blip(g, b.x - p.x, b.z - p.z, zoom, '#5ad8ff', 5);
+      // airport + ferry terminal
+      if (ctx.travel) for (const b of ctx.travel.blips) this.blip(g, b.x - p.x, b.z - p.z, zoom, b.color, 6);
       // stunt park (pink)
-      if (ctx.stuntPark) this.blip(g, ctx.stuntPark.layout.blipX - p.x, ctx.stuntPark.layout.blipZ - p.z, zoom, '#ff3fb4', 6);
+      if (ctx.stuntPark?.enabled) this.blip(g, ctx.stuntPark.layout.blipX - p.x, ctx.stuntPark.layout.blipZ - p.z, zoom, '#ff3fb4', 6);
       // GPS route to the waypoint (purple), waypoint clamped to the minimap edge
       const route = ctx.map.route;
       if (route.length > 1) {

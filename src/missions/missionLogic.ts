@@ -223,8 +223,11 @@ export interface MissionPlaces {
   tower: { x: number; z: number; w: number; d: number; h: number } | null;
 }
 
+/** District display names used in briefings (default: Sasta City's). */
+export interface DistrictLabels { industrial: string; waterfront: string }
+
 /** Builds the jobs from a city layout (deterministic for a given layout). */
-export function buildMissions(L: LayoutLike, places?: MissionPlaces): MissionDef[] {
+export function buildMissions(L: LayoutLike, places?: MissionPlaces, names: DistrictLabels = { industrial: 'Ironworks', waterfront: 'Harborside' }): MissionDef[] {
   const rw = L.roadWidth;
   const nodes = L.nodes;
   const near = (x: number, z: number) => {
@@ -279,12 +282,12 @@ export function buildMissions(L: LayoutLike, places?: MissionPlaces): MissionDef
       giver: corner(sp, 1, -1), reward: 400, timeLimit: raceTime, objectives: race, arc: 'street', requires: [],
     },
     {
-      id: 'delivery', title: 'Hot Delivery', brief: 'A package in Ironworks needs to reach Harborside. Fast.',
+      id: 'delivery', title: 'Hot Delivery', brief: `A package in ${names.industrial} needs to reach ${names.waterfront}. Fast.`,
       giver: corner(indNode, -1, -1), reward: 650, timeLimit: 110, arc: 'harbor', requires: [],
       objectives: [
         { kind: 'enterVehicle', label: 'Get a vehicle' },
         { kind: 'goTo', x: indNode.x, z: indNode.z, radius: rw * 0.75, needVehicle: true, label: 'Pick up the package' },
-        { kind: 'goTo', x: wfNode.x, z: wfNode.z, radius: rw * 0.75, needVehicle: true, label: 'Deliver to Harborside' },
+        { kind: 'goTo', x: wfNode.x, z: wfNode.z, radius: rw * 0.75, needVehicle: true, label: `Deliver to ${names.waterfront}` },
       ],
     },
     {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cityFeatures } from './themeHelpers';
 import type { GameContext } from '../core/GameContext';
 import type { Collider } from '../core/Physics';
 import { G, groups } from '../core/Physics';
@@ -92,6 +93,8 @@ function darken(hex: number, k: number): number {
  */
 export class StuntPark {
   readonly layout: StuntParkLayout;
+  /** false in cities without a stunt park: nothing is built, blips are hidden */
+  readonly enabled: boolean;
   readonly defs: StuntJumpDef[];
   /** ids of completed unique jumps (saved) */
   done: number[] = [];
@@ -107,7 +110,14 @@ export class StuntPark {
   constructor(private ctx: GameContext) {
     this.group.name = 'stunt-park';
     const P = (this.layout = stuntParkLayout(ctx.layout));
-    this.defs = stuntJumpDefs(P, ctx.ramps.defs);
+    // only the US-like city has a stunt park (the save keeps completed jumps either way)
+    this.enabled = cityFeatures(ctx.theme).stuntPark;
+    this.defs = this.enabled ? stuntJumpDefs(P, ctx.ramps.defs) : [];
+    if (!this.enabled) {
+      this.flags = new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshBasicMaterial(), 0);
+      this.disposables.push(this.flags.geometry, this.flags.material as THREE.Material);
+      return;
+    }
     const { R, world } = ctx.physics;
     const sg = groups(G.STATIC, G.ALL);
     const mb = new MeshBuilder();

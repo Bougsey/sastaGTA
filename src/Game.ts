@@ -43,7 +43,13 @@ import { Helipads } from './world/Helipads';
 import { StreetProps } from './world/StreetProps';
 import { Garage } from './world/Garage';
 import { HarborSystem } from './world/HarborSystem';
-import { CITIES } from './world/theme';
+import { cityTheme, type CityId } from './world/theme';
+import { layoutParams } from './world/themeHelpers';
+import { Travel } from './world/Travel';
+import { airportLayout } from './world/airportLogic';
+import type { ArrivalKind } from './world/travelLogic';
+import { VEHICLE_CONFIGS } from './vehicles/configs';
+import { resolveVehicleId } from './vehicles/resolveVehicle';
 import { StuntPark } from './world/StuntPark';
 import { Emergency } from './ai/Emergency';
 import { StreetRaces } from './missions/StreetRaces';
@@ -61,7 +67,13 @@ export interface GameOptions {
   scenario: Scenario;
   debug: boolean;
   vehicle?: string;
+  /** city to load (default: the save's city, else Sasta City) */
+  city?: CityId;
+  /** set when this load is the end of a trip: where the player turns up */
+  arrival?: ArrivalKind | null;
   onQuit: () => void;
+  /** a trip was booked: the game saved `save` (already pointing at the new city); reload into it */
+  onTravel?: (save: SaveData, how: ArrivalKind) => void;
   onProgress?: (p: number, label: string) => void;
 }
 
@@ -114,16 +126,17 @@ export class Game {
     const camera = new THREE.PerspectiveCamera(opts.settings.fov, window.innerWidth / window.innerHeight, 0.1, 1200);
     const bus = new EventBus();
     const input = new Input(renderer.domElement);
-    // ?city=N (dev): city size in blocks per side (default 9)
-    const cityN = Number(new URLSearchParams(location.search).get('city'));
-    const layout = generateCity({ seed: 1337, n: Number.isFinite(cityN) && cityN >= 5 && cityN <= 15 ? Math.round(cityN) : undefined });
+    // the city comes from the theme (seed + grid); ?size=N (dev) overrides the grid size
+    const theme = cityTheme(opts.city ?? opts.save?.city);
+    const sizeParam = new URLSearchParams(location.search).get('size');
+    const layout = generateCity(layoutParams(theme, sizeParam === null ? null : Number(sizeParam)));
 
     const ctx = {
       scene, camera, renderer, physics, bus, input, layout, quality,
       settings: opts.settings,
       wanted: createWanted(),
       debug: { godMode: false, infiniteAmmo: false, physicsLines: false, freezeTime: false, noPolice: false, noIntercept: false },
-      time: 0, alpha: 0, paused: false, theme: CITIES.sasta,
+      time: 0, alpha: 0, paused: false, theme,
       ads: new AdManager(),
     } as unknown as GameContext;
     const game = new Game(container, opts, ctx);
@@ -140,7 +153,7 @@ export class Game {
     ctx.interiors = new Interiors(ctx);
 
     // Build the district the player starts in first, then the rest (yielding so the loader can paint).
-    const start = opts.save ? opts.save.player : { x: layout.spawn.x, z: layout.spawn.z };
+    const start = opts.arrival === 'airport' ? airportLayout(layout).arrival : opts.save ? opts.save.player : { x: layout.spawn.x, z: layout.spawn.z };
     const first = districtAt(layout, start.x, start.z);
     const order: DistrictId[] = [first, ...(['downtown', 'suburbs', 'industrial', 'waterfront'] as DistrictId[]).filter((d) => d !== first)];
     for (let i = 0; i < order.length; i++) {
@@ -173,6 +186,8 @@ export class Game {
     ctx.garage = new Garage(ctx);
     ctx.harbor = new HarborSystem(ctx);
     ctx.stuntPark = new StuntPark(ctx);
+    ctx.travel = new Travel(ctx);
+    ctx.travel.onDepart = (to, how) => game.depart(to, how);
     ctx.emergency = new Emergency(ctx);
     ctx.races = new StreetRaces(ctx);
     ctx.map = new MapView(ctx, container, () => ctx.hud.cityMap, 70);
@@ -180,7 +195,7 @@ export class Game {
     ctx.weaponWheel = new WeaponWheel(ctx, container);
     ctx.vehicles.spawnParked(26);
     // a car waiting right next to the spawn point
-    ctx.vehicles.spawn(opts.vehicle ?? 'super', layout.spawn.x, layout.spawn.z - 8, Math.PI, 0xe23a2e);
+    ctx.vehicles.spawn(opts.vehicle ?? resolveVehicleId(theme.country === 'usa' ? 'super' : 'hatch', VEHICLE_CONFIGS), layout.spawn.x, layout.spawn.z - 8, Math.PI, 0xe23a2e);
     // and a motorbike beside it
     ctx.vehicles.spawn('bike', layout.spawn.x + 3.4, layout.spawn.z - 7, Math.PI, 0xd8262b);
 
@@ -191,6 +206,7 @@ export class Game {
     game.setupUI();
     game.wireEvents();
     if (opts.save) game.applySave(opts.save);
+    if (opts.arrival) game.placeArrival(opts.arrival);
     game.applyScenario(opts.scenario);
     window.addEventListener('resize', game.onResize);
     if (import.meta.env.DEV) (window as unknown as { __game: Game }).__game = game;
@@ -240,6 +256,7 @@ export class Game {
       renderShop: (panel) => ctx.shop.renderInto(panel),
       renderProgress: (panel) => ctx.progress.renderInto(panel),
       renderJobs: (panel) => ctx.missions.renderInto(panel),
+      renderWorld: (panel) => ctx.travel.renderWorldInto(panel),
       settingsChanged: (s) => {
         saveSettings(s);
         ctx.audio.setVolume(s.volume);
@@ -308,7 +325,8 @@ export class Game {
       this.lastPauseChange = performance.now();
       return;
     }
-    if (!document.pointerLockElement && this.running && !this.ctx.paused && !this.ctx.map.open && this.ctx.player.mode !== 'dead') this.setPaused(true);
+    const t = this.ctx.travel;
+    if (!document.pointerLockElement && this.running && !this.ctx.paused && !this.ctx.map.open && !t.menuOpen && !t.cinematicActive && this.ctx.player.mode !== 'dead') this.setPaused(true);
   };
   private onVisibility = () => {
     if (document.hidden && this.running && !this.ctx.paused) this.setPaused(true);
@@ -384,6 +402,8 @@ export class Game {
       garage: ctx.garage.serialize(),
       stuntJumps: ctx.stuntPark.serialize(),
       daily: JSON.parse(JSON.stringify(ctx.progress.daily)),
+      city: ctx.theme.id,
+      travel: ctx.travel.serialize(),
     };
   }
 
@@ -420,6 +440,7 @@ export class Game {
     ctx.progress.load(s.progress);
     ctx.garage.load(s.garage);
     ctx.stuntPark.load(s.stuntJumps);
+    ctx.travel.load(s.travel);
     ctx.progress.loadDaily(s.daily);
     ctx.missions.load(s.missionsDone ?? []);
     ctx.cameraRig.setMode('foot');
@@ -433,6 +454,40 @@ export class Game {
     ctx.env.timeOfDay = s.timeOfDay;
     ctx.env.weather = s.weather;
     clearWanted(ctx.wanted);
+  }
+
+  // ------------------------------------------------------------------ travel
+  /** End of a trip: put the player at the arrival terminal (or in a boat out at sea). */
+  private placeArrival(how: ArrivalKind): void {
+    const ctx = this.ctx;
+    const p = ctx.player;
+    clearWanted(ctx.wanted);
+    const A = ctx.travel.airport, F = ctx.travel.ferry;
+    const spot = how === 'airport' ? A?.arrival : how === 'ferry' ? F?.arrival ?? A?.arrival : null;
+    if (spot) {
+      p.teleport(spot.x, spot.z);
+      p.yaw = spot.yaw;
+      ctx.cameraRig.setMode('foot');
+      ctx.cameraRig.yaw = spot.yaw;
+    } else if (how === 'boat') {
+      const H = ctx.city.harbor;
+      const boat = ctx.vehicles.spawn('boat', H.island.x - 70, H.maxZ - 60, Math.PI);
+      this.putPlayerIn(boat);
+      ctx.cameraRig.yaw = Math.PI;
+    }
+    this.arrived = how;
+  }
+
+  private arrived: ArrivalKind | null = null;
+
+  /** Travel booked (called outside the frame): save into the new city and hand over to main. */
+  private depart(to: CityId, how: ArrivalKind): void {
+    const s = this.serialize();
+    s.city = to;
+    this.saves.save(s);
+    this.running = false;
+    if (this.opts.onTravel) this.opts.onTravel(s, how);
+    else this.ctx.hud.toast('Travel needs the full game shell (main.ts)', 'warn');
   }
 
   // ------------------------------------------------------------------ death / respawn
@@ -489,6 +544,7 @@ export class Game {
     this.running = true;
     this.ctx.audio.unlock();
     this.ctx.input.requestPointerLock();
+    if (this.arrived) this.ctx.travel.showTitleCard(this.arrived);
     this.last = performance.now();
     const frame = (now: number) => {
       this.raf = requestAnimationFrame(frame);
@@ -520,6 +576,8 @@ export class Game {
     ctx.time += dt;
     while (this.pendingFixed.length) this.pendingFixed.shift()!();
     this.debugUI.fixedUpdate();
+    // travel desks consume F before jobs / the player
+    ctx.travel.update(dt);
     ctx.interiors.update(dt);
     ctx.missions.update(dt);
     ctx.races.update(dt);
@@ -563,6 +621,8 @@ export class Game {
     if (input.consume('pause') && performance.now() - this.lastPauseChange > 350) {
       // Esc while pointer-locked also fires pointerlockchange; the debounce stops a double toggle
       if (ctx.photo.open) ctx.photo.setOpen(false);
+      else if (ctx.travel.menuOpen) ctx.travel.closeMenu();
+      else if (ctx.travel.cinematicActive) { /* Esc skips the cinematic (Travel listens) */ }
       else if (ctx.map.open) ctx.map.setOpen(false);
       else this.setPaused(!ctx.paused);
     }
@@ -570,7 +630,7 @@ export class Game {
 
     // weapon wheel (slow motion while it's open); the full map freezes the game
     const timeScale = ctx.weaponWheel.update() * ctx.stunts.timeScale;
-    const frozen = ctx.paused || ctx.map.open || ctx.photo.open;
+    const frozen = ctx.paused || ctx.map.open || ctx.photo.open || ctx.travel.menuOpen;
     if (!frozen) {
       ctx.alpha = this.loop.advance(dt * timeScale, this.fixedStep);
     }
@@ -588,6 +648,7 @@ export class Game {
     ctx.player.render(dt);
     if (ctx.photo.open) ctx.photo.update(dt);
     else ctx.cameraRig.update(rdt);
+    ctx.travel.render(rdt);
     ctx.player.renderPosition(_v);
     ctx.env.render(rdt, _v);
     ctx.city.update(rdt, ctx.time);
@@ -641,6 +702,7 @@ export class Game {
     c.garage.dispose();
     c.harbor.dispose();
     c.stuntPark.dispose();
+    c.travel.dispose();
     c.emergency.dispose();
     c.races.dispose();
     c.map.dispose();

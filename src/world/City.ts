@@ -10,6 +10,7 @@ import { helipadLayout, nearHelipad, tallestTower } from './helipadLogic';
 import { ChunkedInstances } from './chunks';
 import { CITY_MARGIN, harborLayout, SEA_FLOOR_Y, WATER_Y, type Harbor } from './harborLogic';
 import { inStuntPark, stuntParkLayout } from './stuntParkLogic';
+import { airportLayout, nearAirport } from './airportLogic';
 
 export interface DoorInfo {
   position: THREE.Vector3;
@@ -342,7 +343,8 @@ export class City {
     const garages = garageLayout(L);
     const pads = helipadLayout(L);
     const park = stuntParkLayout(L);
-    this.addTrees(trees.filter(([x, z]) => !inRampCorridor(x, z, ramps) && !nearGarage(garages, x, z) && !nearHelipad(pads, x, z) && !inStuntPark(park, x, z)), true);
+    const airport = airportLayout(L);
+    this.addTrees(trees.filter(([x, z]) => !inRampCorridor(x, z, ramps) && !nearGarage(garages, x, z) && !nearHelipad(pads, x, z) && !inStuntPark(park, x, z) && !nearAirport(airport, x, z)), true);
   }
 
   // ---------------------------------------------------------------- districts

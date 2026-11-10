@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import type { GameContext, DebugFlags } from './GameContext';
 import { VEHICLE_CONFIGS } from '../vehicles/configs';
 import { addCrime, clearWanted } from '../ai/wanted';
-import { DISTRICT_NAMES, type DistrictId } from '../world/CityGen';
+import type { DistrictId } from '../world/CityGen';
+import { districtNames } from '../world/themeHelpers';
+import { CITIES, type CityId } from '../world/theme';
 
 /**
  * Dev-only debug overlay: FPS/perf counters, feature toggles, spawners.
@@ -40,8 +42,9 @@ export class Debug {
         <div class="debug-row">Shop: <button data-coins>+100 coins</button> Props: <button data-unbreak>restore streetlights</button> Camera: <button data-camview>next view</button> Radio: <button data-radio>next station</button></div>
         <div class="debug-row">Pickups: <button data-pickup="cash">cash</button><button data-pickup="health">health</button><button data-pickup="ammo">ammo</button><button data-pickup="weapon">shotgun drop</button> Melee: <button data-knife>give knife</button><button data-fists>fists</button><button data-brawler>punch test (brawler)</button></div>
         <div class="debug-row">Car: <button data-repair>repair</button><button data-smash>smash front</button><button data-garage>go to respray</button> Progress: <button data-xp>+500 XP</button><button data-stash>go to a stash</button> Air: <button data-helipad>go to helipad</button><button data-map>open map</button><button data-garage2>go to garage</button> Sea: <button data-pier>go to pier</button><button data-island>go to island</button> 911: <button data-svc="fire">fire call</button><button data-svc="medical">medic call</button> <button data-skids>wipe skid marks</button></div>
+        <div class="debug-row">Travel: ${Object.values(CITIES).map((c) => `<button data-fly="${c.id}" ${c.id === ctx.theme.id ? 'disabled' : ''}>fly to ${c.name}</button>`).join('')}<button data-visa>give visa</button><button data-airport>go to airport</button><button data-illegal>toggle no papers</button></div>
         <div class="debug-row">Time <input type="range" min="0" max="24" step="0.25" data-time></div>
-        <div class="debug-row">Teleport: ${(Object.keys(DISTRICT_NAMES) as DistrictId[]).map((d) => `<button data-tp="${d}">${DISTRICT_NAMES[d]}</button>`).join('')}</div>
+        <div class="debug-row">Teleport: ${(Object.entries(districtNames(ctx.theme)) as [DistrictId, string][]).map(([d, name]) => `<button data-tp="${d}">${name}</button>`).join('')}</div>
       </div>`;
     container.appendChild(this.root);
     this.fpsEl = this.root.querySelector('.debug-fps')!;
@@ -90,6 +93,10 @@ export class Debug {
         if (!ctx.player.inVehicle) ctx.player.teleport(pad.x + 2.5, pad.z);
       });
       if (b.dataset.map !== undefined) ctx.map.setOpen(true);
+      if (b.dataset.fly) this.queue(() => ctx.travel.debugFlyTo(b.dataset.fly as CityId));
+      if (b.dataset.visa !== undefined) ctx.travel.debugGiveVisa();
+      if (b.dataset.airport !== undefined) this.queue(() => ctx.travel.debugGotoAirport());
+      if (b.dataset.illegal !== undefined) ctx.travel.debugToggleIllegal();
       if (b.dataset.skids !== undefined) ctx.skids.clear();
       if (b.dataset.svc) this.queue(() => {
         // a call 25 m ahead of the player that's already waited out the response delay

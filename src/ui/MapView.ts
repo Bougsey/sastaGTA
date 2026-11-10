@@ -1,5 +1,6 @@
 import type { GameContext } from '../core/GameContext';
-import { DISTRICT_NAMES, type DistrictId } from '../world/CityGen';
+import type { DistrictId } from '../world/CityGen';
+import { cityTitle, districtName } from '../world/themeHelpers';
 import { gpsRoute, routeLength } from '../world/routeLogic';
 
 /**
@@ -28,7 +29,8 @@ export class MapView {
     this.root = document.createElement('div');
     this.root.className = 'mapview';
     this.root.innerHTML = `<div class="mapview-card"><canvas></canvas><div class="mapview-side">
-      <h2>City map</h2>
+      <h2>${ctx.theme.name}</h2>
+      <p class="mapview-country">${cityTitle(ctx.theme).split(' · ')[1]} &middot; <i>${ctx.theme.tagline}</i></p>
       <div class="mapview-info"></div>
       <ul class="mapview-legend">
         <li><i style="background:#fff"></i> You</li>
@@ -37,7 +39,9 @@ export class MapView {
         <li><i style="background:#2ee6c8"></i> Street races</li>
         <li><i style="background:#38ff8a"></i> Spray &amp; Go (lose the cops)</li>
         <li><i style="background:#5ad8ff"></i> Helipads</li>
-        <li><i style="background:#ff3fb4"></i> Stunt park</li>
+        <li><i style="background:#4fd2ff"></i> Airport (flights, consulate)</li>
+        ${ctx.travel?.ferry ? '<li><i style="background:#7dffb0"></i> Ferry terminal</li>' : ''}
+        ${ctx.stuntPark?.enabled === false ? '' : '<li><i style="background:#ff3fb4"></i> Stunt park</li>'}
         <li><i style="background:#3ba7ff"></i> Your garage (park a car to keep it)</li>
         <li><i style="background:#f4f4f0"></i> Boats (piers)</li>
         <li><i style="background:#66ffcc"></i> Enterable doors</li>
@@ -161,7 +165,7 @@ export class MapView {
       s[1] += (b.minZ + b.maxZ) / 2;
       s[2]++;
     }
-    for (const [d, s] of Object.entries(sums) as [DistrictId, [number, number, number]][]) g.fillText(DISTRICT_NAMES[d].toUpperCase(), X(s[0] / s[2]), X(s[1] / s[2]));
+    for (const [d, s] of Object.entries(sums) as [DistrictId, [number, number, number]][]) g.fillText(districtName(ctx.theme, d).toUpperCase(), X(s[0] / s[2]), X(s[1] / s[2]));
     // route
     if (this.route.length > 1) {
       g.strokeStyle = '#c77dff';
@@ -183,7 +187,8 @@ export class MapView {
     for (const b of ctx.respray.blips) dot(b.x, b.z, '#38ff8a', 6);
     for (const b of ctx.helipads.blips) dot(b.x, b.z, '#5ad8ff', 6);
     const sp = ctx.stuntPark.layout;
-    dot(sp.blipX, sp.blipZ, '#ff3fb4', 7);
+    if (ctx.stuntPark.enabled) dot(sp.blipX, sp.blipZ, '#ff3fb4', 7);
+    for (const b of ctx.travel.blips) dot(b.x, b.z, b.color, 7);
     if (ctx.garage.spot) dot(ctx.garage.spot.x, ctx.garage.spot.z, '#3ba7ff', 6);
     for (const b of ctx.missions.giverBlips) if (b.active) dot(b.x, b.z, '#ffb02e', 6);
     for (const b of ctx.races.blips) if (b.active) dot(b.x, b.z, b.color, 6);
@@ -193,11 +198,20 @@ export class MapView {
     if (ctx.police.boat) dot(ctx.police.boat.v.position.x, ctx.police.boat.v.position.z, '#ff3b3b', 5);
     g.fillStyle = 'rgba(255,255,255,0.75)';
     g.fillText('LIGHTHOUSE ISLAND', X(ctx.city.harbor.island.x), X(ctx.city.harbor.island.z + ctx.city.harbor.island.r + 18));
-    g.save();
-    g.translate(X(sp.blipX), X(sp.blipZ));
-    g.rotate(-Math.PI / 2); // the park is a long north-south strip: label it sideways
-    g.fillText('STUNT PARK', 0, 20 * dpr); // (rotated: this is just east of the dot)
-    g.restore();
+    if (ctx.stuntPark.enabled) {
+      g.save();
+      g.translate(X(sp.blipX), X(sp.blipZ));
+      g.rotate(-Math.PI / 2); // the park is a long north-south strip: label it sideways
+      g.fillText('STUNT PARK', 0, 20 * dpr); // (rotated: this is just east of the dot)
+      g.restore();
+    }
+    for (const b of ctx.travel.blips) {
+      g.save();
+      g.translate(X(b.x), X(b.z));
+      g.rotate(-Math.PI / 2); // on the narrow east strip: label sideways
+      g.fillText(b.label, 0, -14 * dpr);
+      g.restore();
+    }
     if (this.waypoint) dot(this.waypoint.x, this.waypoint.z, '#c77dff', 8);
     // player arrow
     const p = ctx.player.position;

@@ -4,6 +4,10 @@
  */
 export type DistrictId = 'downtown' | 'suburbs' | 'industrial' | 'waterfront';
 
+/**
+ * Sasta City's district names. @deprecated for display: use `districtName(ctx.theme, id)`
+ * (world/themeHelpers.ts), since every city names its districts differently.
+ */
 export const DISTRICT_NAMES: Record<DistrictId, string> = {
   downtown: 'Midtown',
   suburbs: 'Maple Heights',

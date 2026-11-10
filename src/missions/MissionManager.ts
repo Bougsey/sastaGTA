@@ -5,6 +5,7 @@ import {
   ARCS, arcFinishedBy, arcProgress, buildMissions, currentObjective, failMission, completeObjective, missionAvailable, missionEvent, missionPayout, objectiveText,
   startMission, tickMission, type MissionDef, type MissionRun, type MissionSnapshot,
 } from './missionLogic';
+import { districtNames } from '../world/themeHelpers';
 import { tallestTower } from '../world/helipadLogic';
 
 const GIVER_RADIUS = 3.2;
@@ -55,7 +56,7 @@ export class MissionManager {
 
   constructor(private ctx: GameContext) {
     const H = ctx.city.harbor;
-    this.defs = buildMissions(ctx.layout, { piers: H.piers, island: H.island, tower: tallestTower(ctx.layout) });
+    this.defs = buildMissions(ctx.layout, { piers: H.piers, island: H.island, tower: tallestTower(ctx.layout) }, districtNames(ctx.theme));
     this.giverBlips = this.defs.map((d) => ({ x: d.giver.x, z: d.giver.z, color: '#ffb02e', active: true }));
 
     this.beamGeo = new THREE.CylinderGeometry(1, 1, 1, 24, 1, true);

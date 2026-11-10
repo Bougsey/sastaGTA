@@ -13,6 +13,8 @@ export interface MenuCallbacks {
   renderProgress(panel: HTMLElement): void;
   /** fills the Jobs tab */
   renderJobs(panel: HTMLElement): void;
+  /** fills the World tab (cities, visas, how to travel) */
+  renderWorld?(panel: HTMLElement): void;
 }
 
 const CONTROLS: [string, string][] = [
@@ -84,6 +86,7 @@ export class Menu {
           <button data-tab="main" class="active">Game</button>
           <button data-tab="jobs">Jobs</button>
           <button data-tab="progress">Progress</button>
+          <button data-tab="world">World</button>
           <button data-tab="help">How to play</button>
           <button data-tab="shop">Shop</button>
           <button data-tab="settings">Settings</button>
@@ -97,7 +100,7 @@ export class Menu {
       const b = (e.target as HTMLElement).closest('button');
       if (!b) return;
       this.root.querySelectorAll('nav button').forEach((x) => x.classList.toggle('active', x === b));
-      this.show(b.dataset.tab as 'main' | 'jobs' | 'progress' | 'help' | 'shop' | 'settings' | 'controls');
+      this.show(b.dataset.tab as 'main' | 'jobs' | 'progress' | 'world' | 'help' | 'shop' | 'settings' | 'controls');
     });
     this.show('main');
   }
@@ -124,7 +127,12 @@ export class Menu {
     }
   }
 
-  private show(tab: 'main' | 'jobs' | 'progress' | 'help' | 'shop' | 'settings' | 'controls'): void {
+  private show(tab: 'main' | 'jobs' | 'progress' | 'world' | 'help' | 'shop' | 'settings' | 'controls'): void {
+    if (tab === 'world') {
+      if (this.cb.renderWorld) this.cb.renderWorld(this.panel);
+      else this.panel.innerHTML = '';
+      return;
+    }
     const s = this.settings;
     if (tab === 'jobs') {
       this.cb.renderJobs(this.panel);
