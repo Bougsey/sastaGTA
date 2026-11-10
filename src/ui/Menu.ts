@@ -192,6 +192,12 @@ export class Menu {
             </select>
           </label>
           <label>Day length <span data-o="timeScale"></span><input type="range" name="timeScale" min="0" max="10" step="0.5"></label>
+          <label>Driving style
+            <select name="drivingStyle">
+              <option value="grip">Grip (planted, like GTA; only the handbrake slides)</option>
+              <option value="drift">Drift (loose, easy slides)</option>
+            </select>
+          </label>
           <label class="check"><input type="checkbox" name="showFps"> Show FPS</label>
           <p class="hint">Quality changes apply after a reload of the city (the game restarts from your last save point).</p>
         </form>`;
@@ -206,6 +212,7 @@ export class Menu {
       q('weather').value = s.weather;
       q('timeScale').value = String(s.timeScale);
       (q('showFps') as HTMLInputElement).checked = s.showFps;
+      q('drivingStyle').value = s.drivingStyle;
       const label = () => {
         form.querySelector('[data-o="fov"]')!.textContent = `${s.fov}°`;
         form.querySelector('[data-o="mouseSensitivity"]')!.textContent = s.mouseSensitivity.toFixed(2);
@@ -224,6 +231,7 @@ export class Menu {
         s.weather = q('weather').value as Settings['weather'];
         s.timeScale = Number(q('timeScale').value);
         s.showFps = (q('showFps') as HTMLInputElement).checked;
+        s.drivingStyle = q('drivingStyle').value === 'drift' ? 'drift' : 'grip';
         label();
         this.cb.settingsChanged(s, prevQuality !== s.qualityMode);
       });

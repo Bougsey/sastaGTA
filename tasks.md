@@ -228,6 +228,14 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done (verified: typecheck + tes
 - [x] First git commit; pushed; deployed. `.playwright-mcp/` ignored.
 - Racer cars now say "Steal" and count as a carjack. Known: a race overwrites your waypoint.
 
+## Batch 18 (2026-11-10): feedback round 4 (heli, melee, handling, title music)
+- [x] Helicopter deaths reproduced: on exit the controls held "brake", which flies a heli backwards over the player (11 dmg hit); an unpowered heli dropped onto people. Fixed (hover on exit, empty heli auto-lands, own vehicle ignored for 1.5 s). `landingVy`/`touchedDown` (tested): cushioned descent <10 m AGL, L auto-land (40 m in 10 s, touchdown <1.5 m/s). Controls card; F confirm when >6 m up.
+- [x] Melee (worktree agent, merged): fists 0 / knife 4, `meleeLogic.ts` + 19 tests.
+- [x] Handling: ESC (`escYawRate`) + Grip/Drift setting (`gripLogic.ts`): rear grip bias, 65/35 brakes, handbrake recovery ramp, slide damping, linked drifts only in Drift style.
+- [x] Title theme (original, synthesized, tested); Ctrl/Num5 wheelie + fullscreen keyboard lock + leave-page guard; hydrant fountain 8 s / 90 m; `VehicleManager.remove` idempotent.
+- [x] Research docs: `docs/research/india-cities.md`, `game-features.md`, `vehicle-physics.md`.
+- [ ] NEXT (big): multi-country world (US-like / Mumbai-like / Bangalore-like) with flights, ferry, passports/visas; India content (slums vs. rich, temples/churches/mosques, dogs/cats/rats, autos, diverse clothing, Devanagari/Kannada signage, gun shops in the US-like city). Monetization: Vercel Analytics/Speed Insights, AdSense H5 games ads via AdManager, Razorpay checkout (user supplies keys in Vercel env).
+
 ## Ideas players would like (backlog, roughly by fun-per-effort)
 - [x] Coin shop: spend coins on car paint, neon underglow, character outfits (cosmetic only, Roblox-style). Hats/accessories still to do.
 - [ ] Garage at the safehouse: save a car you stole and respawn it later

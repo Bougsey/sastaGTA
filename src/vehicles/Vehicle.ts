@@ -8,6 +8,7 @@ import { BURN_TIME, enginePowerFactor, escYawRate, impactDamage, PLAYER_CAR_DAMA
 import { createParts, hitParts, partHealth, partsLost, PARTS, PART_IDS, type PartId, type PartsState } from './parts';
 import { heliBlend, heliStep, heliTargetVelocity, landingVy, touchedDown, type HeliState } from './heliLogic';
 import { boatStep, buoyancyVy, inSea, waveHeight, WATER_Y, type BoatState } from '../world/harborLogic';
+import { BRAKE_FRONT, BRAKE_REAR, handbrakeRecovery, HANDBRAKE_RECOVERY, rearGripBias, slideDamping } from './gripLogic';
 import { bodyStep, createBodyMotion, ROAD_CAR, SPORTS_CAR, TALL_VAN, type Suspension } from './bodyMotion';
 import { cleanLanding, createWheelie, trickResult, wheelieStep, type AirTrick } from './bikeLogic';
 import { bikeBrakeStep, bikeDecel, bikePitch, createBikeBrakes, FRONT_BRAKE_TUCK_YAW, G as GRAV, lowside } from './bikeLogic';
@@ -78,6 +79,8 @@ export class Vehicle {
   /** bikes: brake lever pressures + front-overload timer (see bikeLogic) */
   readonly bikeBrakes = createBikeBrakes();
   private leanBaseY = 0;
+  private handbrakeHeld = false;
+  private handbrakeOffAt = -99;
   /** cars: body pitch/roll on the springs (visual) */
   readonly bodyMotion = createBodyMotion();
   private suspension: Suspension = ROAD_CAR;
@@ -450,12 +453,26 @@ export class Vehicle {
     const driveRear = cfg.drive !== 'front';
     const wheelsDriven = (driveFront ? 2 : 0) + (driveRear ? 2 : 0);
     const perWheel = (engine * ENGINE_SIGN * 4) / wheelsDriven / 4;
+    // handbrake bookkeeping (grip comes back smoothly after release)
+    if (c.handbrake) this.handbrakeHeld = true;
+    else if (this.handbrakeHeld) {
+      this.handbrakeHeld = false;
+      this.handbrakeOffAt = this.ctx.time;
+    }
+    const style = this.ctx.settings.drivingStyle;
+    const rearBias = rearGripBias(cfg.drive, style);
+    const sinceRelease = this.ctx.time - this.handbrakeOffAt;
     for (let i = 0; i < 4; i++) {
       const front = i < 2;
       this.ctrl.setWheelSteering(i, front ? steer : 0);
       this.ctrl.setWheelEngineForce(i, (front ? driveFront : driveRear) ? perWheel : 0);
-      let b = brake;
+      this.ctrl.setWheelFrictionSlip(i, cfg.frictionSlip * (front ? 1 : rearBias));
+      // front-biased brakes (65/35) keep the tail behind you under braking
+      let b = brake * (style === 'grip' && !cfg.bike ? (front ? BRAKE_FRONT : BRAKE_REAR) : 1);
       let side = cfg.sideFriction;
+      if (!front && !c.handbrake && style === 'grip' && sinceRelease < HANDBRAKE_RECOVERY && !this.drifting) {
+        side = cfg.sideFriction * handbrakeRecovery(sinceRelease, cfg.driftSideFriction * 0.4);
+      }
       if (!front && c.handbrake && !this.exploded) {
         // (bikes: the rear brake is in the grip model; a locked rear just loses side grip)
         if (!cfg.bike) b = Math.max(b, cfg.handbrakeForce);
@@ -468,6 +485,20 @@ export class Vehicle {
       this.ctrl.setWheelSideFrictionStiffness(i, side);
     }
     this.ctrl.updateVehicle(dt, undefined, groups(G.VEHICLE, G.STATIC | G.VEHICLE));
+
+    // an unintended slide (no handbrake, not drifting) is gently straightened out
+    if (!cfg.bike && !this.drifting && this.driver !== 'none') {
+      const k = slideDamping(this.slip, c.handbrake, style, dt);
+      if (k > 0) {
+        const v2 = this.body.linvel();
+        this.forward(_fwd);
+        const fl = Math.hypot(_fwd.x, _fwd.z) || 1;
+        const rx = _fwd.z / fl, rz = -_fwd.x / fl; // sideways axis
+        const lat = v2.x * rx + v2.z * rz;
+        const j = -lat * k * cfg.mass;
+        this.body.applyImpulse({ x: rx * j, y: 0, z: rz * j }, true);
+      }
+    }
 
     // Count grounded wheels
     let contact = 0;
@@ -564,7 +595,8 @@ export class Vehicle {
       const steer = Math.abs(c.steer) > 0.3 ? Math.sign(c.steer) : 0;
       // handbrake + steer starts a drift; within a moment of one ending, a hard flick the
       // other way on the throttle links straight into the next one (no handbrake needed)
-      const linked = this.sinceDrift < 0.6 && steer !== 0 && steer !== this.driftDir && c.throttle > 0.5 && Math.abs(c.steer) > 0.7;
+      // (throttle-only "linked" drifts only in Drift style: in Grip style the handbrake is the only way to slide)
+      const linked = this.ctx.settings.drivingStyle === 'drift' && this.sinceDrift < 0.6 && steer !== 0 && steer !== this.driftDir && c.throttle > 0.5 && Math.abs(c.steer) > 0.7;
       if (sp > 9 && steer !== 0 && (c.handbrake || linked)) {
         this.drifting = true;
         this.driftTimer = 0;
@@ -587,7 +619,9 @@ export class Vehicle {
     const lowSlip = this.driftTimer > 0.35 && slipAbs < 0.12;
     // counter-steering hard straightens the car out: end the drift (a flick links into the next)
     const counter = this.driftTimer > 0.3 && c.steer * this.driftDir < -0.7 && slipAbs < 0.3;
-    if (lowSlip || counter || sp < 5 || c.brake > 0.5 || this.liftTimer > 0.35) {
+    // Grip style: the slide ends shortly after the handbrake is let go
+    const released = this.ctx.settings.drivingStyle === 'grip' && !c.handbrake && this.ctx.time - this.handbrakeOffAt > 0.4;
+    if (lowSlip || counter || sp < 5 || c.brake > 0.5 || this.liftTimer > 0.35 || released) {
       this.drifting = false;
       this.sinceDrift = 0;
     }

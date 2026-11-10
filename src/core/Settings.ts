@@ -1,3 +1,5 @@
+import type { DrivingStyle } from '../vehicles/gripLogic';
+
 export type Quality = 'low' | 'medium' | 'high';
 export type WeatherSetting = 'auto' | 'clear' | 'rain' | 'fog';
 
@@ -15,6 +17,8 @@ export interface Settings {
   weather: WeatherSetting;
   timeScale: number; // game minutes per real second (1 = 24 min day)
   showFps: boolean;
+  /** 'grip' = planted GTA-style handling (only the handbrake slides); 'drift' = loose */
+  drivingStyle: DrivingStyle;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -28,6 +32,7 @@ export const DEFAULT_SETTINGS: Settings = {
   weather: 'auto',
   timeScale: 1,
   showFps: false,
+  drivingStyle: 'grip',
 };
 
 export interface QualityProfile {
@@ -82,6 +87,7 @@ export function sanitizeSettings(s: Settings): Settings {
     weather: (['auto', 'clear', 'rain', 'fog'] as const).includes(s.weather) ? s.weather : 'auto',
     timeScale: clamp(s.timeScale, 0, 20, 1),
     showFps: !!s.showFps,
+    drivingStyle: s.drivingStyle === 'drift' ? 'drift' : 'grip',
   };
 }
 
