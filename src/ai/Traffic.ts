@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import type { GameContext } from '../core/GameContext';
 import type { Vehicle } from '../vehicles/Vehicle';
-import { CIVILIAN_TYPES } from '../vehicles/configs';
+import { VEHICLE_CONFIGS } from '../vehicles/configs';
+import { resolveVehicleId } from '../vehicles/resolveVehicle';
+import { pickTraffic } from '../world/theme';
 import { lightFor } from '../world/CityGen';
 import { obstacleAhead, speedTo, steerTo } from './aiDriving';
 import { shouldYield, YIELD_SHIFT, YIELD_SPEED } from './yieldLogic';
@@ -56,7 +58,8 @@ export class Traffic {
     const x = A.x + fx * len * t - fz * lane;
     const z = A.z + fz * len * t + fx * lane;
     for (const o of this.ctx.vehicles.list) if (Math.hypot(o.position.x - x, o.position.z - z) < 9) return null;
-    const type = CIVILIAN_TYPES[Math.floor(Math.random() * CIVILIAN_TYPES.length)];
+    // the city's traffic mix (unknown ids fall back to the closest existing config)
+    const type = resolveVehicleId(pickTraffic(this.ctx.theme, Math.random()), VEHICLE_CONFIGS);
     const v = this.ctx.vehicles.spawn(type, x, z, Math.atan2(fx, fz));
     v.driver = 'traffic';
     const ai: TrafficAI = { from, to, next: this.pickNext(from, to), cruise: 9 + Math.random() * 4, stuck: 0, reverse: 0, panic: 0, obstacle: Infinity, scanTimer: Math.random() * 0.2 };

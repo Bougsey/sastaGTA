@@ -1,0 +1,55 @@
+/* Travel: booking panel, cinematic letterbox, arrival title card, in-flight loading screen */
+
+/* loading screen while flying / sailing */
+#loader .travel-route { display: none; }
+#loader.travel { background: radial-gradient(ellipse at 50% 40%, #13243a 0%, #05060a 70%); }
+#loader.travel .travel-route { display: grid; justify-items: center; gap: 6px; text-align: center; }
+#loader .travel-route .mode { font-size: 46px; animation: travel-fly 3.2s ease-in-out infinite; }
+#loader .travel-route b { font-size: 40px; letter-spacing: 0.08em; text-transform: uppercase; }
+#loader .travel-route i { color: var(--muted); letter-spacing: 0.15em; text-transform: uppercase; font-style: normal; }
+@keyframes travel-fly {
+  0% { transform: translateX(-120px) translateY(6px) rotate(-4deg); opacity: 0; }
+  20%, 80% { opacity: 1; }
+  50% { transform: translateX(0) translateY(-6px) rotate(2deg); }
+  100% { transform: translateX(120px) translateY(6px) rotate(-4deg); opacity: 0; }
+}
+
+/* booking / consulate panel */
+.travel-panel { position: fixed; inset: 0; z-index: 22; display: none; place-items: center; background: rgba(0, 0, 0, 0.5); }
+.travel-panel.show { display: grid; }
+.travel-card-inner { width: min(560px, calc(100vw - 32px)); max-height: 86vh; overflow: auto; background: rgba(12, 17, 26, 0.96); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 10px; padding: 18px 20px; }
+.travel-card-inner h2 { margin: 0 0 4px; letter-spacing: 0.06em; text-transform: uppercase; }
+.travel-card-inner ul { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 8px; }
+.travel-card-inner li { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 12px; background: rgba(255, 255, 255, 0.05); border-radius: 6px; }
+.travel-card-inner li.warn { background: rgba(255, 90, 60, 0.14); }
+.travel-card-inner button { white-space: nowrap; }
+.travel-card-inner button.close { width: 100%; }
+.travel-card-inner small, .travel-panel .muted, .travel-world .muted { color: var(--muted); }
+.travel-panel .bad, .travel-world .bad { color: #ff7b6b; }
+
+/* cinematic letterbox */
+.travel-cine { position: fixed; inset: 0; z-index: 21; pointer-events: none; display: none; }
+.travel-cine.show { display: block; }
+.travel-cine .bar { position: absolute; left: 0; right: 0; height: 11vh; background: #000; }
+.travel-cine .bar.top { top: 0; }
+.travel-cine .bar.bottom { bottom: 0; }
+.travel-cine .cap { position: absolute; left: 0; right: 0; bottom: 3.5vh; text-align: center; font-size: 22px; letter-spacing: 0.12em; text-transform: uppercase; }
+.travel-cine .skip { position: absolute; right: 18px; top: 3.5vh; font-size: 13px; color: var(--muted); }
+.travel-cine.fading .skip { display: none; }
+.travel-cine::after { content: ''; position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity 0.6s; }
+.travel-cine.fading::after { opacity: 1; }
+
+/* arrival title card */
+.travel-card { position: fixed; left: 0; right: 0; top: 22vh; z-index: 20; text-align: center; pointer-events: none; opacity: 0; transition: opacity 1.2s; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.8); }
+.travel-card.show { opacity: 1; }
+.travel-card h1 { margin: 0; font-size: clamp(40px, 8vw, 84px); letter-spacing: 0.08em; text-transform: uppercase; }
+.travel-card .tag { margin: 4px 0; font-size: clamp(18px, 3vw, 26px); font-style: italic; }
+.travel-card .sub { margin: 0; color: var(--muted); letter-spacing: 0.15em; text-transform: uppercase; font-size: 14px; }
+
+/* World tab in the pause menu */
+.travel-world ul { list-style: none; padding: 0; display: grid; gap: 8px; }
+.travel-world li { padding: 10px 12px; background: rgba(255, 255, 255, 0.05); border-radius: 6px; }
+.travel-world li.here { outline: 1px solid var(--accent); }
+.travel-world .pin { font-size: 11px; letter-spacing: 0.1em; color: var(--accent); }
+
+.mapview-country { margin: -4px 0 8px; color: var(--muted); font-size: 13px; }

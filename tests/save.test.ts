@@ -31,9 +31,20 @@ const sample: SaveData = {
   progress: { xp: 40, level: 2, stats: { bestDrift: 1200 }, achievements: ['badge'], stashes: [4] },
   garage: { id: 'muscle', color: 1949578 },
   daily: null,
+  city: 'mumbai',
+  travel: { home: 'usa', visas: { india: 6 }, illegal: {}, day: 2.5, trips: 1, visited: ['sasta', 'mumbai'] },
 };
 
 describe('save system', () => {
+  it('keeps the city (default Sasta City) and validates travel papers', () => {
+    expect(validateSave(sample)!.city).toBe('mumbai');
+    expect(validateSave({ ...sample, city: 'atlantis' })!.city).toBe('sasta');
+    const { city: _c, travel: _t, ...old } = sample;
+    const v = validateSave(old)!;
+    expect(v.city).toBe('sasta');
+    expect(v.travel!.home).toBe('usa');
+    expect(v.travel!.visas).toEqual({});
+  });
   it('loads older saves without a shotgun entry', () => {
     const old = { ...sample, currentWeapon: 'shotgun', weapons: { pistol: sample.weapons.pistol, rifle: sample.weapons.rifle } };
     const v = validateSave(old)!;

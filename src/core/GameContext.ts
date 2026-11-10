@@ -17,6 +17,7 @@ import type { Garage } from '../world/Garage';
 import type { HarborSystem } from '../world/HarborSystem';
 import type { CityTheme } from '../world/theme';
 import type { StuntPark } from '../world/StuntPark';
+import type { Travel } from '../world/Travel';
 import type { Emergency } from '../ai/Emergency';
 import type { StreetRaces } from '../missions/StreetRaces';
 import type { PhotoMode } from '../ui/PhotoMode';
@@ -84,6 +85,8 @@ export interface GameContext {
   harbor: HarborSystem;
   /** stunt park (west strip) + unique stunt jumps */
   stuntPark: StuntPark;
+  /** airport, ferry terminal, passport + visas, trips between cities */
+  travel: Travel;
   emergency: Emergency;
   races: StreetRaces;
   photo: PhotoMode;

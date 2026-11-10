@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { GameContext } from '../core/GameContext';
-import { CIVILIAN_COLORS, CIVILIAN_TYPES, VEHICLE_CONFIGS } from './configs';
+import { CIVILIAN_COLORS, VEHICLE_CONFIGS } from './configs';
+import { resolveVehicleId } from './resolveVehicle';
+import { pickTraffic } from '../world/theme';
 import { Vehicle } from './Vehicle';
 import { explosionDamage, explosionImpulse } from './damage';
 import { mulberry32 } from '../world/CityGen';
@@ -58,7 +60,7 @@ export class VehicleManager {
       if (this.list.some((v) => v.position.distanceToSquared(_d.set(x, v.position.y, z)) < 49)) continue;
       // Right-hand traffic: parked facing the direction of their lane
       const yaw = alongX ? (side > 0 ? Math.PI / 2 : -Math.PI / 2) : side > 0 ? Math.PI : 0;
-      const type = CIVILIAN_TYPES[Math.floor(rand() * CIVILIAN_TYPES.length)];
+      const type = resolveVehicleId(pickTraffic(this.ctx.theme, rand()), VEHICLE_CONFIGS);
       this.spawn(type, x, z, yaw);
       placed++;
     }

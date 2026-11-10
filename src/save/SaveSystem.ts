@@ -3,6 +3,8 @@ import { validateShop, type ShopState } from '../shop/shopLogic';
 import { validateProgress, type ProgressState } from '../progress/progressLogic';
 import { validateGarage, type StoredCar } from '../world/garageLogic';
 import { validateStuntJumps } from '../world/stuntParkLogic';
+import { CITIES, type CityId } from '../world/theme';
+import { validateTravel, type TravelState } from '../world/travelLogic';
 
 export const SAVE_KEY = 'sastacity.save.v1';
 export const SAVE_VERSION = 1;
@@ -32,6 +34,10 @@ export interface SaveData {
   stuntJumps?: number[];
   /** body armour 0..100 (optional: older saves don't have it) */
   armor?: number;
+  /** which city the player is in (optional: older saves are all Sasta City); `player` is a position in it */
+  city?: CityId;
+  /** passport, visas, no-papers flags, in-game day (optional) */
+  travel?: TravelState;
 }
 
 type KV = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -76,6 +82,8 @@ export function validateSave(obj: unknown): SaveData | null {
     garage: validateGarage(o.garage),
     daily: o.daily ?? null,
     stuntJumps: o.stuntJumps === undefined ? undefined : validateStuntJumps(o.stuntJumps),
+    city: typeof o.city === 'string' && o.city in CITIES ? (o.city as CityId) : 'sasta',
+    travel: validateTravel(o.travel),
     missionsDone: Array.isArray(o.missionsDone) ? o.missionsDone.filter((x): x is string => typeof x === 'string').slice(0, 64) : [],
   };
 }

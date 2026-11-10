@@ -11,6 +11,7 @@ import { ChunkedInstances } from './chunks';
 import { CITY_MARGIN, harborLayout, SEA_FLOOR_Y, WATER_Y, type Harbor } from './harborLogic';
 import { inStuntPark, stuntParkLayout } from './stuntParkLogic';
 import { inBase, militaryBaseLayout } from './militaryBaseLogic';
+import { airportLayout, nearAirport } from './airportLogic';
 
 export interface DoorInfo {
   position: THREE.Vector3;
@@ -344,9 +345,10 @@ export class City {
     const garages = garageLayout(L);
     const pads = helipadLayout(L);
     const park = stuntParkLayout(L);
-    // (the army base, in cities that have one)
+    // (the army base, in cities that have one) and the airport
     const base = this.ctx.theme.landmarks.militaryBase ? militaryBaseLayout(L) : null;
-    this.addTrees(trees.filter(([x, z]) => !inRampCorridor(x, z, ramps) && !nearGarage(garages, x, z) && !nearHelipad(pads, x, z) && !inStuntPark(park, x, z) && !(base && inBase(base, x, z, 5))), true);
+    const airport = airportLayout(L);
+    this.addTrees(trees.filter(([x, z]) => !inRampCorridor(x, z, ramps) && !nearGarage(garages, x, z) && !nearHelipad(pads, x, z) && !inStuntPark(park, x, z) && !(base && inBase(base, x, z, 5)) && !nearAirport(airport, x, z)), true);
   }
 
   // ---------------------------------------------------------------- districts
