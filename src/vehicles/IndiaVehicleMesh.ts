@@ -4,7 +4,9 @@ import type { VehicleConfig } from './configs';
 import type { PartId } from './parts';
 import type { VehicleMeshParts } from './VehicleMesh';
 import { vehicleShared } from './VehicleMesh';
-import { autoScheme, busScheme, LIVERY } from './liveries';
+import { autoScheme, BUS_BOARDS, busBoardLang, busScheme, LIVERY, POLICE_DECAL, POLICE_JEEP } from './liveries';
+import type { BodyProfile } from './bodyShape';
+import { loadSignFonts } from '../world/signs/SignAtlas';
 
 /**
  * India content kit vehicle meshes (original low-poly designs, no real makes or badges):
@@ -319,7 +321,8 @@ export function buildBusMesh(cfg: VehicleConfig, color: number): VehicleMeshPart
   const lodFar: THREE.Object3D[] = [];
   const ride = cfg.suspensionRest + cfg.wheelRadius - cfg.wheelY;
   const G = -ride;
-  const bot = G + 0.45, top = G + 3.3;
+  const double = cfg.body.bus === 'mh-double';
+  const bot = G + 0.45, top = G + (double ? 4.65 : 3.3);
   const H = top - bot, cy = (top + bot) / 2;
   let bodyGeo = s.bodyGeos.get(cfg.id);
   if (!bodyGeo) {
@@ -351,8 +354,25 @@ export function buildBusMesh(cfg: VehicleConfig, color: number): VehicleMeshPart
   // windscreen + rear window, destination board
   add(box, s.glass, 0, bot + 1.65, hz + 0.01, hx * 1.76, 1.35, 0.04);
   add(box, s.glass, 0, bot + 1.9, -hz - 0.01, hx * 1.5, 0.8, 0.04);
-  const board = new THREE.MeshStandardMaterial({ color: 0x221a08, emissive: 0xffa21a, emissiveIntensity: 0.9 });
-  lodMid.push(add(box, board, 0, top - 0.32, hz + 0.02, hx * 1.5, 0.3, 0.04));
+  // the upper deck of the double-decker: a second window band with pillars, a waist stripe
+  if (double) {
+    const w2b = bot + 2.75, w2t = bot + 3.75;
+    add(box, s.glass, 0, (w2b + w2t) / 2, 0, hx * 2 + 0.03, w2t - w2b, hz * 2 - 0.5);
+    for (let z = -hz + 0.8; z < hz - 0.6; z += 1.35) {
+      for (const sx of [-1, 1]) lodMid.push(add(box, upper, sx * (hx + 0.02), (w2b + w2t) / 2, z, 0.03, w2t - w2b, 0.12));
+    }
+    add(box, stripe, 0, w2b - 0.12, 0, hx * 2 + 0.04, 0.1, hz * 2 + 0.02);
+  }
+  // destination board in the local script (amber on black), the operator's name on both sides
+  const lang = busBoardLang(cfg.id, color);
+  lodMid.push(add(box, destBoard(lang, Math.floor(Math.random() * BUS_BOARDS[lang].stops.length)), 0, top - 0.34, hz + 0.02, hx * 1.6, 0.34, 0.04));
+  decalGeo ??= new THREE.PlaneGeometry(1, 1);
+  for (const sx of [-1, 1]) {
+    const d = add(decalGeo, operatorDecal(lang, scheme.lower), sx * (hx + 0.03), winBot - 0.42, -0.4, hz * 0.9, 0.32, 1);
+    d.rotation.y = sx * Math.PI / 2;
+    d.castShadow = false;
+    lodMid.push(d);
+  }
   // two door openings on the kerb side (-X; traffic keeps right in-game), dark recesses
   const doorDark = flat(0x15181c, 0.7, 0.2);
   for (const z of [hz - 1.6, -1.2]) add(box, doorDark, -hx - 0.015, bot + 1.1, z, 0.03, 2.05, 1.05);
@@ -383,6 +403,157 @@ export function buildBusMesh(cfg: VehicleConfig, color: number): VehicleMeshPart
   }
   const basePositions = new Float32Array((geo.attributes.position as THREE.BufferAttribute).array);
   return { root, body, bodyMat, cabin, wheels, wheelSpin, door, tailMat, lightBar: null, basePositions, detachables, lodMid, lodFar, sprung };
+}
+
+// ------------------------------------------------------------------ police jeep
+/** boxy SUV: short, nearly flat bonnet, upright tail, little rounding */
+export const JEEP_PROFILE: BodyProfile = { noseDrop: 0.22, hoodStart: 0.55, tailDrop: 0.03, tailStart: 0.95, round: 0.07, tumble: 0.03, haunch: 0 };
+
+const decalCache = new Map<string, { tex: THREE.CanvasTexture; mat: THREE.MeshStandardMaterial }>();
+/** "POLICE" in the city's script with English below, blue on transparent (canvas, cached per script). */
+function policeDecal(lang: 'mr' | 'kn'): THREE.MeshStandardMaterial {
+  const hit = decalCache.get(lang);
+  if (hit) return hit.mat;
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 220;
+  const draw = () => {
+    const g = c.getContext('2d');
+    if (!g) return;
+    g.clearRect(0, 0, c.width, c.height);
+    g.fillStyle = '#1f3f9a';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const d = POLICE_DECAL[lang];
+    let px = 112;
+    g.font = `700 ${px}px ${d.font}, sans-serif`;
+    const w = g.measureText(d.text).width;
+    if (w > 480) { px = Math.floor(px * 480 / w); g.font = `700 ${px}px ${d.font}, sans-serif`; }
+    g.fillText(d.text, 256, 82);
+    g.font = '900 64px "Arial Black", Arial, sans-serif';
+    g.fillText('POLICE', 256, 178);
+  };
+  draw();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  // redraw once the Noto faces are in (conjuncts shaped by the browser)
+  void loadSignFonts().then(() => { draw(); tex.needsUpdate = true; });
+  const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  decalCache.set(lang, { tex, mat });
+  return mat;
+}
+
+let decalGeo: THREE.PlaneGeometry | null = null;
+
+/** canvas helper: draws now with fallback fonts and again once the Noto faces have loaded */
+function canvasMat(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, o: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const paint = () => { const g = c.getContext('2d'); if (g) { g.clearRect(0, 0, w, h); draw(g); } };
+  paint();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  void loadSignFonts().then(() => { paint(); tex.needsUpdate = true; });
+  return new THREE.MeshStandardMaterial({ map: tex, ...o });
+}
+
+function fitText(g: CanvasRenderingContext2D, text: string, x: number, y: number, maxW: number, px: number, family: string): void {
+  g.font = `700 ${px}px ${family}`;
+  const w = g.measureText(text).width;
+  if (w > maxW) g.font = `700 ${Math.floor(px * maxW / w)}px ${family}`;
+  g.fillText(text, x, y);
+}
+
+const boardCache = new Map<string, THREE.MeshStandardMaterial>();
+/** Amber LED destination board: route number + stop name in the local script (cached). */
+function destBoard(lang: 'mr' | 'kn', stop: number): THREE.MeshStandardMaterial {
+  const key = `${lang}|${stop}`;
+  let m = boardCache.get(key);
+  if (m) return m;
+  const b = BUS_BOARDS[lang];
+  const route = String(20 + stop * 37 + (lang === 'kn' ? 300 : 100));
+  m = canvasMat(512, 96, (g) => {
+    g.fillStyle = '#0c0a06';
+    g.fillRect(0, 0, 512, 96);
+    g.fillStyle = '#ffae1a';
+    g.textBaseline = 'middle';
+    g.textAlign = 'left';
+    fitText(g, route, 14, 50, 110, 64, '"Arial Black", Arial, sans-serif');
+    g.textAlign = 'center';
+    fitText(g, b.stops[stop % b.stops.length], 320, 52, 360, 66, `${b.font}, sans-serif`);
+  }, { emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.6 });
+  m.emissiveMap = m.map;
+  boardCache.set(key, m);
+  return m;
+}
+
+const operatorCache = new Map<string, THREE.MeshStandardMaterial>();
+/** the (invented) operator's name painted along the side, light on dark bodies and vice versa */
+function operatorDecal(lang: 'mr' | 'kn', body: number): THREE.MeshStandardMaterial {
+  const lum = ((body >> 16) & 255) * 0.3 + ((body >> 8) & 255) * 0.59 + (body & 255) * 0.11;
+  const ink = lum < 140 ? '#f6f1e4' : '#1a1f2a';
+  const key = `${lang}|${ink}`;
+  let m = operatorCache.get(key);
+  if (m) return m;
+  m = canvasMat(1024, 72, (g) => {
+    g.fillStyle = ink;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    fitText(g, BUS_BOARDS[lang].operator.toUpperCase(), 512, 38, 1000, 52, 'Arial, sans-serif');
+  }, { transparent: true, depthWrite: false, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2 });
+  operatorCache.set(key, m);
+  return m;
+}
+
+/**
+ * The Indian police jeep: a blue band over a red band down both sides, the POLICE decal (local
+ * script + English) on the doors and the bonnet, a black bull bar, a spare wheel on the tailgate.
+ * (The wide red/blue light bar is added by the shared builder.)
+ */
+export function addPoliceJeepExtras(root: THREE.Object3D, cfg: VehicleConfig, cabBase: number, lodMid: THREE.Object3D[]): void {
+  const s = vehicleShared();
+  const [hx, hy, hz] = cfg.halfExtents;
+  const blue = flat(POLICE_JEEP.blue, 0.45, 0.2), red = flat(POLICE_JEEP.red, 0.45, 0.2);
+  for (const side of [-1, 1]) {
+    const b = new THREE.Mesh(s.lightGeo, blue);
+    b.scale.set(0.02, 0.17, hz * 1.86);
+    b.position.set(side * (hx * 0.985 + 0.01), -hy * 0.18, 0);
+    root.add(b);
+    const rr = new THREE.Mesh(s.lightGeo, red);
+    rr.scale.set(0.02, 0.07, hz * 1.86);
+    rr.position.set(side * (hx * 0.985 + 0.012), -hy * 0.18 - 0.13, 0);
+    root.add(rr);
+  }
+  const lang = cfg.body.jeep ?? 'mr';
+  const mat = policeDecal(lang);
+  decalGeo ??= new THREE.PlaneGeometry(1, 1);
+  for (const side of [-1, 1]) {
+    const d = new THREE.Mesh(decalGeo, mat);
+    d.scale.set(1.25, 0.54, 1);
+    d.rotation.y = side * Math.PI / 2;
+    d.position.set(side * (hx * 0.985 + 0.03), hy * 0.32, -0.15);
+    root.add(d);
+    lodMid.push(d);
+  }
+  // on the bonnet, readable from the front
+  const bon = new THREE.Mesh(decalGeo, mat);
+  bon.scale.set(1.0, 0.43, 1);
+  bon.rotation.x = -Math.PI / 2;
+  bon.position.set(0, cabBase + 0.04, hz * 0.62);
+  root.add(bon);
+  lodMid.push(bon);
+  // bull bar and a spare wheel
+  const bar = new THREE.Mesh(s.lightGeo, s.trim);
+  bar.scale.set(hx * 1.5, 0.32, 0.08);
+  bar.position.set(0, -hy * 0.45, hz + 0.1);
+  root.add(bar);
+  lodMid.push(bar);
+  const spare = new THREE.Mesh(s.exhaustGeo, s.trim);
+  spare.scale.set(8, 8, 1.5);
+  spare.position.set(0, hy * 0.05, -hz - 0.12);
+  root.add(spare);
+  lodMid.push(spare);
 }
 
 // ------------------------------------------------------------------ cab

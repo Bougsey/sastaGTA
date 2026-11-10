@@ -33,7 +33,7 @@ export class IndiaAmbience {
       const ai = v.ai as { obstacle?: number } | null;
       const blocked = !!ai && (ai.obstacle ?? Infinity) < 8;
       if (Math.random() < honkChance(th.honk, blocked, dt)) {
-        const kind = v.cfg.bike ? 'scooter' : v.cfg.id === 'bus' || v.cfg.id === 'truck' ? 'bus' : 'car';
+        const kind = v.cfg.bike ? 'scooter' : v.cfg.body.style === 'bus' || v.cfg.id === 'truck' ? 'bus' : 'car';
         honk(ctx.audio, v.currPos, kind);
       }
     }

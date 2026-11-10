@@ -6,6 +6,7 @@ import { addCrime, clearWanted } from '../ai/wanted';
 import type { DistrictId } from '../world/CityGen';
 import { districtNames } from '../world/themeHelpers';
 import { CITIES, type CityId } from '../world/theme';
+import { policeCarFor } from '../vehicles/liveries';
 
 /**
  * Dev-only debug overlay: FPS/perf counters, feature toggles, spawners.
@@ -48,6 +49,7 @@ export class Debug {
         <div class="debug-row">India kit: <button data-world="mumbai">preview Mayanagri</button><button data-world="bengaluru">preview Udyana Nagara</button><button data-world="sasta">back to Sasta City</button>
           Spawn: <button data-spawn="auto">auto</button><button data-spawn="taxi">taxi</button><button data-spawn="scooter">scooter</button><button data-spawn="hatch">hatch</button><button data-spawn="bus">bus</button>
           <button data-animals>spawn animals</button><label><input type="checkbox" data-strays checked> strays</label><label><input type="checkbox" data-ambience checked> street ambience</label></div>
+        <div class="debug-row">India realism: <button data-inpolice>spawn Indian police</button><label><input type="checkbox" data-india-layer="clutter" checked> clutter</label><label><input type="checkbox" data-india-layer="wires" checked> wires</label><span data-india-extra></span></div>
         <div class="debug-row">Online: ${import.meta.env.DEV ? '<label><input type="checkbox" data-fakepremium> fake premium (dev only)</label>' : ''}
           Ads (${ctx.ads.providerName}): <button data-adtest="interstitial">test ad break</button><button data-adtest="rewarded">test rewarded ad</button>
           Chat: <button data-chat>talk to nearest ped</button></div>
@@ -62,6 +64,7 @@ export class Debug {
       if (t.dataset.flag) ctx.debug[t.dataset.flag as keyof DebugFlags] = t.checked;
       if (t.dataset.barks !== undefined && ctx.dialogue) ctx.dialogue.enabled = t.checked;
       if (t.dataset.strays !== undefined) ctx.animals.enabled = t.checked;
+      if (t.dataset.indiaLayer && ctx.city.india) ctx.city.india.setLayerVisible(t.dataset.indiaLayer as "clutter" | "wires", t.checked);
       if (t.dataset.ambience !== undefined && ctx.ambience) ctx.ambience.enabled = t.checked;
       if (t.dataset.fakepremium !== undefined && import.meta.env.DEV && ctx.online) {
         ctx.online.fakePremium = t.checked;
@@ -77,6 +80,14 @@ export class Debug {
       if (!b) return;
       if (b.dataset.spawn) this.queue(() => this.spawnVehicle(b.dataset.spawn!));
       if (b.dataset.animals !== undefined) this.queue(() => ctx.animals.debugSpawnAround());
+      if (b.dataset.inpolice !== undefined) this.queue(() => {
+        // the city's patrol jeep 8 m ahead with an officer in khaki beside it
+        const p = ctx.player.position, yaw = ctx.cameraRig.yaw;
+        const x = p.x + Math.sin(yaw) * 8, z = p.z + Math.cos(yaw) * 8;
+        const id = ctx.theme.country === 'india' ? policeCarFor(ctx.theme.id) : 'policeJeep';
+        ctx.vehicles.spawn(id, x, z, yaw + Math.PI / 2);
+        ctx.peds.spawnCop(x + Math.cos(yaw) * 2.5, z - Math.sin(yaw) * 2.5);
+      });
       if (b.dataset.world) {
         // reload into another city (the WORLD loader reads ?world=<cityId>)
         const u = new URL(location.href);

@@ -65,7 +65,7 @@ export class VehicleManager {
       // Right-hand traffic: parked facing the direction of their lane
       const yaw = alongX ? (side > 0 ? Math.PI / 2 : -Math.PI / 2) : side > 0 ? Math.PI : 0;
       let type = resolveVehicleId(pickTraffic(this.ctx.theme, rand()), VEHICLE_CONFIGS);
-      if (type === 'bus') type = 'hatch'; // no buses parked at the kerb
+      if (VEHICLE_CONFIGS[type]?.body.style === 'bus') type = 'hatch'; // no buses parked at the kerb
       this.spawn(type, x, z, yaw);
       placed++;
     }

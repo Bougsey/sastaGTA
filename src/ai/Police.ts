@@ -1,3 +1,4 @@
+import { policeCarFor } from '../vehicles/liveries';
 import * as THREE from 'three';
 import type { GameContext } from '../core/GameContext';
 import { G, groups } from '../core/Physics';
@@ -197,7 +198,7 @@ export class Police {
           return Math.hypot(a.x - cx, a.z - cz) < Math.hypot(b.x - cx, b.z - cz) ? n : best;
         }, nd.neighbors[0]);
         const tn = L.nodes[toward];
-        const v = ctx.vehicles.spawn('police', nd.x, nd.z, Math.atan2(tn.x - nd.x, tn.z - nd.z));
+        const v = ctx.vehicles.spawn(policeCarFor(ctx.theme.id), nd.x, nd.z, Math.atan2(tn.x - nd.x, tn.z - nd.z));
         v.driver = 'police';
         v.sirenOn = true;
         // every second unit (and the third) plays interceptor instead of tailing you
@@ -510,7 +511,7 @@ export class Police {
     const cars: Vehicle[] = [];
     for (const side of [-1, 1]) {
       const x = spot.x + ax * side * 2.6, z = spot.z + az * side * 2.6;
-      const v = ctx.vehicles.spawn('police', x, z, across + (side > 0 ? 0.25 : Math.PI - 0.25));
+      const v = ctx.vehicles.spawn(policeCarFor(ctx.theme.id), x, z, across + (side > 0 ? 0.25 : Math.PI - 0.25));
       v.driver = 'police';
       v.sirenOn = true;
       cars.push(v);
