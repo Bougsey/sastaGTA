@@ -38,7 +38,7 @@ export class Debug {
         <div class="debug-row">Races: <button data-race>start race</button><button data-race-abort>abort race</button></div>
         <div class="debug-row">Stunts: <button data-nitro>fill nitro</button><button data-stuntpark>go to stunt park</button><button data-sjnext>next stunt jump (at speed)</button><button data-sjzones>jump zones</button><button data-sjreset>reset stunt jumps</button></div>
         <div class="debug-row">Shop: <button data-coins>+100 coins</button> Props: <button data-unbreak>restore streetlights</button> Camera: <button data-camview>next view</button> Radio: <button data-radio>next station</button></div>
-        <div class="debug-row">Pickups: <button data-pickup="cash">cash</button><button data-pickup="health">health</button><button data-pickup="ammo">ammo</button><button data-pickup="weapon">shotgun drop</button></div>
+        <div class="debug-row">Pickups: <button data-pickup="cash">cash</button><button data-pickup="health">health</button><button data-pickup="ammo">ammo</button><button data-pickup="weapon">shotgun drop</button> Melee: <button data-knife>give knife</button><button data-fists>fists</button><button data-brawler>punch test (brawler)</button></div>
         <div class="debug-row">Car: <button data-repair>repair</button><button data-smash>smash front</button><button data-garage>go to respray</button> Progress: <button data-xp>+500 XP</button><button data-stash>go to a stash</button> Air: <button data-helipad>go to helipad</button><button data-map>open map</button><button data-garage2>go to garage</button> Sea: <button data-pier>go to pier</button><button data-island>go to island</button> 911: <button data-svc="fire">fire call</button><button data-svc="medical">medic call</button> <button data-skids>wipe skid marks</button></div>
         <div class="debug-row">Time <input type="range" min="0" max="24" step="0.25" data-time></div>
         <div class="debug-row">Teleport: ${(Object.keys(DISTRICT_NAMES) as DistrictId[]).map((d) => `<button data-tp="${d}">${DISTRICT_NAMES[d]}</button>`).join('')}</div>
@@ -134,6 +134,18 @@ export class Debug {
         const it = ctx.pickups.spawn(b.dataset.pickup as 'cash', p.x + Math.sin(yaw) * 4, p.y, p.z + Math.cos(yaw) * 4, b.dataset.pickup === 'health' ? 25 : b.dataset.pickup === 'cash' ? 100 : 1);
         if (it && b.dataset.pickup === 'weapon') it.tag = 2; // shotgun
       }
+      if (b.dataset.knife !== undefined) this.queue(() => {
+        ctx.combat.meleeOwned.knife = true;
+        ctx.combat.equip('knife');
+      });
+      if (b.dataset.fists !== undefined) this.queue(() => ctx.combat.equip('fists'));
+      if (b.dataset.brawler !== undefined) this.queue(() => {
+        // an unarmed civilian 3 m ahead who wants a fist fight
+        const p = ctx.player.position;
+        const yaw = ctx.cameraRig.yaw;
+        ctx.combat.equip('fists');
+        ctx.peds.debugSpawnBrawler(p.x + Math.sin(yaw) * 3, p.z + Math.cos(yaw) * 3);
+      });
       if (b.dataset.mission) ctx.missions.start(b.dataset.mission);
       if (b.dataset.race !== undefined) this.queue(() => ctx.races.debugStart());
       if (b.dataset.raceAbort !== undefined) this.queue(() => ctx.races.debugAbort());

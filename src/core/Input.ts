@@ -7,7 +7,7 @@
 export type Action =
   | 'forward' | 'back' | 'left' | 'right'
   | 'sprint' | 'jump' | 'interact' | 'fire' | 'aim' | 'reload'
-  | 'weapon1' | 'weapon2' | 'weapon3' | 'nextWeapon' | 'prevWeapon' | 'map' | 'weaponWheel' | 'handbrake' | 'horn' | 'pause' | 'debug' | 'camera' | 'photo' | 'stunt';
+  | 'weapon0' | 'weapon1' | 'weapon2' | 'weapon3' | 'weapon4' | 'nextWeapon' | 'prevWeapon' | 'map' | 'weaponWheel' | 'handbrake' | 'horn' | 'pause' | 'debug' | 'camera' | 'photo' | 'stunt';
 
 const KEYMAP: Record<string, Action> = {
   KeyW: 'forward', ArrowUp: 'forward',
@@ -18,7 +18,7 @@ const KEYMAP: Record<string, Action> = {
   Space: 'jump',
   KeyF: 'interact', KeyE: 'interact', Enter: 'interact',
   KeyR: 'reload',
-  Digit1: 'weapon1', Digit2: 'weapon2', Digit3: 'weapon3', KeyQ: 'nextWeapon',
+  Digit0: 'weapon0', Digit1: 'weapon1', Digit2: 'weapon2', Digit3: 'weapon3', Digit4: 'weapon4', KeyQ: 'nextWeapon',
   KeyH: 'horn',
   Escape: 'pause', KeyP: 'pause',
   F3: 'debug', Backquote: 'debug',

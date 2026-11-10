@@ -1,5 +1,9 @@
 import type { GameContext } from '../core/GameContext';
-import { WEAPONS, WEAPON_ORDER, type WeaponId } from '../combat/weapons/configs';
+import { WEAPONS } from '../combat/weapons/configs';
+import { isMelee, SLOT_ORDER, type Slot } from '../combat/Combat';
+import { MELEE } from '../combat/meleeLogic';
+
+const slotName = (s: Slot) => (isMelee(s) ? MELEE[s].name : WEAPONS[s].name);
 
 /** Which slot (index) a mouse flick at (dx, dy) picks on an n-slot wheel, slot 0 at the top, clockwise. -1 = no pick. */
 export function wheelSlot(dx: number, dy: number, n: number, dead = 25): number {
@@ -24,14 +28,14 @@ export class WeaponWheel {
   constructor(private ctx: GameContext, container: HTMLElement) {
     this.root = document.createElement('div');
     this.root.className = 'wwheel';
-    const n = WEAPON_ORDER.length;
-    WEAPON_ORDER.forEach((id, i) => {
+    const n = SLOT_ORDER.length;
+    SLOT_ORDER.forEach((id, i) => {
       const a = (i / n) * Math.PI * 2;
       const s = document.createElement('div');
       s.className = 'wwheel-slot';
       s.style.left = `${50 + Math.sin(a) * 34}%`;
       s.style.top = `${50 - Math.cos(a) * 34}%`;
-      s.innerHTML = `<b>${WEAPONS[id].name}</b><small></small>`;
+      s.innerHTML = `<b>${slotName(id)}</b><small></small>`;
       this.root.appendChild(s);
       this.slots.push(s);
     });
@@ -54,7 +58,7 @@ export class WeaponWheel {
     if (held && !this.open) {
       this.open = true;
       this.dx = this.dy = 0;
-      this.pick = WEAPON_ORDER.indexOf(ctx.combat.current);
+      this.pick = SLOT_ORDER.indexOf(ctx.combat.equipped);
       this.root.classList.add('show');
     }
     if (!this.open) return 1;
@@ -62,20 +66,25 @@ export class WeaponWheel {
       // release: equip the highlighted gun
       this.open = false;
       this.root.classList.remove('show');
-      const id = WEAPON_ORDER[this.pick] as WeaponId | undefined;
-      if (id && ctx.combat.owned[id] && id !== ctx.combat.current) ctx.combat.switchTo(id);
+      const id = SLOT_ORDER[this.pick] as Slot | undefined;
+      // (fists/knife can't be used from a car seat: picking one there just selects it for later)
+      if (id && ctx.combat.ownsSlot(id) && id !== ctx.combat.equipped) ctx.combat.equip(id);
       return 1;
     }
     const [mx, my] = ctx.input.consumeLook(); // the camera gets nothing while the wheel is up
     this.dx = Math.max(-120, Math.min(120, this.dx + mx));
     this.dy = Math.max(-120, Math.min(120, this.dy + my));
-    const s = wheelSlot(this.dx, this.dy, WEAPON_ORDER.length);
+    const s = wheelSlot(this.dx, this.dy, SLOT_ORDER.length);
     if (s >= 0) this.pick = s;
-    WEAPON_ORDER.forEach((id, i) => {
+    SLOT_ORDER.forEach((id, i) => {
       const el = this.slots[i];
-      const owned = ctx.combat.owned[id];
+      const owned = ctx.combat.ownsSlot(id);
       el.classList.toggle('on', i === this.pick);
       el.classList.toggle('locked', !owned);
+      if (isMelee(id)) {
+        el.lastElementChild!.textContent = owned ? (id === 'fists' ? 'Melee · 0' : 'Melee · 4') : 'Not owned';
+        return;
+      }
       const st = ctx.combat.states[id];
       el.lastElementChild!.textContent = owned ? `${st.mag} / ${st.reserve}` : 'Not owned';
     });

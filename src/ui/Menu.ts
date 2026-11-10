@@ -26,6 +26,7 @@ const CONTROLS: [string, string][] = [
   ['Fire, also from a car', 'Left mouse  ·  RT'],
   ['Reload', 'R  ·  RB'],
   ['Pistol / Rifle / Shotgun / Next', '1 / 2 / 3 / Q / mouse wheel  ·  LB'],
+  ['Fists / Knife (tap left mouse to combo, right mouse blocks)', '0 / 4'],
   ['Weapon wheel (slow motion)', 'Hold Tab'],
   ['City map + waypoint', 'M'],
   ['Photo mode (free camera, filters, save PNG)', 'O'],
@@ -61,7 +62,8 @@ const HELP: [string, string][] = [
   ['Stunt park & unique jumps', 'The stunt park (pink on the map) fills the grass strip north-west of town: kickers, a mega ramp over a gap, a half-pipe, a canyon gap, a table-top, a quarter-pipe and a banked turn linking the two lanes. Ramps with pink flags are unique stunt jumps (seven in all, some out on the other grass strips): hit one fast enough, fly, and land in the right spot (past the gap) for a cash and XP bonus. The flags turn green once done.'],
   ['Helicopter', 'The mouse flies it: the nose turns to wherever you look. W/S forward and back, A/D slide sideways, Space/Shift climb and descend. Altitude shows under the speedometer. Jumping out up high hurts: falls of more than about 3–4 m cost health, and much over 15 m is fatal.'],
   ['Damage', 'Cars wear down in stages: lights shatter, bumpers drop, the hood and trunk come loose and fly off. Smoke means the engine is struggling; fire means get out now.'],
-  ['Weapons', 'Hold Tab for the weapon wheel (or use 1/2/3, Q, the mouse wheel). Downed cops and armed people drop their guns: walk over them to grab them. Hold right mouse in a car to aim out of the window.'],
+  ['Melee', 'Press 0 for fists or 4 for the knife. Left click attacks: keep tapping for a jab, cross and a hook that knocks people down; the knife slashes hard. Hold right click to block punches. Some people will fight back, and hitting anyone (cops especially) is a crime.'],
+  ['Weapons', 'Hold Tab for the weapon wheel (or use 1/2/3, 4 for the knife, 0 for fists, Q, the mouse wheel). Downed cops and armed people drop their guns: walk over them to grab them. Hold right mouse in a car to aim out of the window.'],
   ['XP, coins and secrets', 'Drifts, jumps, escapes, jobs and wrecks give XP. Each level pays coins for the Shop. There are 12 secret achievements and 10 hidden coin stashes: corners of the map, mid-air over the big jumps, and one on the tallest roof in town.'],
   ['Jobs', 'Orange markers start jobs: races, deliveries, an insurance scam and a heat challenge. Cash rewards, with a bonus for being quick.'],
 ];

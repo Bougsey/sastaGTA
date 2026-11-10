@@ -1,6 +1,7 @@
 import type { GameContext } from '../core/GameContext';
 import { DISTRICT_NAMES, districtAt, type DistrictId } from '../world/CityGen';
 import { escapeTime, MAX_STARS, searchRadius } from '../ai/wanted';
+import { MELEE } from '../combat/meleeLogic';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent: HTMLElement, html = ''): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -252,7 +253,7 @@ export class HUD {
     }
 
     // Crosshair
-    const showCross = (onFoot || player.mode === 'driving') && (player.aiming || player.firing);
+    const showCross = (onFoot || player.mode === 'driving') && (player.aiming || player.firing) && !(onFoot && combat.melee);
     this.crosshair.style.display = showCross ? '' : 'none';
     if (showCross) {
       const px = 6 + (combat.spread / Math.tan((ctx.camera.fov * Math.PI) / 360)) * (innerHeight / 2);
@@ -303,7 +304,11 @@ export class HUD {
     const showGun = onFoot || (mode === 'driving' && (player.aiming || player.firing));
     this.weapon.style.display = showGun ? '' : 'none';
     this.ammo.style.display = showGun ? '' : 'none';
-    if (showGun) {
+    if (showGun && combat.melee && onFoot) {
+      // fists / knife: no ammo
+      this.weapon.textContent = MELEE[combat.melee].name;
+      this.ammo.innerHTML = combat.blocking ? '<span class="reload">BLOCKING</span>' : '<b>∞</b>';
+    } else if (showGun) {
       const st = combat.currentState;
       this.weapon.textContent = combat.currentConfig.name;
       this.ammo.innerHTML = st.reloading ? '<span class="reload">RELOADING</span>' : `<b>${st.mag}</b> / ${st.reserve}`;

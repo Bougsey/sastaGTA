@@ -4,6 +4,12 @@ import { G, groups, type Collider } from '../core/Physics';
 import { WEAPONS, WEAPON_ORDER, type WeaponConfig, type WeaponId } from './weapons/configs';
 import { cancelReload, createWeaponState, currentSpread, hitDamage, nextOwned, startReload, tickWeapon, tryFire, type WeaponState } from './weapons/WeaponState';
 import { Vehicle } from '../vehicles/Vehicle';
+import { createMeleeState, isFinisher, MELEE, MELEE_ORDER, meleeHits, meleeProgress, pressAttack, resetMelee, strikeFraction, tickMelee, type MeleeAnim, type MeleeConfig, type MeleeId, type MeleeTarget } from './meleeLogic';
+
+/** Everything the player can hold: guns plus fists and the knife. Order = wheel / scroll order. */
+export type Slot = WeaponId | MeleeId;
+export const SLOT_ORDER: Slot[] = ['fists', 'pistol', 'rifle', 'shotgun', 'knife'];
+export const isMelee = (s: Slot): s is MeleeId => (MELEE_ORDER as string[]).includes(s);
 
 const _o = new THREE.Vector3();
 const _d = new THREE.Vector3();
@@ -18,6 +24,9 @@ const VEHICLE_BULLET_SCALE = 0.32;
 /** shooting from a moving car is less accurate */
 const DRIVEBY_SPREAD = 1.6;
 const _qi = new THREE.Quaternion();
+/** reusable melee target list (one entry per ped slot) and hit indices */
+const _targets: MeleeTarget[] = [];
+const _meleeOut: number[] = [];
 
 export interface HitResult {
   dist: number;
@@ -38,6 +47,14 @@ export class Combat {
   spread = 0;
   private triggerHeld = false;
   private fireHoldTimer = 0;
+  /** melee: owned melee weapons (fists always), the one in hand (null = a gun), its combo state */
+  readonly meleeOwned: Record<MeleeId, boolean> = { fists: true, knife: true };
+  melee: MeleeId | null = null;
+  readonly meleeState = createMeleeState();
+  /** read by the character visual each frame */
+  readonly meleeAnim: MeleeAnim = { kind: null, move: 0, t: -1, strikeAt: 0.3, blocking: false };
+  /** holding RMB with fists/knife out: incoming punches do less damage */
+  blocking = false;
 
   constructor(private ctx: GameContext) {
     this.states = {
@@ -55,11 +72,49 @@ export class Combat {
   }
 
   switchTo(id: WeaponId): void {
-    if (!this.owned[id] || id === this.current) return;
+    if (!this.owned[id] || (id === this.current && !this.melee)) return;
     cancelReload(this.states[this.current]);
+    this.setMelee(null);
     this.current = id;
     this.ctx.player.model.setWeapon(id);
     this.ctx.audio.click();
+  }
+
+  /** What's in the player's hands (a gun, fists or the knife). */
+  get equipped(): Slot {
+    return this.melee ?? this.current;
+  }
+
+  ownsSlot(s: Slot): boolean {
+    return isMelee(s) ? this.meleeOwned[s] : this.owned[s];
+  }
+
+  /** Equip any slot (guns go through switchTo). */
+  equip(s: Slot): void {
+    if (!isMelee(s)) return this.switchTo(s);
+    if (!this.meleeOwned[s] || this.melee === s) return;
+    cancelReload(this.states[this.current]);
+    this.setMelee(s);
+    this.ctx.audio.click();
+  }
+
+  private setMelee(id: MeleeId | null): void {
+    this.melee = id;
+    resetMelee(this.meleeState);
+    this.meleeAnim.kind = id;
+    this.meleeAnim.t = -1;
+    this.ctx.player.model.setMelee?.(this.meleeAnim);
+  }
+
+  /** Next owned slot in SLOT_ORDER (wraps). */
+  private nextSlot(step: 1 | -1): Slot {
+    const i = SLOT_ORDER.indexOf(this.equipped);
+    const n = SLOT_ORDER.length;
+    for (let k = 1; k <= n; k++) {
+      const s = SLOT_ORDER[(((i + k * step) % n) + n) % n];
+      if (this.ownsSlot(s)) return s;
+    }
+    return this.equipped;
   }
 
   /** Fixed-step: player weapon input. */
@@ -76,14 +131,31 @@ export class Combat {
     const driving = player.mode === 'driving' && !!player.vehicle;
     if ((player.mode !== 'onFoot' && !driving) || ctx.paused || player.swimming) {
       player.firing = false;
+      if (this.meleeState.phase !== 'idle') resetMelee(this.meleeState);
+      this.meleeAnim.t = -1;
+      this.blocking = false;
       return;
     }
     if (driving) this.spread *= DRIVEBY_SPREAD;
     if (input.consume('weapon1')) this.switchTo('pistol');
     if (input.consume('weapon2')) this.switchTo('rifle');
     if (input.consume('weapon3')) this.switchTo('shotgun');
-    if (input.consume('nextWeapon')) this.switchTo(nextOwned(WEAPON_ORDER, this.owned, this.current));
-    if (input.consume('prevWeapon')) this.switchTo(nextOwned(WEAPON_ORDER, this.owned, this.current, -1));
+    if (input.consume('weapon4')) this.equip('knife');
+    if (input.consume('weapon0')) this.equip('fists');
+    if (driving) {
+      // fists/knife can't be used from the seat: drive-by uses the last gun
+      if (input.consume('nextWeapon')) this.switchTo(nextOwned(WEAPON_ORDER, this.owned, this.current));
+      if (input.consume('prevWeapon')) this.switchTo(nextOwned(WEAPON_ORDER, this.owned, this.current, -1));
+    } else {
+      if (input.consume('nextWeapon')) this.equip(this.nextSlot(1));
+      if (input.consume('prevWeapon')) this.equip(this.nextSlot(-1));
+    }
+    if (this.melee && !driving) {
+      this.updateMelee(dt, MELEE[this.melee]);
+      return;
+    }
+    this.blocking = false;
+    this.meleeAnim.t = -1;
     // (in a car R is the radio; an empty mag reloads on its own)
     if (!driving && input.consume('reload') && startReload(st, cfg)) ctx.audio.reload();
 
@@ -103,6 +175,71 @@ export class Combat {
         if (st.reloading) ctx.audio.reload();
       }
     }
+  }
+
+  /** Fixed-step: fists / knife. LMB attacks (presses chain the combo), RMB blocks. */
+  private updateMelee(dt: number, cfg: MeleeConfig): void {
+    const ctx = this.ctx;
+    const input = ctx.input;
+    const player = ctx.player;
+    const st = this.meleeState;
+    this.spread = 0;
+    input.consume('reload');
+    if (input.consume('fire') && pressAttack(st, cfg)) this.meleeSwing(cfg);
+    const ev = tickMelee(st, cfg, dt);
+    if (ev === 'start') this.meleeSwing(cfg);
+    else if (ev === 'strike') this.meleeStrike(cfg, st.move);
+    this.blocking = player.aiming && st.phase === 'idle';
+    // face the camera while fighting (and for a moment after the last swing)
+    if (st.phase !== 'idle') this.fireHoldTimer = 0.8;
+    else this.fireHoldTimer -= dt;
+    player.firing = this.fireHoldTimer > 0;
+    const a = this.meleeAnim;
+    a.move = st.move;
+    a.t = meleeProgress(st, cfg);
+    a.strikeAt = strikeFraction(cfg, st.move);
+    a.blocking = this.blocking;
+  }
+
+  private meleeSwing(cfg: MeleeConfig): void {
+    this.fireHoldTimer = 0.8;
+    this.ctx.audio.whoosh(this.ctx.player.position, cfg.id === 'knife');
+  }
+
+  /** The blow lands: hit the closest peds in front of the player. */
+  private meleeStrike(cfg: MeleeConfig, move: number): void {
+    const ctx = this.ctx;
+    const peds = ctx.peds.peds;
+    const pp = ctx.player.position;
+    while (_targets.length < peds.length) _targets.push({ x: 0, z: 0, dy: 0, radius: 0.3, alive: false });
+    for (let i = 0; i < _targets.length; i++) {
+      const t = _targets[i];
+      const p = peds[i];
+      t.alive = !!p && p.active && p.state !== 'dead';
+      if (!t.alive) continue;
+      t.x = p.x;
+      t.z = p.z;
+      t.dy = p.y - pp.y;
+    }
+    // swing toward where the camera looks (the body is already turning that way)
+    const yaw = ctx.cameraRig.yaw;
+    const hits = meleeHits(pp.x, pp.z, yaw, _targets, cfg.range, cfg.arc, cfg.maxTargets, _meleeOut);
+    if (hits.length === 0) return;
+    const mv = cfg.moves[move];
+    const heavy = isFinisher(cfg, move) && cfg.id === 'fists';
+    const blade = cfg.id === 'knife';
+    for (const i of hits) {
+      const p = peds[i];
+      _d.set(p.x - pp.x, 0, p.z - pp.z);
+      if (_d.lengthSq() < 1e-6) _d.set(Math.sin(yaw), 0, Math.cos(yaw));
+      _d.normalize();
+      ctx.peds.meleeHit(i, mv.damage, _d, mv.knockback, mv.lift, true);
+      _p.set(p.x, p.y + 1.4, p.z);
+      if (blade || heavy) ctx.effects.blood(_p, _d);
+      ctx.audio.punch(_p, heavy, blade);
+      ctx.bus.emit('hit', { point: _p, target: 'ped', damage: mv.damage, byPlayer: true });
+    }
+    ctx.cameraRig.shake(heavy ? 0.22 : 0.08);
   }
 
   private playerShot(cfg: WeaponConfig): void {

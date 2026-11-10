@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import type { GameContext } from '../core/GameContext';
 import { G, groups } from '../core/Physics';
 import { insideBuilding, type Block } from '../world/CityGen';
-import { baseMatrix, computePose, copAppearance, newPartMatrices, newPose, PART_COLOR, PARTS, partGeometry, PLAYER_APPEARANCE, randomAppearance, RigEvaluator, type Appearance, type CharacterVisual, type PartName } from '../character/CharacterRig';
+import { applyFlinch, applyMeleePose, baseMatrix, computePose, copAppearance, newPartMatrices, newPose, PART_COLOR, PARTS, partGeometry, PLAYER_APPEARANCE, randomAppearance, RigEvaluator, type Appearance, type CharacterVisual, type PartName } from '../character/CharacterRig';
 import { createNpcVisual, hasCharacterModel } from '../character/CharacterAssets';
 import { explosionDamage } from '../vehicles/damage';
 import { pushOutOfBox } from '../world/breakLogic';
 import { policeBudget } from './wanted';
+import { blockedDamage, NPC_PUNCH } from '../combat/meleeLogic';
 
 type PedState = 'wander' | 'idle' | 'flee' | 'fight' | 'dead';
 const CURB_Y = 0.18;
@@ -40,6 +41,13 @@ interface Ped {
   reportTimer: number;
   losTimer: number;
   hasLos: boolean;
+  /** unarmed civilian who fights back with fists when punched */
+  fists: boolean;
+  /** hit-reaction timer (s), and a punch in progress (s since it started, 0 = none) */
+  flinch: number;
+  punchT: number;
+  punchHit: boolean;
+  punchMove: number;
   app: Appearance;
   visual: CharacterVisual | null;
 }
@@ -59,6 +67,8 @@ const _hitDir = new THREE.Vector3();
 const _sep = { x: 0, z: 0 };
 const _q = new THREE.Quaternion();
 const _muzzle = new THREE.Vector3();
+const FLINCH = 0.35;
+const PUNCH_TOTAL = NPC_PUNCH.windup + 0.35;
 
 export class Pedestrians {
   readonly peds: Ped[] = [];
@@ -112,6 +122,7 @@ export class Pedestrians {
       active: false, role: 'civ', state: 'wander', x: 0, z: 0, y: CURB_Y, px: 0, pz: 0, py: CURB_Y, yaw: 0, speed: 0, health: 40,
       armed: false, brave: false, block: 0, corner: 0, dir: 1, tx: 0, tz: 0, crossing: false, timer: 0, fireCd: 0,
       threatX: 0, threatZ: 0, phase: 0, deadTime: 0, vx: 0, vz: 0, vy: 0, tumble: 0, tumbleVel: 0, roll: 0, hitCd: 0, reportTimer: -1, losTimer: 0, hasLos: false,
+      fists: false, flinch: 0, punchT: 0, punchHit: false, punchMove: 0,
       app: PLAYER_APPEARANCE, visual: null,
     };
   }
@@ -171,6 +182,7 @@ export class Pedestrians {
     p.health = 40;
     p.armed = Math.random() < 0.12;
     p.brave = p.armed || Math.random() < 0.05;
+    p.fists = !p.armed && Math.random() < 0.35;
     p.app = randomAppearance();
     p.speed = 1.2 + Math.random() * 0.5;
     p.phase = Math.random() * 6;
@@ -318,11 +330,55 @@ export class Pedestrians {
     return null;
   }
 
+  /**
+   * A punch / knife hit: damage plus a flinch and knockback (`lift` > 0 pops them off their
+   * feet, falling backward). Unarmed civilians with some fight in them punch back; bystanders
+   * close by run.
+   */
+  meleeHit(i: number, amount: number, dir: THREE.Vector3, knock: number, lift: number, byPlayer: boolean): void {
+    const p = this.peds[i];
+    if (!p.active || p.state === 'dead') return;
+    this.damage(i, amount, dir, byPlayer);
+    p.vx += dir.x * knock;
+    p.vz += dir.z * knock;
+    if (lift > 0) {
+      p.vy = Math.max(p.vy, lift);
+      p.tumbleVel = 3 + Math.random() * 1.5; // falls onto their back
+      p.punchT = 0;
+    }
+    if ((p.state as PedState) === 'dead') return; // (damage() may have killed them)
+    if (p.role === 'civ' && !p.armed && (p.fists || p.brave)) {
+      p.state = 'fight';
+      p.timer = 10;
+      if (p.fireCd < 0.4) p.fireCd = 0.4 + Math.random() * 0.4;
+    }
+    for (const o of this.peds) {
+      if (o === p || !o.active || (o.state !== 'wander' && o.state !== 'idle') || o.role !== 'civ') continue;
+      if ((o.x - p.x) ** 2 + (o.z - p.z) ** 2 < 64) this.flee(o, p.x, p.z, 5);
+    }
+  }
+
+  /** Debug: an unarmed civilian 3 m in front of the player, already squaring up for a fist fight. */
+  debugSpawnBrawler(x: number, z: number): void {
+    const i = this.spawnCivilian(this.nearestBlock(x, z), 0);
+    if (i < 0) return;
+    const p = this.peds[i];
+    p.x = p.px = x;
+    p.z = p.pz = z;
+    p.y = p.py = this.groundAt(x, z);
+    p.armed = false;
+    p.fists = true;
+    p.state = 'fight';
+    p.timer = 30;
+    p.fireCd = 1;
+  }
+
   /** Apply damage; handles death, crime attribution and reactions. */
   damage(i: number, amount: number, dir: THREE.Vector3, byPlayer: boolean): void {
     const p = this.peds[i];
     if (!p.active || p.state === 'dead') return;
     p.health -= amount;
+    p.flinch = FLINCH;
     const pos = _v2.set(p.x, p.y + 1, p.z);
     if (p.health <= 0) {
       p.state = 'dead';
@@ -479,6 +535,7 @@ export class Pedestrians {
       const dpl = Math.hypot(p.x - pl.x, p.z - pl.z);
 
       if (p.hitCd > 0) p.hitCd -= dt;
+      if (p.flinch > 0) p.flinch = Math.max(0, p.flinch - dt);
       // Physics-ish knockback (airborne after hits/explosions)
       if (p.vy !== 0 || p.vx !== 0 || p.vz !== 0) {
         p.x += p.vx * dt;
@@ -675,8 +732,13 @@ export class Pedestrians {
       p.timer -= dt;
       if (p.timer <= 0 || dpl > 50) {
         p.state = 'wander';
+        p.punchT = 0;
         return;
       }
+    }
+    if (!p.armed) {
+      this.updateBrawl(p, dt, dpl);
+      return;
     }
     // line of sight check, throttled
     p.losTimer -= dt;
@@ -708,6 +770,55 @@ export class Pedestrians {
       p.fireCd = (p.role === 'cop' ? 0.9 : 1.3) + Math.random() * 0.8;
       _muzzle.set(p.x + Math.sin(p.yaw) * 0.55 - Math.cos(p.yaw) * 0.3, p.y + 1.38, p.z + Math.cos(p.yaw) * 0.55 + Math.sin(p.yaw) * 0.3);
       ctx.combat.npcShoot(_muzzle, p.role === 'cop' ? Math.max(0.12, accuracy) : 0.15, p.role === 'cop' ? 9 : 7);
+    }
+  }
+
+  /** Unarmed fighter: walk up to the player and throw punches (blocking takes most of the sting out). */
+  private updateBrawl(p: Ped, dt: number, dpl: number): void {
+    const ctx = this.ctx;
+    const pl = ctx.player;
+    const pp = pl.position;
+    const target = Math.atan2(pp.x - p.x, pp.z - p.z);
+    let dy = Math.atan2(Math.sin(target - p.yaw), Math.cos(target - p.yaw));
+    if (p.punchT > 0) {
+      p.speed = 0;
+      p.yaw += dy * Math.min(1, dt * 8);
+      p.punchT += dt;
+      if (!p.punchHit && p.punchT >= NPC_PUNCH.windup) {
+        p.punchHit = true;
+        dy = Math.atan2(Math.sin(target - p.yaw), Math.cos(target - p.yaw));
+        if (!pl.inVehicle && dpl < NPC_PUNCH.range + 0.2 && Math.abs(dy) < 0.9 && Math.abs(pp.y - p.y) < 1.2) {
+          const blocking = ctx.combat.blocking;
+          pl.damage(blockedDamage(NPC_PUNCH.damage, blocking));
+          _v.set(pp.x - p.x, 0, pp.z - p.z).normalize();
+          if (!blocking) pl.knockback(_v, NPC_PUNCH.knockback);
+          ctx.audio.punch(_v2.set(pp.x, pp.y + 1.5, pp.z), false);
+          ctx.cameraRig.shake(blocking ? 0.05 : 0.18);
+          ctx.bus.emit('hit', { point: _v2, target: 'player', damage: NPC_PUNCH.damage, byPlayer: false });
+        }
+      }
+      if (p.punchT >= PUNCH_TOTAL) p.punchT = 0;
+      return;
+    }
+    if (pl.inVehicle) {
+      p.speed = 0;
+      p.yaw += dy * Math.min(1, dt * 6);
+      return;
+    }
+    if (dpl > 1.15 && p.flinch <= 0) {
+      p.speed = dpl > 4 ? 4.4 : 2;
+      this.moveToward(p, pp.x, pp.z, p.speed, dt);
+      this.pushOut(p);
+    } else {
+      p.speed = 0;
+      p.yaw += dy * Math.min(1, dt * 8);
+    }
+    if (dpl < NPC_PUNCH.range && p.fireCd <= 0 && p.flinch <= 0 && p.vy === 0 && Math.abs(dy) < 0.6) {
+      p.punchT = 1e-4;
+      p.punchHit = false;
+      p.punchMove = p.punchMove === 0 ? 1 : 0;
+      p.fireCd = NPC_PUNCH.cooldown + Math.random() * 0.6;
+      ctx.audio.whoosh(_v.set(p.x, p.y + 1.4, p.z), false);
     }
   }
 
@@ -745,7 +856,8 @@ export class Pedestrians {
       const z = p.pz + (p.z - p.pz) * alpha;
       const y = p.py + (p.y - p.py) * alpha;
       const lying = p.state === 'dead' ? Math.min(1, p.deadTime * 4) : 0;
-      const aiming = p.state === 'fight' && p.speed === 0;
+      const aiming = p.state === 'fight' && p.speed === 0 && p.armed;
+      const brawl = p.state === 'fight' && !p.armed && !lying;
       const panic = p.state === 'flee' && p.role === 'civ' && Math.sin(p.phase * 0.1) > 0.3;
       if (this.skinned && p.visual) {
         p.visual.gunVisible = p.armed && p.state === 'fight';
@@ -754,6 +866,8 @@ export class Pedestrians {
       }
       baseMatrix(this.base, x, y, z, p.yaw, lying, p.tumble, p.roll);
       computePose(this.pose, { phase: p.phase, speed: lying ? 0 : p.speed, aiming: aiming && !lying, aimPitch: 0, time: this.time + i * 1.7, panic });
+      if (brawl) applyMeleePose(this.pose, 'fists', p.punchMove, p.punchT > 0 ? Math.min(1, p.punchT / PUNCH_TOTAL) : -1, NPC_PUNCH.windup / PUNCH_TOTAL, false, p.speed > 0.2);
+      if (p.flinch > 0 && !lying) applyFlinch(this.pose, p.flinch / FLINCH);
       this.rig.evaluate(this.base, this.pose, p.app, this.mats);
       for (const part of PARTS) {
         if (part === 'hair') continue;
