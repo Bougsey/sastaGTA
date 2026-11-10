@@ -9,3 +9,6 @@ dist/
 
 # local test artefacts (screenshots, logs from the Playwright MCP)
 .playwright-mcp/
+
+# helper-agent worktrees (local only)
+.claude/worktrees/

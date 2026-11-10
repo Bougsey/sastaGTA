@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { makeGun, type Appearance, type CharacterVisual } from './CharacterRig';
 import { WEAPONS, WEAPON_ORDER, type WeaponId } from '../combat/weapons/configs';
+import type { MeleeAnim } from '../combat/meleeLogic';
 
 /**
  * Optional realistic character: drop a rigged, animated glTF binary at
@@ -176,6 +177,12 @@ class SkinnedCharacter implements CharacterVisual {
     this.gunKind = kind;
   }
 
+  /** (the skinned model has no melee clips: it just puts the gun away) */
+  private melee: MeleeAnim | null = null;
+  setMelee(anim: MeleeAnim | null): void {
+    this.melee = anim;
+  }
+
   update(x: number, y: number, z: number, yaw: number, _phase: number, speed: number, aiming: boolean, _aimPitch: number, lying: number, dt: number): void {
     this.root.position.set(x, y, z);
     this.root.rotation.set(0, yaw, 0);
@@ -188,7 +195,7 @@ class SkinnedCharacter implements CharacterVisual {
     const a = this.current ? this.actions[this.current] : null;
     if (a && (this.current === 'walk' || this.current === 'run')) a.timeScale = THREE.MathUtils.clamp(speed / (this.current === 'run' ? 6.5 : 2.6), 0.5, 1.8);
     this.mixer.update(dt);
-    for (const k of WEAPON_ORDER) this.guns[k].visible = this.gunVisible && k === this.gunKind;
+    for (const k of WEAPON_ORDER) this.guns[k].visible = this.gunVisible && !this.melee?.kind && k === this.gunKind;
   }
 
   muzzle(out: THREE.Vector3): THREE.Vector3 {

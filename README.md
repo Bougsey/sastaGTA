@@ -21,6 +21,7 @@ Other commands: `npm run build` (production build to `dist/`), `npm run preview`
 | Enter/exit vehicle, use doors, start a job | F or E | Y |
 | Aim / fire (works from the driver's seat too) | Right / left mouse | LT / RT |
 | Reload, switch weapon | R, 1 / 2 / 3 / Q / mouse wheel | RB, LB |
+| Fists / knife (melee) | 0 / 4; LMB attack (tap for a jab, cross, hook combo), RMB block | |
 | Weapon wheel (slow motion) | Hold Tab | |
 | City map, click for a waypoint + GPS | M | |
 | Photo mode (free cam, filters, Space saves a PNG) | O | |

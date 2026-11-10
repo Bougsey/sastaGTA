@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { GameContext } from '../core/GameContext';
 import { G, groups } from '../core/Physics';
-import { makeGun } from './CharacterRig';
+import { makeGun, makeKnife } from './CharacterRig';
 import type { WeaponId } from '../combat/weapons/configs';
 
 export type CamMode = 'foot' | 'vehicle' | 'dead';
@@ -54,12 +54,15 @@ export class CameraRig {
   private viewModel = new THREE.Group();
   private vmGuns: Record<WeaponId, THREE.Mesh>;
   private vmMat = new THREE.MeshStandardMaterial({ color: 0x1c1c1e, metalness: 0.75, roughness: 0.35 });
+  private vmSteel = new THREE.MeshStandardMaterial({ color: 0xc8ccd2, metalness: 0.9, roughness: 0.25 });
+  private vmKnife = makeKnife(this.vmSteel, this.vmMat);
   private vmKick = 0;
   private vmBob = 0;
 
   constructor(private ctx: GameContext) {
     this.vmGuns = { pistol: makeGun('pistol', this.vmMat), rifle: makeGun('rifle', this.vmMat), shotgun: makeGun('shotgun', this.vmMat) };
     for (const g of Object.values(this.vmGuns)) this.viewModel.add(g);
+    this.viewModel.add(this.vmKnife);
     this.viewModel.visible = false;
     ctx.camera.add(this.viewModel);
     if (!ctx.camera.parent) ctx.scene.add(ctx.camera); // camera children only render if it's in the scene
@@ -132,7 +135,7 @@ export class CameraRig {
     this.recoilYaw -= ry;
 
     const player = ctx.player;
-    const aiming = player.aiming && this.mode === 'foot';
+    const aiming = player.aiming && this.mode === 'foot' && !ctx.combat.melee; // (RMB with fists/knife = block, no zoom)
     this.aimBlend += ((aiming ? 1 : 0) - this.aimBlend) * Math.min(1, dt * 12);
 
     let fov = s.fov;
@@ -152,7 +155,17 @@ export class CameraRig {
       fov = THREE.MathUtils.lerp(s.fov + 4, ctx.combat.currentConfig.adsFov, this.aimBlend);
       // gun viewmodel: hip position bottom-right, centred when aiming, bobs while walking
       const kind = ctx.combat.current;
-      for (const k of Object.keys(this.vmGuns) as WeaponId[]) this.vmGuns[k].visible = k === kind;
+      const melee = ctx.combat.melee;
+      for (const k of Object.keys(this.vmGuns) as WeaponId[]) this.vmGuns[k].visible = k === kind && !melee;
+      this.vmKnife.visible = melee === 'knife';
+      if (melee === 'knife') {
+        // slash: sweep across the view and back (the knife is a child of the viewmodel group)
+        const a = ctx.combat.meleeAnim;
+        const sw = a.t >= 0 ? Math.sin(Math.min(1, a.t) * Math.PI) : 0;
+        const dir = a.move === 0 ? 1 : -1;
+        this.vmKnife.position.set(dir * sw * 0.18, sw * 0.05, -sw * 0.08);
+        this.vmKnife.rotation.set(-0.3 * sw, dir * sw * 0.9, dir * sw * 0.6);
+      }
       const long = ctx.combat.currentConfig.longGun;
       this.vmBob += dt * player.moveSpeed * 1.6;
       const bob = Math.min(1, player.moveSpeed / 4) * (1 - this.aimBlend * 0.8);
@@ -329,5 +342,7 @@ export class CameraRig {
     this.ctx.camera.remove(this.viewModel);
     this.vmMat.dispose();
     for (const g of Object.values(this.vmGuns)) g.geometry.dispose();
+    this.vmKnife.geometry.dispose();
+    this.vmSteel.dispose();
   }
 }

@@ -384,6 +384,22 @@ export class AudioSystem {
     this.tone(null, 1500, 0.04, 0.12, 'sine');
   }
 
+  /** Melee swing: an airy whoosh (a thinner, higher one for a blade). */
+  whoosh(pos: THREE.Vector3 | null, blade: boolean): void {
+    this.noiseBurst(pos, { gain: blade ? 0.22 : 0.16, dur: blade ? 0.16 : 0.2, type: 'bandpass', freq: blade ? 2400 : 900, q: blade ? 3 : 1.2, sweepTo: blade ? 5200 : 1800, range: 25 });
+  }
+
+  /** A punch landing (heavy = combo finisher), or a knife cut. */
+  punch(pos: THREE.Vector3, heavy: boolean, blade = false): void {
+    if (blade) {
+      this.noiseBurst(pos, { gain: 0.35, dur: 0.09, type: 'highpass', freq: 3000, sweepTo: 1200, range: 30 });
+      this.noiseBurst(pos, { gain: 0.3, dur: 0.12, type: 'lowpass', freq: 600, sweepTo: 150, range: 30 });
+      return;
+    }
+    this.noiseBurst(pos, { gain: heavy ? 0.75 : 0.5, dur: heavy ? 0.16 : 0.1, type: 'lowpass', freq: heavy ? 900 : 1300, sweepTo: 90, range: 35 });
+    this.tone(pos, heavy ? 95 : 130, heavy ? 0.14 : 0.08, heavy ? 0.45 : 0.3, 'sine', 50);
+  }
+
   /** Per-frame: engine/siren/rain loops. */
   update(): void {
     this.budget = 0;

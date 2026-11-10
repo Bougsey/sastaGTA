@@ -1,4 +1,5 @@
 import { WEAPONS, WEAPON_ORDER, type WeaponId } from '../combat/weapons/configs';
+import type { MeleeAnim, MeleeId } from '../combat/meleeLogic';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -286,6 +287,110 @@ export function computePose(out: Pose, p: PoseParams): Pose {
   return out;
 }
 
+// ------------------------------------------------------------------ melee overlays
+const smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+function towards(v: THREE.Vector3, x: number, y: number, z: number, w: number): void {
+  v.x += (x - v.x) * w;
+  v.y += (y - v.y) * w;
+  v.z += (z - v.z) * w;
+}
+
+/**
+ * Melee overlay applied after `computePose`: fists/knife guard stance, the punch combo
+ * (0 jab: left, 1 cross: right, 2 hook: left, big torso swing), knife slashes (0 forehand,
+ * 1 backhand), and a block (forearms up). `t` = 0..1 through the move (-1 = just the guard),
+ * `strikeAt` = where in `t` the blow lands. Legs keep walking when `moving`.
+ */
+export function applyMeleePose(out: Pose, kind: MeleeId, move: number, t: number, strikeAt: number, blocking: boolean, moving: boolean): Pose {
+  const r = out.rot;
+  // guard stance
+  if (kind === 'fists') {
+    r.shoulderL.set(-1.05, -0.35, 0.12);
+    r.elbowL.set(-2.1, 0, 0);
+    r.shoulderR.set(-0.95, 0.3, -0.12);
+    r.elbowR.set(-2.15, 0, 0);
+    r.spine.y = -0.12;
+  } else {
+    r.shoulderL.set(-0.85, -0.3, 0.1);
+    r.elbowL.set(-1.75, 0, 0);
+    r.shoulderR.set(-0.75, 0.15, -0.05);
+    r.elbowR.set(-1.0, 0, 0);
+    r.spine.y = -0.05;
+  }
+  r.spine.x = Math.max(r.spine.x, 0.1);
+  if (!moving) {
+    // fighting stance: left foot forward, knees soft
+    r.hipL.x = -0.22; r.hipR.x = 0.2;
+    r.kneeL.x = 0.22; r.kneeR.x = 0.32;
+    r.ankleL.x = -(r.hipL.x + r.kneeL.x);
+    r.ankleR.x = -(r.hipR.x + r.kneeR.x);
+  }
+  if (blocking && t < 0) {
+    r.shoulderL.set(-1.4, -0.6, 0.05);
+    r.elbowL.set(-2.35, 0, 0);
+    r.shoulderR.set(-1.4, 0.6, -0.05);
+    r.elbowR.set(-2.35, 0, 0);
+    r.neck.x = 0.2;
+    r.spine.y = 0;
+    return out;
+  }
+  if (t < 0) return out;
+  const s = Math.max(0.05, Math.min(0.95, strikeAt));
+  // extension: out by the strike, back to the guard over the recovery
+  const e = t < s ? smooth(t / s) : 1 - smooth((t - s) / (1 - s));
+  if (kind === 'fists') {
+    if (move === 0) {
+      towards(r.shoulderL, -1.62, -0.12, 0.05, e);
+      r.elbowL.x += (-0.08 - r.elbowL.x) * e;
+      r.spine.y += (-0.42 - r.spine.y) * e;
+    } else if (move === 1) {
+      towards(r.shoulderR, -1.62, 0.18, -0.05, e);
+      r.elbowR.x += (-0.06 - r.elbowR.x) * e;
+      r.spine.y += (0.5 - r.spine.y) * e;
+      r.pelvis.y += 0.2 * e;
+      if (!moving) r.hipL.x -= 0.12 * e;
+    } else {
+      // hook: coil the torso back during the windup, then whip the bent left arm across
+      const coil = t < s ? Math.sin((t / s) * Math.PI) * 0.45 : 0;
+      towards(r.shoulderL, -1.5, -0.45, 1.0, e);
+      r.elbowL.x += (-1.6 - r.elbowL.x) * e;
+      r.spine.y += coil - 0.6 * e;
+      r.pelvis.y -= 0.25 * e;
+      if (!moving) {
+        r.hipL.x -= 0.15 * e;
+        r.kneeR.x += 0.15 * e;
+      }
+    }
+  } else {
+    // slash: the arm sweeps across in front of the chest, landing mid-sweep
+    const sw = smooth((t - s * 0.2) / (s * 1.6));
+    const back = t > s ? smooth((t - s) / (1 - s)) : 0;
+    const w = smooth(t / (s * 0.5)) * (1 - back);
+    const from = move === 0 ? -0.8 : 0.95, to = move === 0 ? 0.95 : -0.8;
+    const yaw = from + (to - from) * sw;
+    towards(r.shoulderR, -1.45 - 0.25 * Math.sin(sw * Math.PI), yaw, -0.05, w);
+    r.elbowR.x += (-0.3 - r.elbowR.x) * w;
+    r.spine.y += (yaw * 0.4 - r.spine.y) * w;
+    if (!moving) r.hipL.x -= 0.1 * w;
+  }
+  return out;
+}
+
+/** Hit reaction: head snaps back, torso leans away; `a` = 1 at the moment of the hit, fading to 0. */
+export function applyFlinch(out: Pose, a: number): Pose {
+  if (a <= 0) return out;
+  const r = out.rot;
+  const k = Math.sin(Math.min(1, a) * Math.PI * 0.5);
+  r.spine.x -= 0.35 * k;
+  r.neck.x -= 0.45 * k;
+  r.head.y += 0.25 * k;
+  r.shoulderL.x += 0.25 * k;
+  r.shoulderR.x += 0.25 * k;
+  r.shoulderL.z += 0.3 * k;
+  r.shoulderR.z -= 0.3 * k;
+  return out;
+}
+
 // ------------------------------------------------------------------ evaluation
 const _e = new THREE.Euler(0, 0, 0, 'YXZ');
 const _q = new THREE.Quaternion();
@@ -342,6 +447,8 @@ export interface CharacterVisual {
   readonly root: THREE.Object3D;
   gunVisible: boolean;
   setWeapon(kind: WeaponId): void;
+  /** optional: melee weapon + animation state (kind null = guns). The gun is hidden while melee is out. */
+  setMelee?(anim: MeleeAnim | null): void;
   /** optional: recolour a clothing/skin slot (shop outfits). Skinned .glb models may ignore it. */
   recolor?(slot: ColorSlot, color: number): void;
   /** `tumble` (rad): head-over-heels rotation while flying through the air (thrown off a bike) */
@@ -375,6 +482,22 @@ export function makeGun(kind: WeaponId, mat: THREE.Material): THREE.Mesh {
   return m;
 }
 
+/** A small fixed-blade knife (blade along +Z from the grip): steel + dark handle material groups. */
+export function makeKnife(steel: THREE.Material, handle: THREE.Material): THREE.Mesh {
+  const blade = mergeGeometries([
+    new THREE.BoxGeometry(0.006, 0.026, 0.16).translate(0, 0.004, 0.13),
+    new THREE.ConeGeometry(0.013, 0.04, 4).rotateX(Math.PI / 2).scale(0.45, 1, 1).translate(0, 0.004, 0.23),
+  ].map((x) => x.toNonIndexed()))!;
+  const grip = mergeGeometries([
+    new THREE.BoxGeometry(0.022, 0.03, 0.1),
+    new THREE.BoxGeometry(0.03, 0.045, 0.012).translate(0, 0.004, 0.05), // guard
+  ].map((x) => x.toNonIndexed()))!;
+  const g = mergeGeometries([blade, grip], true)!;
+  const m = new THREE.Mesh(g, [steel, handle]);
+  m.castShadow = true;
+  return m;
+}
+
 const _gm = new THREE.Matrix4();
 const _gq = new THREE.Quaternion();
 const _gp = new THREE.Vector3();
@@ -386,6 +509,8 @@ export class CharacterModel implements CharacterVisual {
   readonly parts = {} as Record<PartName, THREE.Mesh>;
   private guns: Record<WeaponId, THREE.Mesh>;
   private gunKind: WeaponId = 'pistol';
+  private knife: THREE.Mesh;
+  private melee: MeleeAnim | null = null;
   gunVisible = true;
   private mats = newPartMatrices();
   private base = new THREE.Matrix4();
@@ -427,6 +552,12 @@ export class CharacterModel implements CharacterVisual {
       g.matrixAutoUpdate = false;
       this.root.add(g);
     }
+    const steel = new THREE.MeshStandardMaterial({ color: 0xc8ccd2, metalness: 0.9, roughness: 0.25 });
+    const grip = new THREE.MeshStandardMaterial({ color: 0x15110e, roughness: 0.7 });
+    this.materials.push(steel, grip);
+    this.knife = makeKnife(steel, grip);
+    this.knife.matrixAutoUpdate = false;
+    this.root.add(this.knife);
     this.root.matrixAutoUpdate = false;
   }
 
@@ -434,21 +565,31 @@ export class CharacterModel implements CharacterVisual {
     this.gunKind = kind;
   }
 
+  setMelee(anim: MeleeAnim | null): void {
+    this.melee = anim;
+  }
+
   update(x: number, y: number, z: number, yaw: number, phase: number, speed: number, aiming: boolean, aimPitch: number, lying: number, dt: number, tumble = 0): void {
     this.time += dt;
     baseMatrix(this.base, x, y, z, yaw, lying, tumble);
-    computePose(this.pose, { phase, speed: lying > 0 ? 0 : speed, aiming: aiming && lying === 0, aimPitch, time: this.time, rifle: WEAPONS[this.gunKind].longGun });
+    const mk = this.melee?.kind ?? null;
+    computePose(this.pose, { phase, speed: lying > 0 ? 0 : speed, aiming: aiming && lying === 0 && !mk, aimPitch, time: this.time, rifle: WEAPONS[this.gunKind].longGun });
+    // melee: guard / punches / slashes while fighting (attacking or blocking)
+    const m = this.melee;
+    if (m && mk && lying === 0 && tumble === 0 && (aiming || m.t >= 0)) applyMeleePose(this.pose, mk, m.move, m.t, m.strikeAt, m.blocking, speed > 0.2);
     this.rig.evaluate(this.base, this.pose, this.app, this.mats);
     for (const p of PARTS) this.parts[p].matrix.copy(this.mats[p]);
-    // Gun in the right hand, pointing along the hand
+    // Gun (or knife) in the right hand, pointing along the hand
+    _gp.set(0, -0.085, 0.02);
+    _gm.compose(_gp, _gq.copy(GUN_ROT), ONE);
     for (const k of WEAPON_ORDER) {
       const g = this.guns[k];
-      g.visible = this.gunVisible && k === this.gunKind;
+      g.visible = this.gunVisible && !mk && k === this.gunKind;
       if (!g.visible) continue;
-      _gp.set(0, -0.085, 0.02);
-      _gm.compose(_gp, _gq.copy(GUN_ROT), ONE);
       g.matrix.multiplyMatrices(this.mats.handR, _gm);
     }
+    this.knife.visible = this.gunVisible && mk === 'knife';
+    if (this.knife.visible) this.knife.matrix.multiplyMatrices(this.mats.handR, _gm);
     this.root.matrixWorldNeedsUpdate = true;
     this.root.updateMatrixWorld(true);
   }
@@ -461,5 +602,6 @@ export class CharacterModel implements CharacterVisual {
   dispose(): void {
     for (const m of this.materials) m.dispose();
     for (const g of Object.values(this.guns)) g.geometry.dispose();
+    this.knife.geometry.dispose();
   }
 }
