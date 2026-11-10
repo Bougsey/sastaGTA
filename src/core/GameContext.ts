@@ -46,6 +46,8 @@ import type { MilitaryBase } from '../world/MilitaryBase';
 import type { Dialogue } from '../ai/Barks';
 import type { Animals } from '../ai/Animals';
 import type { IndiaAmbience } from '../world/india/IndiaAmbience';
+import type { AmbientCrowd } from '../ai/AmbientCrowd';
+import type { Birds } from '../ai/Birds';
 import type { OnlineServices } from '../online/types';
 import type { NpcChat } from '../dialogue/NpcChat';
 
@@ -126,6 +128,9 @@ export interface GameContext {
   animals: Animals;
   /** honks, temple bells, train horn, pothole jolts: only in Indian cities (else null) */
   ambience: IndiaAmbience | null;
+  /** Indian cities: ambient crowds at hotspots, birds on the wires (null elsewhere) */
+  crowd: AmbientCrowd | null;
+  birds: Birds | null;
   /** T-to-talk conversations with pedestrians */
   chat: NpcChat;
   /** accounts / cloud saves / Sasta Pass (absent or unconfigured = offline game) */

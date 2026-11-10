@@ -49,7 +49,7 @@ export class Debug {
         <div class="debug-row">India kit: <button data-world="mumbai">preview Mayanagri</button><button data-world="bengaluru">preview Udyana Nagara</button><button data-world="sasta">back to Sasta City</button>
           Spawn: <button data-spawn="auto">auto</button><button data-spawn="taxi">taxi</button><button data-spawn="scooter">scooter</button><button data-spawn="hatch">hatch</button><button data-spawn="bus">bus</button>
           <button data-animals>spawn animals</button><label><input type="checkbox" data-strays checked> strays</label><label><input type="checkbox" data-ambience checked> street ambience</label></div>
-        <div class="debug-row">India realism: <button data-inpolice>spawn Indian police</button><label><input type="checkbox" data-india-layer="clutter" checked> clutter</label><label><input type="checkbox" data-india-layer="wires" checked> wires</label><label><input type="checkbox" data-chaos checked> traffic chaos</label><span data-india-extra></span></div>
+        <div class="debug-row">India realism: <button data-inpolice>spawn Indian police</button><label><input type="checkbox" data-india-layer="clutter" checked> clutter</label><label><input type="checkbox" data-india-layer="wires" checked> wires</label><label><input type="checkbox" data-chaos checked> traffic chaos</label><label><input type="checkbox" data-crowd checked> crowd</label><label><input type="checkbox" data-birds checked> birds</label><span data-india-extra></span></div>
         <div class="debug-row">Online: ${import.meta.env.DEV ? '<label><input type="checkbox" data-fakepremium> fake premium (dev only)</label>' : ''}
           Ads (${ctx.ads.providerName}): <button data-adtest="interstitial">test ad break</button><button data-adtest="rewarded">test rewarded ad</button>
           Chat: <button data-chat>talk to nearest ped</button></div>
@@ -66,6 +66,8 @@ export class Debug {
       if (t.dataset.strays !== undefined) ctx.animals.enabled = t.checked;
       if (t.dataset.indiaLayer && ctx.city.india) ctx.city.india.setLayerVisible(t.dataset.indiaLayer as "clutter" | "wires", t.checked);
       if (t.dataset.chaos !== undefined) ctx.traffic.chaos = t.checked;
+      if (t.dataset.crowd !== undefined && ctx.crowd) ctx.crowd.enabled = t.checked;
+      if (t.dataset.birds !== undefined && ctx.birds) ctx.birds.enabled = t.checked;
       if (t.dataset.ambience !== undefined && ctx.ambience) ctx.ambience.enabled = t.checked;
       if (t.dataset.fakepremium !== undefined && import.meta.env.DEV && ctx.online) {
         ctx.online.fakePremium = t.checked;
@@ -261,7 +263,7 @@ export class Debug {
           `render scale ${g ? Math.round(g.dynRes.scale * 100) : 100}%  quality ${this.ctx.settings.quality} (${this.ctx.settings.qualityMode})`,
           `frame ${(1000 / Math.max(1, this.fps)).toFixed(1)} ms  calls ${info.render.calls}  tris ${(info.render.triangles / 1000).toFixed(0)}k`,
           `bodies ${ctx.physics.world.bodies.len()}  colliders ${ctx.physics.world.colliders.len()}`,
-          `city ${ctx.theme.name} (${ctx.theme.id})  strays ${ctx.animals.activeCount}`,
+          `city ${ctx.theme.name} (${ctx.theme.id})  strays ${ctx.animals.activeCount}${ctx.crowd ? `  crowd ${ctx.crowd.count} (drawn ${ctx.crowd.drawn})` : ''}`,
           `vehicles ${ctx.vehicles.list.length} (traffic ${ctx.traffic.cars.length}, police ${ctx.police.cars.length})  peds ${ctx.peds.activeCount}`,
           `wanted ★${ctx.wanted.stars} heat ${ctx.wanted.heat.toFixed(0)} unseen ${ctx.wanted.unseenTime.toFixed(1)}s seen ${ctx.wanted.seen}`,
           `pos ${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}  mode ${ctx.player.mode}`,
