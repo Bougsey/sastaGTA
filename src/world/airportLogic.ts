@@ -22,12 +22,22 @@ export interface AirportLayout {
   runway: { x: number; z0: number; z1: number; halfW: number };
   /** parked airliner (nose toward +z = the take-off direction) */
   plane: { x: number; z: number; yaw: number };
-  /** ticket desk (glowing marker in front of the terminal) */
+  /** ticket desk (glowing marker inside the hall, landside) */
   checkIn: { x: number; z: number };
-  /** consulate counter (visas, amnesty) */
+  /** consulate counter (visas, amnesty), landside */
   consulate: { x: number; z: number };
-  /** where you're put after landing (on the forecourt, facing the city) */
+  /** where you're put after landing (landside in the hall, facing the street doors) */
   arrival: { x: number; z: number; yaw: number };
+  /** street doors in the hall's west (glass) wall: an opening `halfW` either side of z */
+  entrance: { x: number; z: number; halfW: number };
+  /** passport control: a barrier line across the hall at x, with one gate (gap) at z */
+  security: { x: number; z: number; halfW: number };
+  /** departure gate: an opening in the hall's east wall onto the apron */
+  gate: { x: number; z: number; halfW: number };
+  /** foot of the boarding stairs beside the airliner's front door */
+  stairs: { x: number; z: number };
+  /** canopy columns along the forecourt (x), clear of the ring road */
+  canopyX: number;
   blip: { x: number; z: number };
 }
 
@@ -52,11 +62,32 @@ export function airportLayout(L: LayoutLike): AirportLayout {
     tower: { x: h + 26, z: z0 + 6, r: 2.2, height: 22 },
     runway: { x: runwayX, z0, z1, halfW: 7 },
     plane: { x: runwayX, z: z0 + 20, yaw: 0 },
-    checkIn: { x: h + 3.2, z: tMidZ - 7 },
-    consulate: { x: h + 3.2, z: tMidZ + 9 },
-    arrival: { x: h + 2.6, z: tMidZ, yaw: -Math.PI / 2 },
+    // inside the walk-through hall: landside (street doors, check-in, consulate) west of the
+    // passport-control line, airside (lounge, departure gate) east of it
+    checkIn: { x: h + 9, z: tMidZ - 9 },
+    consulate: { x: h + 9, z: tMidZ + 9 },
+    arrival: { x: h + 8.5, z: tMidZ + 3.5, yaw: -Math.PI / 2 },
+    entrance: { x: h + 6, z: tMidZ, halfW: 2.4 },
+    security: { x: h + 12.5, z: tMidZ, halfW: 1.0 },
+    gate: { x: h + 19, z: z0 + 26, halfW: 1.6 },
+    stairs: { x: runwayX - 8.4, z: z0 + 27 },
+    canopyX: h + 1.2,
     blip: { x: h + 12, z: tMidZ },
   };
+}
+
+/** Inside the terminal hall (walls excluded). */
+export function inHall(A: AirportLayout, x: number, z: number): boolean {
+  return inBox(A.terminal, x, z, -0.3);
+}
+
+/**
+ * Restricted (airside) ground: the hall east of passport control, or close to the boarding
+ * stairs. Being here without clearing security is "sneaking past" it.
+ */
+export function inAirside(A: AirportLayout, x: number, z: number): boolean {
+  if (inHall(A, x, z) && x > A.security.x + 0.4) return true;
+  return Math.hypot(x - A.stairs.x, z - A.stairs.z) < 9;
 }
 
 export function inBox(b: Box2, x: number, z: number, pad = 0): boolean {

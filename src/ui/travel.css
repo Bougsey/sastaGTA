@@ -26,6 +26,7 @@
 .travel-card-inner button.close { width: 100%; }
 .travel-card-inner small, .travel-panel .muted, .travel-world .muted { color: var(--muted); }
 .travel-panel .bad, .travel-world .bad { color: #ff7b6b; }
+.travel-panel .ok, .travel-world .ok { color: #7dffb0; }
 
 /* cinematic letterbox */
 .travel-cine { position: fixed; inset: 0; z-index: 21; pointer-events: none; display: none; }
