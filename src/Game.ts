@@ -58,6 +58,7 @@ import { Animals } from './ai/Animals';
 import { IndiaAmbience } from './world/india/IndiaAmbience';
 import { AmbientCrowd } from './ai/AmbientCrowd';
 import { Birds } from './ai/Birds';
+import { RoadEvents } from './ai/RoadEvents';
 import { StuntPark } from './world/StuntPark';
 import { Emergency } from './ai/Emergency';
 import { StreetRaces } from './missions/StreetRaces';
@@ -222,6 +223,7 @@ export class Game {
     // India: ambient crowds at the busy places, birds on the wires (null in the US-like city)
     ctx.crowd = ctx.theme.country === 'india' ? new AmbientCrowd(ctx) : null;
     ctx.birds = ctx.theme.country === 'india' ? new Birds(ctx) : null;
+    ctx.roadEvents = ctx.theme.country === 'india' ? new RoadEvents(ctx) : null;
     ctx.vehicles.spawnParked(26);
     // a car waiting right next to the spawn point
     ctx.vehicles.spawn(opts.vehicle ?? resolveVehicleId(theme.country === 'usa' ? 'super' : 'hatch', VEHICLE_CONFIGS), layout.spawn.x, layout.spawn.z - 8, Math.PI, 0xe23a2e);
@@ -647,6 +649,7 @@ export class Game {
     ctx.ambience?.update(dt);
     ctx.crowd?.update(dt);
     ctx.birds?.update(dt);
+    ctx.roadEvents?.update(dt);
     ctx.pickups.update(dt);
     ctx.breakables.update(dt);
     ctx.streetProps.update(dt);
@@ -787,6 +790,7 @@ export class Game {
     c.ambience?.dispose();
     c.crowd?.dispose();
     c.birds?.dispose();
+    c.roadEvents?.dispose();
     c.vehicles.dispose();
     c.player.dispose();
     c.combat.dispose();

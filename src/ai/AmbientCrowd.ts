@@ -31,6 +31,8 @@ interface Member {
   dodge: number; dx: number; dz: number;
   legScale: number;
   look: number;
+  /** road events: lifetime (s, -1 = hotspot member), walking velocity, dancing, colour overrides (-1 = none) */
+  ttl: number; vx: number; vz: number; dance: boolean; shirt: number; pants: number;
   cop: boolean;
 }
 
@@ -137,7 +139,8 @@ export class AmbientCrowd {
       if (d > radius || m.cop) continue;
       m.flee = 3 + Math.random() * 2;
       m.fx = dx / (d || 1); m.fz = dz / (d || 1);
-      this.scared[m.hot] = 30 + Math.random() * 20;
+      if (m.hot >= 0) this.scared[m.hot] = 30 + Math.random() * 20;
+      else m.ttl = Math.min(m.ttl, 5);
     }
   }
 
@@ -153,14 +156,24 @@ export class AmbientCrowd {
         m.x += m.fx * 4.5 * dt;
         m.z += m.fz * 4.5 * dt;
         m.yaw = Math.atan2(m.fx, m.fz);
+        m.y = this.groundAt(m.x, m.z);
         if (m.flee <= 0) this.members.splice(i, 1);
         continue;
       }
       if (m.cop) m.yaw = Math.sin(this.time * 0.25 + m.phase) * 1.5; // the traffic cop turns to each road in turn
+      if (m.ttl > 0) {
+        // road-event people: a procession walks, everyone eventually goes home
+        m.ttl -= dt;
+        m.x += m.vx * dt;
+        m.z += m.vz * dt;
+        if (m.ttl <= 0) { this.members.splice(i, 1); continue; }
+        if (m.vx || m.vz) m.y = this.groundAt(m.x, m.z);
+      }
       if (m.dodge > 0) {
         m.dodge -= dt;
         m.x += m.dx * 2.5 * dt;
         m.z += m.dz * 2.5 * dt;
+        m.y = this.groundAt(m.x, m.z);
       }
     }
     // a car coming at someone: they step aside (toward the footpath)
@@ -192,11 +205,11 @@ export class AmbientCrowd {
     // keep the members still near the player; drop the rest
     for (let i = this.members.length - 1; i >= 0; i--) {
       const m = this.members[i];
-      if ((m.x - pp.x) ** 2 + (m.z - pp.z) ** 2 > VIEW * VIEW) this.members.splice(i, 1);
+      if ((m.x - pp.x) ** 2 + (m.z - pp.z) ** 2 > (m.ttl > 0 ? VIEW + 60 : VIEW) ** 2) this.members.splice(i, 1);
     }
     // which hotspots are already populated
     const filled = new Set<number>();
-    for (const m of this.members) filled.add(m.hot);
+    for (const m of this.members) if (m.hot >= 0) filled.add(m.hot);
     // fill the nearest unfilled hotspots in range
     for (let i = 0; i < this.hotspots.length && this.members.length < MAX; i++) {
       if (filled.has(i) || this.scared[i] > 0) continue;
@@ -207,9 +220,23 @@ export class AmbientCrowd {
       for (let k = 0; k < n && this.members.length < MAX; k++) {
         const s = slots[k];
         const look = (i * 7 + k) % this.looks.length;
-        this.members.push({ hot: i, slot: s, x: s.x, z: s.z, y: CURB_Y, yaw: s.yaw, phase: (i * 13 + k * 3.7) % 6.28, flee: 0, fx: 0, fz: 0, dodge: 0, dx: 0, dz: 0, legScale: this.looks[look].leg, look, cop: h.kind === 'cop' });
+        this.members.push({ hot: i, slot: s, x: s.x, z: s.z, y: this.groundAt(s.x, s.z), yaw: s.yaw, phase: (i * 13 + k * 3.7) % 6.28, flee: 0, fx: 0, fz: 0, dodge: 0, dx: 0, dz: 0, legScale: this.looks[look].leg, look, cop: h.kind === 'cop', ttl: -1, vx: 0, vz: 0, dance: false, shirt: -1, pants: -1 });
       }
     }
+  }
+
+  /**
+   * A road-event figure (procession, onlookers, cricketers): lives `ttl` s, optionally walks
+   * at (vx, vz), dances, wears given colours. Returns false when the crowd is full.
+   */
+  spawnTransient(x: number, z: number, yaw: number, o: { ttl: number; act?: CrowdSlot['act']; vx?: number; vz?: number; dance?: boolean; shirt?: number; pants?: number }): boolean {
+    if (this.members.length >= MAX) return false;
+    const look = Math.floor(Math.random() * this.looks.length);
+    this.members.push({
+      hot: -1, slot: { x, z, yaw, act: o.act ?? 0 }, x, z, y: this.groundAt(x, z), yaw, phase: Math.random() * 6.28, flee: 0, fx: 0, fz: 0, dodge: 0, dx: 0, dz: 0,
+      legScale: this.looks[look].leg, look, cop: false, ttl: o.ttl, vx: o.vx ?? 0, vz: o.vz ?? 0, dance: !!o.dance, shirt: o.shirt ?? -1, pants: o.pants ?? -1,
+    });
+    return true;
   }
 
   private groundAt(x: number, z: number): number {
@@ -233,24 +260,24 @@ export class AmbientCrowd {
         z += Math.cos(m.yaw + 1.57) * w;
       }
       if ((x - cam.x) ** 2 + (z - cam.z) ** 2 > VIEW * VIEW) continue;
-      const y = m.cop ? 0.45 : this.groundAt(x, z);
+      const y = m.cop ? 0.45 : m.y;
       const running = m.flee > 0;
       const lean = m.slot.act === 1 && !running ? 0.18 : running ? 0.25 : 0;
-      const turn = running ? 0 : Math.sin(t * 0.5 + m.phase * 1.7) * 0.35;
-      const bob = running ? Math.abs(Math.sin(t * 12 + m.phase)) * 0.06 : 0;
+      const turn = running ? 0 : m.dance ? Math.sin(t * 3 + m.phase) * 0.9 : Math.sin(t * 0.5 + m.phase * 1.7) * 0.35;
+      const bob = running ? Math.abs(Math.sin(t * 12 + m.phase)) * 0.06 : m.dance ? Math.abs(Math.sin(t * 6 + m.phase)) * 0.14 : 0;
       const look = this.looks[m.look];
       const isCop = m.cop;
       // legs
       _q.setFromEuler(_e.set(0, m.yaw + turn * 0.3, 0, 'YXZ'));
       _m.compose(_p.set(x, y + bob, z), _q, _s.set(m.legScale, 1, m.legScale));
       this.legs.setMatrixAt(n, _m);
-      this.legs.setColorAt(n, _c.setHex(isCop ? 0xa88f5f : look.pants));
+      this.legs.setColorAt(n, _c.setHex(isCop ? 0xa88f5f : m.pants >= 0 ? m.pants : look.pants));
       // torso + head lean / sway together around the hips
       const sway = running ? 0 : Math.sin(t * 1.3 + m.phase) * 0.03;
       _q.setFromEuler(_e.set(lean, m.yaw + turn, sway, 'YXZ'));
       _m.compose(_p.set(x, y + bob, z), _q, _s.set(1, 1, 1));
       this.torso.setMatrixAt(n, _m);
-      this.torso.setColorAt(n, _c.setHex(isCop ? 0xb39b6b : look.shirt));
+      this.torso.setColorAt(n, _c.setHex(isCop ? 0xb39b6b : m.shirt >= 0 ? m.shirt : look.shirt));
       this.head.setMatrixAt(n, _m);
       this.head.setColorAt(n, _c.setHex(look.skin));
       n++;
