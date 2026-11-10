@@ -4,7 +4,8 @@ import { buyItem, createShop, equipItem, equippedItem, SHOP_ITEMS, validateShop 
 describe('coin shop', () => {
   it('catalogue ids are unique and prices positive', () => {
     expect(new Set(SHOP_ITEMS.map((i) => i.id)).size).toBe(SHOP_ITEMS.length);
-    for (const i of SHOP_ITEMS) expect(i.price).toBeGreaterThan(0);
+    // Sasta Pass perks are free for Pass holders
+    for (const i of SHOP_ITEMS) if (!i.premium) expect(i.price).toBeGreaterThan(0);
     for (const k of ['paint', 'underglow', 'outfit']) expect(SHOP_ITEMS.some((i) => i.kind === k)).toBe(true);
   });
 
@@ -41,5 +42,14 @@ describe('coin shop', () => {
     expect(s.owned).toEqual(['paint-red']);
     expect(s.equipped).toEqual({ paint: 'paint-red' }); // glow not owned, outfit slot holds wrong kind
     expect(validateShop(null)).toEqual(createShop());
+  });
+});
+
+describe('Sasta Pass cosmetic', () => {
+  it('only Pass holders can take the premium paint (free for them)', () => {
+    const s = createShop();
+    expect(buyItem(s, 'paint-pass-gold', 999)).toMatchObject({ ok: false, reason: 'premium' });
+    expect(buyItem(s, 'paint-pass-gold', 0, true)).toMatchObject({ ok: true, coins: 0 });
+    expect(equippedItem(s, 'paint')?.id).toBe('paint-pass-gold');
   });
 });

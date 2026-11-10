@@ -46,6 +46,8 @@ import type { MilitaryBase } from '../world/MilitaryBase';
 import type { Dialogue } from '../ai/Barks';
 import type { Animals } from '../ai/Animals';
 import type { IndiaAmbience } from '../world/india/IndiaAmbience';
+import type { OnlineServices } from '../online/types';
+import type { NpcChat } from '../dialogue/NpcChat';
 
 /** Debug flags toggled from the debug panel. */
 export interface DebugFlags {
@@ -124,6 +126,10 @@ export interface GameContext {
   animals: Animals;
   /** honks, temple bells, train horn, pothole jolts: only in Indian cities (else null) */
   ambience: IndiaAmbience | null;
+  /** T-to-talk conversations with pedestrians */
+  chat: NpcChat;
+  /** accounts / cloud saves / Sasta Pass (absent or unconfigured = offline game) */
+  online?: OnlineServices;
   debug: DebugFlags;
   /** seconds of simulated (fixed-step) time since boot */
   time: number;

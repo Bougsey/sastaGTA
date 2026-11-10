@@ -48,6 +48,9 @@ export class Debug {
         <div class="debug-row">India kit: <button data-world="mumbai">preview Mayanagri</button><button data-world="bengaluru">preview Udyana Nagara</button><button data-world="sasta">back to Sasta City</button>
           Spawn: <button data-spawn="auto">auto</button><button data-spawn="taxi">taxi</button><button data-spawn="scooter">scooter</button><button data-spawn="hatch">hatch</button><button data-spawn="bus">bus</button>
           <button data-animals>spawn animals</button><label><input type="checkbox" data-strays checked> strays</label><label><input type="checkbox" data-ambience checked> street ambience</label></div>
+        <div class="debug-row">Online: ${import.meta.env.DEV ? '<label><input type="checkbox" data-fakepremium> fake premium (dev only)</label>' : ''}
+          Ads (${ctx.ads.providerName}): <button data-adtest="interstitial">test ad break</button><button data-adtest="rewarded">test rewarded ad</button>
+          Chat: <button data-chat>talk to nearest ped</button></div>
         <div class="debug-row">Time <input type="range" min="0" max="24" step="0.25" data-time></div>
         <div class="debug-row">Teleport: ${(Object.entries(districtNames(ctx.theme)) as [DistrictId, string][]).map(([d, name]) => `<button data-tp="${d}">${name}</button>`).join('')}</div>
       </div>`;
@@ -60,6 +63,10 @@ export class Debug {
       if (t.dataset.barks !== undefined && ctx.dialogue) ctx.dialogue.enabled = t.checked;
       if (t.dataset.strays !== undefined) ctx.animals.enabled = t.checked;
       if (t.dataset.ambience !== undefined && ctx.ambience) ctx.ambience.enabled = t.checked;
+      if (t.dataset.fakepremium !== undefined && import.meta.env.DEV && ctx.online) {
+        ctx.online.fakePremium = t.checked;
+        ctx.hud.toast(t.checked ? 'Fake premium ON (client only)' : 'Fake premium OFF', 'info');
+      }
     });
     this.root.addEventListener('input', (e) => {
       const t = e.target as HTMLInputElement;
@@ -85,6 +92,11 @@ export class Debug {
       if (b.dataset.weather) {
         ctx.settings.weather = b.dataset.weather as 'clear';
       }
+      if (b.dataset.adtest) {
+        const kind = b.dataset.adtest as 'interstitial' | 'rewarded';
+        void ctx.ads.debugBreak(kind).then((r) => ctx.hud.toast(`[ads] ${kind}: shown ${r.shown !== false}, completed ${r.completed}`, 'info'));
+      }
+      if (b.dataset.chat !== undefined) ctx.input.simulate('talk', 50);
       if (b.dataset.nitro !== undefined) ctx.stunts.state.nitro = 1;
       if (b.dataset.coins !== undefined) ctx.player.coins += 100;
       if (b.dataset.xp !== undefined) ctx.bus.emit('xp', { amount: 500, label: 'Debug' });
