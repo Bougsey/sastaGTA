@@ -1,8 +1,8 @@
 /**
  * Pure cheat-code rules (unit tested). GTA-style: type a code during play and it fires.
  * Letters are kept in a short rolling buffer, so normal keys (WASD, F, R...) still do their
- * job while you type. Codes never use M, O, P or T: those open the map, photo mode, the
- * pause menu and the chat, which would swallow the rest of the code.
+ * job while you type. Codes never use M, O, P, T or J: those open the map, photo mode, the
+ * pause menu and the chat (which would swallow the rest of the code) and start a side job.
  *
  * Cheats only touch single-player state (money, health, weapons, wanted level, world). They
  * can never grant coins, the Sasta Pass or any premium flag: those are server-written (see
@@ -32,14 +32,14 @@ export const CHEATS: readonly CheatDef[] = [
   { id: 'heli', code: 'WHIRLYBIRD', name: 'Whirlybird', desc: 'Spawns a helicopter in front of you' },
   { id: 'superCar', code: 'GADDIRANI', name: 'Gaddi rani', desc: 'Spawns a super car in front of you' },
   { id: 'bike', code: 'BHAIBIKE', name: 'Bhai bike', desc: 'Spawns a motorbike in front of you' },
-  { id: 'weather', code: 'BARISHAAJA', name: 'Barish aaja', desc: 'Cycles the weather: clear, rain, fog' },
-  { id: 'timeSkip', code: 'JALDIKAR', name: 'Jaldi kar', desc: 'Skips the clock ahead 6 hours' },
+  { id: 'weather', code: 'BARISHAAYI', name: 'Barish aayi', desc: 'Cycles the weather: clear, rain, fog' },
+  { id: 'timeSkip', code: 'GHADIBHAAG', name: 'Ghadi bhaag', desc: 'Skips the clock ahead 6 hours' },
   { id: 'unlockProperties', code: 'SABGHARKHULE', name: 'Sab ghar khule', desc: 'Every property can be bought at any level (still costs cash)' },
   { id: 'giveHouse', code: 'GHARCHAHIYE', name: 'Ghar chahiye', desc: 'Gives you this city’s starter home for free' },
 ];
 
-/** letters a code may never contain (map, photo mode, pause, talk) */
-export const FORBIDDEN_LETTERS = 'MOPT';
+/** letters a code may never contain (map, photo mode, pause, talk, side job) */
+export const FORBIDDEN_LETTERS = 'MOPTJ';
 /** rolling buffer length (longest code + slack) */
 export const BUFFER_MAX = 16;
 export const MONEY_GRANT = 100_000;

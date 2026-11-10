@@ -47,6 +47,7 @@ import { StreetProps } from './world/StreetProps';
 import { Garage } from './world/Garage';
 import { Properties } from './world/Properties';
 import { Cheats } from './core/Cheats';
+import { SideJobs } from './missions/SideJobs';
 import { HarborSystem } from './world/HarborSystem';
 import { cityTheme, type CityId } from './world/theme';
 import { layoutParams } from './world/themeHelpers';
@@ -203,6 +204,7 @@ export class Game {
     ctx.garage = new Garage(ctx);
     ctx.properties = new Properties(ctx, container);
     ctx.cheats = new Cheats(ctx);
+    ctx.sideJobs = new SideJobs(ctx, container);
     ctx.harbor = new HarborSystem(ctx);
     ctx.stuntPark = new StuntPark(ctx);
     ctx.travel = new Travel(ctx);
@@ -647,6 +649,7 @@ export class Game {
     // property doors consume F before the player does
     ctx.properties.update(dt);
     ctx.cheats.update(dt);
+    ctx.sideJobs.update(dt);
     ctx.player.update(dt);
     ctx.combat.update(dt);
     ctx.traffic.update(dt);
@@ -735,6 +738,7 @@ export class Game {
     ctx.streetProps.render(rdt);
     ctx.garage.render(rdt);
     ctx.properties.render(rdt);
+    ctx.sideJobs.render(rdt);
     ctx.respray.render(rdt);
     ctx.police.render();
     ctx.shop.render(rdt);
@@ -778,6 +782,7 @@ export class Game {
     c.garage.dispose();
     c.properties.dispose();
     c.cheats.dispose();
+    c.sideJobs.dispose();
     c.harbor.dispose();
     c.stuntPark.dispose();
     c.travel.dispose();

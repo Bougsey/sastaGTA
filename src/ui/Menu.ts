@@ -47,6 +47,7 @@ const CONTROLS: [string, string][] = [
   ['Bike: wheelie (hold, balance with W / S) · in the air: flips / spins', 'X  ·  W S / A D'],
   ['Parachute (while falling from height)', 'Space'],
   ['Horn', 'H'],
+  ['Side job (in a taxi / auto / cab, or on a scooter / bike): start · stop', 'J'],
   ['Talk to someone nearby (on foot) · close the chat', 'T  ·  Esc'],
   ['Radio station (in a car)', 'R'],
   ['Pause', 'Esc / P  ·  Start'],
@@ -78,6 +79,7 @@ const HELP: [string, string][] = [
   ['Melee', 'Press 0 for fists or 4 for the knife. Left click attacks: keep tapping for a jab, cross and a hook that knocks people down; the knife slashes hard. Hold right click to block punches. Some people will fight back, and hitting anyone (cops especially) is a crime.'],
   ['Weapons', 'Hold Tab for the weapon wheel (or use 1/2/3, 4 for the knife, 0 for fists, Q, the mouse wheel). Downed cops and armed people drop their guns: walk over them to grab them. Hold right mouse in a car to aim out of the window.'],
   ['XP, coins and secrets', 'Drifts, jumps, escapes, jobs and wrecks give XP. Each level pays coins for the Shop. There are 12 secret achievements and 10 hidden coin stashes: corners of the map, mid-air over the big jumps, and one on the tallest roof in town.'],
+  ['Side jobs (steady money)', 'Get in the right ride and press J to go on duty. Sasta City: taxi fares in a cab or sedan, pizza delivery on a bike or scooter. Mayanagri: auto-rickshaw fares and dabba delivery on a scooter. Udyana Nagara: app-cab rides in a hatch, sedan or cab, food delivery on a scooter. Follow the GPS to the yellow beam, stop to pick up, then stop at the green beam. Fast trips earn tips, trips in a row build a streak bonus (every 5th pays extra), and pay grows with your level. Crashing with a passenger cuts the fare; late deliveries pay half. J again goes off duty.'],
   ['Cheat codes', `Type a code during play, no pause needed (movement keys keep working): ${CHEATS.map((c) => `<b>${c.code}</b> ${c.desc.toLowerCase()}`).join(' · ')}. Or enter one in the Cheats tab. Any cheat marks the save as cheated; cheats never give coins or the Sasta Pass.`],
   ['Jobs', 'Orange markers start jobs: races, deliveries, an insurance scam and a heat challenge. Cash rewards, with a bonus for being quick.'],
 ];

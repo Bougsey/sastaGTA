@@ -7,7 +7,7 @@
 export type Action =
   | 'forward' | 'back' | 'left' | 'right'
   | 'sprint' | 'jump' | 'interact' | 'fire' | 'aim' | 'reload'
-  | 'weapon0' | 'weapon1' | 'weapon2' | 'weapon3' | 'weapon4' | 'weapon5' | 'nextWeapon' | 'prevWeapon' | 'map' | 'weaponWheel' | 'handbrake' | 'horn' | 'pause' | 'debug' | 'camera' | 'photo' | 'stunt' | 'autoLand' | 'talk';
+  | 'weapon0' | 'weapon1' | 'weapon2' | 'weapon3' | 'weapon4' | 'weapon5' | 'nextWeapon' | 'prevWeapon' | 'map' | 'weaponWheel' | 'handbrake' | 'horn' | 'pause' | 'debug' | 'camera' | 'photo' | 'stunt' | 'autoLand' | 'talk' | 'job';
 
 const KEYMAP: Record<string, Action> = {
   KeyW: 'forward', ArrowUp: 'forward',
@@ -30,6 +30,7 @@ const KEYMAP: Record<string, Action> = {
   ControlLeft: 'stunt',
   KeyL: 'autoLand',
   KeyT: 'talk',
+  KeyJ: 'job',
   Numpad5: 'stunt',
   Tab: 'weaponWheel',
 };

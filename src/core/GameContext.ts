@@ -16,6 +16,7 @@ import type { StreetProps } from '../world/StreetProps';
 import type { Garage } from '../world/Garage';
 import type { Properties } from '../world/Properties';
 import type { Cheats } from './Cheats';
+import type { SideJobs } from '../missions/SideJobs';
 import type { HarborSystem } from '../world/HarborSystem';
 import type { CityTheme } from '../world/theme';
 import type { StuntPark } from '../world/StuntPark';
@@ -92,6 +93,8 @@ export interface GameContext {
   properties: Properties;
   /** typed cheat codes + the pause menu's Cheats tab */
   cheats: Cheats;
+  /** taxi / auto / app-cab fares and deliveries (J in the right vehicle) */
+  sideJobs: SideJobs;
   harbor: HarborSystem;
   /** stunt park (west strip) + unique stunt jumps */
   stuntPark: StuntPark;

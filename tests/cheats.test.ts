@@ -23,7 +23,7 @@ describe('cheat code list', () => {
     expect(new Set(CHEATS.map((c) => c.code)).size).toBe(CHEATS.length);
     expect(cheatById('devMenu').code).toBe('DEVBUG');
   });
-  it('codes are A-Z only, fit the buffer, and avoid M/O/P/T (map, photo, pause, talk)', () => {
+  it('codes are A-Z only, fit the buffer, and avoid M/O/P/T/J (map, photo, pause, talk, side job)', () => {
     for (const c of CHEATS) {
       expect(c.code, c.code).toMatch(/^[A-Z]{5,}$/);
       expect(c.code.length).toBeLessThanOrEqual(BUFFER_MAX);
@@ -53,7 +53,7 @@ describe('rolling buffer matcher', () => {
     expect(type('BHAIBIKE', r.buf).hits).toEqual(['bike']);
   });
   it('several codes in a row all fire', () => {
-    expect(type('SABCHANGAJALDIKAR').hits).toEqual(['clearWanted', 'timeSkip']);
+    expect(type('SABCHANGAGHADIBHAAG').hits).toEqual(['clearWanted', 'timeSkip']);
   });
   it('letterOf maps KeyboardEvent.code', () => {
     expect(letterOf('KeyQ')).toBe('Q');

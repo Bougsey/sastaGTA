@@ -7,6 +7,7 @@ import type { DistrictId } from '../world/CityGen';
 import { districtNames } from '../world/themeHelpers';
 import { CITIES, type CityId } from '../world/theme';
 import { CHEATS, type CheatId } from './cheatLogic';
+import { SIDE_JOBS } from '../missions/sideJobLogic';
 
 /**
  * Dev-only debug overlay: FPS/perf counters, feature toggles, spawners.
@@ -54,6 +55,7 @@ export class Debug {
           Ads (${ctx.ads.providerName}): <button data-adtest="interstitial">test ad break</button><button data-adtest="rewarded">test rewarded ad</button>
           Chat: <button data-chat>talk to nearest ped</button></div>
         <div class="debug-row">Homes: <button data-prop-go>go to next property</button><button data-prop-own>own nearest (free)</button><button data-prop-lv>level +5</button><button data-prop-cash>+$100k</button><button data-prop-roof>go to penthouse roof</button></div>
+        <div class="debug-row">Side jobs: ${SIDE_JOBS[ctx.theme.id].map((j, i) => `<button data-sidejob="${i}">${j.name}</button>`).join('')}<button data-sidejob-skip>warp to stop</button><button data-sidejob-end>off duty</button></div>
         <div class="debug-row">Cheats: ${CHEATS.map((c) => `<button data-cheat="${c.id}" title="${c.desc}">${c.code}</button>`).join('')}</div>
         <div class="debug-row">Time <input type="range" min="0" max="24" step="0.25" data-time></div>
         <div class="debug-row">Teleport: ${(Object.entries(districtNames(ctx.theme)) as [DistrictId, string][]).map(([d, name]) => `<button data-tp="${d}">${name}</button>`).join('')}</div>
@@ -206,6 +208,9 @@ export class Debug {
         for (const s of ctx.properties.sites) { const d = Math.hypot(s.door.x - p.x, s.door.z - p.z); if (d < bd) { bd = d; best = s; } }
         ctx.hud.toast(ctx.properties.buy(best.id, true).msg, 'info');
       });
+      if (b.dataset.sidejob) this.queue(() => ctx.sideJobs.debugStart(Number(b.dataset.sidejob)));
+      if (b.dataset.sidejobSkip !== undefined) this.queue(() => ctx.sideJobs.debugSkip());
+      if (b.dataset.sidejobEnd !== undefined) this.queue(() => ctx.sideJobs.end('Off duty (debug)'));
       if (b.dataset.cheat) this.queue(() => ctx.cheats.apply(b.dataset.cheat as CheatId));
       if (b.dataset.propRoof !== undefined) this.queue(() => ctx.properties.debugGotoRoof());
       if (b.dataset.propLv !== undefined) ctx.progress.state.level += 5;
