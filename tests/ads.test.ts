@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AdManager, PlaceholderAdProvider } from '../src/ads/AdManager';
+import { AdManager, PlaceholderAdProvider, type AdProvider } from '../src/ads/AdManager';
 import { AD_SLOTS } from '../src/ads/slots';
 
 function make() {
@@ -55,5 +55,46 @@ describe('AdManager', () => {
     const { ads } = make();
     ads.enabled = false;
     expect((await ads.request('respawn')).skippedReason).toBe('disabled');
+  });
+});
+
+describe('AdManager premium + providers', () => {
+  it('premium: interstitials skipped, rewarded slots pay out without an ad', async () => {
+    const { ads, shows } = make();
+    ads.isPremium = () => true;
+    const i = await ads.request('respawn');
+    expect(i).toMatchObject({ shown: false, rewarded: false, skippedReason: 'premium' });
+    const r = await ads.request('refillAmmo');
+    expect(r).toMatchObject({ shown: false, rewarded: true, skippedReason: 'premium' });
+    expect(r.reward?.type).toBe('refillAmmo');
+    expect(shows).toEqual([]);
+  });
+
+  it('no fill: not shown, no reward, no interstitial gap consumed', async () => {
+    let t = 1000;
+    const provider = { name: 'nofill', isAvailable: () => true, show: async () => ({ completed: false, shown: false }) };
+    const ads = new AdManager(provider, () => t);
+    const r = await ads.request('continueKeepGear');
+    expect(r).toMatchObject({ shown: false, rewarded: false, skippedReason: 'noFill' });
+    await ads.request('respawn');
+    t += 1;
+    expect(ads.canShow('missionComplete')).toBeNull();
+  });
+
+  it('forwards provider ad start/stop to onAdActive (for pausing audio)', async () => {
+    const events: boolean[] = [];
+    const provider: AdProvider = {
+      name: 'fake',
+      isAvailable: () => true,
+      show: async () => {
+        provider.onAdActive?.(true);
+        provider.onAdActive?.(false);
+        return { completed: true };
+      },
+    };
+    const ads = new AdManager(provider, () => 0);
+    ads.onAdActive = (on) => events.push(on);
+    await ads.request('respawn');
+    expect(events).toEqual([true, false]);
   });
 });

@@ -5,7 +5,10 @@ export interface MenuCallbacks {
   save(): boolean;
   load(): boolean;
   quit(): void;
-  refillAd(): void;
+  /** resolves with a message to flash */
+  refillAd(): Promise<string>;
+  /** fills the Profile tab (accounts configured only) */
+  renderProfile?(panel: HTMLElement): void;
   settingsChanged(s: Settings, needsReload: boolean): void;
   /** fills the Shop tab */
   renderShop(panel: HTMLElement): void;
@@ -37,6 +40,7 @@ const CONTROLS: [string, string][] = [
   ['Bike: wheelie (hold, balance with W / S) · in the air: flips / spins', 'X  ·  W S / A D'],
   ['Parachute (while falling from height)', 'Space'],
   ['Horn', 'H'],
+  ['Talk to someone nearby (on foot) · close the chat', 'T  ·  Esc'],
   ['Radio station (in a car)', 'R'],
   ['Pause', 'Esc / P  ·  Start'],
   ['Debug overlay (dev)', 'F3 / `  ·  Select'],
@@ -68,6 +72,8 @@ const HELP: [string, string][] = [
   ['Jobs', 'Orange markers start jobs: races, deliveries, an insurance scam and a heat challenge. Cash rewards, with a bonus for being quick.'],
 ];
 
+type Tab = 'main' | 'jobs' | 'progress' | 'help' | 'shop' | 'settings' | 'controls' | 'profile';
+
 /** Pause menu with Settings and Controls tabs. */
 export class Menu {
   readonly root: HTMLDivElement;
@@ -88,6 +94,7 @@ export class Menu {
           <button data-tab="shop">Shop</button>
           <button data-tab="settings">Settings</button>
           <button data-tab="controls">Controls</button>
+          ${cb.renderProfile ? '<button data-tab="profile">Profile</button>' : ''}
         </nav>
         <div class="menu-panel"></div>
       </div>`;
@@ -97,7 +104,7 @@ export class Menu {
       const b = (e.target as HTMLElement).closest('button');
       if (!b) return;
       this.root.querySelectorAll('nav button').forEach((x) => x.classList.toggle('active', x === b));
-      this.show(b.dataset.tab as 'main' | 'jobs' | 'progress' | 'help' | 'shop' | 'settings' | 'controls');
+      this.show(b.dataset.tab as Tab);
     });
     this.show('main');
   }
@@ -124,8 +131,12 @@ export class Menu {
     }
   }
 
-  private show(tab: 'main' | 'jobs' | 'progress' | 'help' | 'shop' | 'settings' | 'controls'): void {
+  private show(tab: Tab): void {
     const s = this.settings;
+    if (tab === 'profile' && this.cb.renderProfile) {
+      this.cb.renderProfile(this.panel);
+      return;
+    }
     if (tab === 'jobs') {
       this.cb.renderJobs(this.panel);
       return;
@@ -159,8 +170,7 @@ export class Menu {
         else if (a === 'save') this.flash(this.cb.save() ? 'Saved.' : 'Saving failed (storage blocked?)');
         else if (a === 'load') this.flash(this.cb.load() ? 'Loaded.' : 'No save found.');
         else if (a === 'ad') {
-          this.cb.refillAd();
-          this.flash('Ammo refilled (placeholder ad)');
+          void this.cb.refillAd().then((m) => this.flash(m));
         } else if (a === 'fs') {
           // fullscreen + keyboard lock: browser shortcuts like Ctrl+W go to the game instead
           // of closing the tab (Chrome/Edge; elsewhere it's just fullscreen)

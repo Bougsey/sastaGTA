@@ -1,0 +1,63 @@
+rules_version = '2';
+
+// Sasta City Firestore security rules. Paste into Firebase console → Firestore → Rules.
+// - Each player can read/write only their own users/{uid} and saves/{uid}.
+// - Premium / purchase fields on users/{uid} are written ONLY by the server
+//   (Firebase Admin in /api, which bypasses these rules). Clients can't set or change them.
+// - payments/* and chatUsage/* are server-only.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // fields a client may write on its own profile
+    function clientProfileKeys() {
+      return ['displayName', 'avatarColor', 'createdAt', 'stats', 'coinsClaimed', 'updatedAt'];
+    }
+
+    function validProfile(d) {
+      return (!('displayName' in d) || (d.displayName is string && d.displayName.size() >= 1 && d.displayName.size() <= 24))
+        && (!('avatarColor' in d) || (d.avatarColor is string && d.avatarColor.matches('^#[0-9a-fA-F]{6}$')))
+        && (!('createdAt' in d) || d.createdAt is number)
+        && (!('stats' in d) || (d.stats is map && d.stats.size() <= 12));
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['displayName', 'avatarColor', 'createdAt', 'stats', 'updatedAt'])
+        && validProfile(request.resource.data);
+
+      allow update: if isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(clientProfileKeys())
+        && validProfile(request.resource.data)
+        // createdAt can be filled in once, never changed
+        && (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt)
+        // coin packs: the client may only move coinsClaimed up to what the server says was bought
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['coinsClaimed'])
+            || (request.resource.data.coinsClaimed is int
+                && request.resource.data.coinsClaimed >= resource.data.get('coinsClaimed', 0)
+                && request.resource.data.coinsClaimed <= resource.data.get('coinsPurchased', 0)));
+
+      allow delete: if false;
+    }
+
+    match /saves/{uid} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['version', 'savedAt', 'json', 'backupJson', 'backupSavedAt', 'updatedAt'])
+        && request.resource.data.json is string
+        && request.resource.data.json.size() <= 200000
+        && request.resource.data.savedAt is number
+        && (!('backupJson' in request.resource.data) || (request.resource.data.backupJson is string && request.resource.data.backupJson.size() <= 200000));
+    }
+
+    // server-only collections (payments, chatUsage) and anything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

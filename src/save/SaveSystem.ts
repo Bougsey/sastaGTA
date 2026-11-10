@@ -6,6 +6,8 @@ import { validateStuntJumps } from '../world/stuntParkLogic';
 
 export const SAVE_KEY = 'sastacity.save.v1';
 export const SAVE_VERSION = 1;
+/** the save a cloud download replaced (cloud sync keeps the loser of a conflict) */
+export const BACKUP_KEY = 'sastacity.save.backup.v1';
 
 export interface SaveData {
   version: number;
@@ -94,6 +96,27 @@ export class SaveSystem {
       const raw = this.storage?.getItem(SAVE_KEY);
       if (!raw) return null;
       return validateSave(JSON.parse(raw));
+    } catch {
+      return null;
+    }
+  }
+
+  /** Keeps a copy of the current local save before something (a cloud save) replaces it. */
+  backupCurrent(): boolean {
+    const cur = this.load();
+    if (!cur) return false;
+    try {
+      this.storage?.setItem(BACKUP_KEY, JSON.stringify(cur));
+      return !!this.storage;
+    } catch {
+      return false;
+    }
+  }
+
+  loadBackup(): SaveData | null {
+    try {
+      const raw = this.storage?.getItem(BACKUP_KEY);
+      return raw ? validateSave(JSON.parse(raw)) : null;
     } catch {
       return null;
     }

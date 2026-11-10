@@ -17,6 +17,8 @@ export interface ShopItem {
   metallic?: boolean;
   /** underglow: cycles through hues */
   rainbow?: boolean;
+  /** Sasta Pass perk: free, but only Pass holders can take it */
+  premium?: boolean;
 }
 
 export const SHOP_ITEMS: ShopItem[] = [
@@ -27,6 +29,7 @@ export const SHOP_ITEMS: ShopItem[] = [
   { id: 'paint-lime', name: 'Acid Lime', kind: 'paint', price: 40, color: 0x7cff2a },
   { id: 'paint-pink', name: 'Hot Pink', kind: 'paint', price: 60, color: 0xff3fa4 },
   { id: 'paint-gold', name: 'Gold Chrome', kind: 'paint', price: 120, color: 0xd9a92b, metallic: true },
+  { id: 'paint-pass-gold', name: 'Sasta Pass Gold', kind: 'paint', price: 0, color: 0xffc83a, metallic: true, premium: true },
   { id: 'glow-cyan', name: 'Cyan Underglow', kind: 'underglow', price: 50, color: 0x22e6ff },
   { id: 'glow-magenta', name: 'Magenta Underglow', kind: 'underglow', price: 50, color: 0xff2ad4 },
   { id: 'glow-green', name: 'Toxic Underglow', kind: 'underglow', price: 50, color: 0x39ff4a },
@@ -49,13 +52,14 @@ export function createShop(): ShopState {
   return { owned: [], equipped: {} };
 }
 
-export type BuyResult = { ok: true; coins: number } | { ok: false; coins: number; reason: 'unknown' | 'owned' | 'poor' };
+export type BuyResult = { ok: true; coins: number } | { ok: false; coins: number; reason: 'unknown' | 'owned' | 'poor' | 'premium' };
 
 /** Buys an item (and equips it). Returns the coin balance after. */
-export function buyItem(s: ShopState, id: string, coins: number): BuyResult {
+export function buyItem(s: ShopState, id: string, coins: number, premium = false): BuyResult {
   const it = itemById(id);
   if (!it) return { ok: false, coins, reason: 'unknown' };
   if (s.owned.includes(id)) return { ok: false, coins, reason: 'owned' };
+  if (it.premium && !premium) return { ok: false, coins, reason: 'premium' };
   if (coins < it.price) return { ok: false, coins, reason: 'poor' };
   s.owned.push(id);
   s.equipped[it.kind] = id;

@@ -79,13 +79,13 @@ export class ShopSystem {
   }
 
   buy(id: string): string {
-    const r = buyItem(this.state, id, this.ctx.player.coins);
+    const r = buyItem(this.state, id, this.ctx.player.coins, !!this.ctx.online?.premium);
     if (r.ok) {
       this.ctx.player.coins = r.coins;
       this.ctx.audio.pickup('coin');
       return `Bought ${itemById(id)!.name}`;
     }
-    return r.reason === 'poor' ? 'Not enough coins' : r.reason === 'owned' ? 'Already owned' : 'Unknown item';
+    return r.reason === 'poor' ? 'Not enough coins' : r.reason === 'owned' ? 'Already owned' : r.reason === 'premium' ? 'Sasta Pass only (Profile tab)' : 'Unknown item';
   }
 
   equip(id: string): void {
@@ -103,11 +103,12 @@ export class ShopSystem {
         ${kinds.map((k) => `
           <h3>${KIND_TITLES[k]}</h3>
           <div class="shop-grid">
-            ${SHOP_ITEMS.filter((i) => i.kind === k).map((i) => {
+            ${SHOP_ITEMS.filter((i) => i.kind === k && (!i.premium || this.ctx.online?.configured)).map((i) => {
               const owned = s.owned.includes(i.id);
               const on = s.equipped[k] === i.id;
               const sw = i.rainbow ? 'linear-gradient(90deg,#f33,#fd3,#3f6,#3cf,#93f)' : i.kind === 'outfit' ? `linear-gradient(180deg,${hex(i.color)} 55%,${hex(i.pants ?? i.color)} 55%)` : hex(i.color);
               const btn = owned ? `<button data-equip="${i.id}" class="${on ? 'on' : ''}">${on ? 'Equipped' : 'Equip'}</button>`
+                : i.premium ? `<button data-buy="${i.id}" ${this.ctx.online?.premium ? '' : 'disabled'}>★ Pass</button>`
                 : `<button data-buy="${i.id}" ${coins < i.price ? 'disabled' : ''}><i></i> ${i.price}</button>`;
               return `<div class="shop-item${on ? ' on' : ''}"><span class="sw" style="background:${sw}"></span><b>${i.name}</b>${btn}</div>`;
             }).join('')}

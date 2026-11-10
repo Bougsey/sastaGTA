@@ -6,6 +6,10 @@ dist/
 .claude/settings.local.json
 
 .vercel
+# real env values (online features); .env.example is the template
+.env
+.env.local
+.env.*.local
 
 # local test artefacts (screenshots, logs from the Playwright MCP)
 .playwright-mcp/

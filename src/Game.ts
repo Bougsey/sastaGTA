@@ -27,6 +27,9 @@ import { Combat } from './combat/Combat';
 import { WEAPONS, WEAPON_ORDER } from './combat/weapons/configs';
 import { createWeaponState } from './combat/weapons/WeaponState';
 import { AdManager } from './ads/AdManager';
+import { createAdProvider } from './ads/providers';
+import { NpcChat } from './dialogue/NpcChat';
+import type { OnlineServices } from './online/types';
 import { SaveSystem, SAVE_VERSION, type SaveData } from './save/SaveSystem';
 import { explosionDamage } from './vehicles/damage';
 import type { Vehicle } from './vehicles/Vehicle';
@@ -63,6 +66,8 @@ export interface GameOptions {
   vehicle?: string;
   onQuit: () => void;
   onProgress?: (p: number, label: string) => void;
+  /** accounts / cloud saves / premium (title screen's OnlineHub) */
+  online?: OnlineServices | null;
 }
 
 const _v = new THREE.Vector3();
@@ -124,7 +129,8 @@ export class Game {
       wanted: createWanted(),
       debug: { godMode: false, infiniteAmmo: false, physicsLines: false, freezeTime: false, noPolice: false, noIntercept: false },
       time: 0, alpha: 0, paused: false, theme: CITIES.sasta,
-      ads: new AdManager(),
+      ads: new AdManager(createAdProvider(opts.online?.premium ?? false)),
+      online: opts.online ?? undefined,
     } as unknown as GameContext;
     const game = new Game(container, opts, ctx);
     game.basePixelRatio = basePixelRatio;
@@ -135,6 +141,9 @@ export class Game {
     ctx.debris = new Debris(ctx);
     ctx.skids = new SkidMarks(ctx);
     ctx.audio = new AudioSystem(ctx);
+    // Sasta Pass: no ads; game audio pauses while an ad plays
+    ctx.ads.isPremium = () => !!ctx.online?.premium;
+    ctx.ads.onAdActive = (on) => ctx.audio.suspend(on || ctx.paused);
     ctx.hud = new HUD(ctx, container);
     ctx.env = new Environment(ctx);
     ctx.interiors = new Interiors(ctx);
@@ -162,6 +171,7 @@ export class Game {
     ctx.player = new Player(ctx, layout.spawn.x - 4.5, layout.spawn.z, Math.PI);
     ctx.cameraRig.yaw = Math.PI;
     ctx.peds = new Pedestrians(ctx);
+    ctx.chat = new NpcChat(ctx, container);
     ctx.traffic = new Traffic(ctx);
     ctx.police = new Police(ctx);
     ctx.missions = new MissionManager(ctx);
@@ -232,11 +242,13 @@ export class Game {
         this.save();
         this.opts.onQuit();
       },
-      refillAd: () => {
-        void ctx.ads.request('refillAmmo').then((r) => {
+      refillAd: () =>
+        ctx.ads.request('refillAmmo').then((r) => {
           if (r.rewarded) for (const id of WEAPON_ORDER) if (ctx.combat.owned[id]) ctx.combat.states[id].reserve = WEAPONS[id].maxReserve;
-        });
-      },
+          if (r.rewarded) return r.skippedReason === 'premium' ? 'Ammo refilled (Sasta Pass: no ad)' : 'Ammo refilled';
+          return r.skippedReason === 'cooldown' ? 'Not yet: try again in a minute' : r.shown ? 'Ad closed early: no refill' : 'No ad available right now';
+        }),
+      renderProfile: ctx.online?.configured ? (panel) => ctx.online!.renderProfile(panel) : undefined,
       renderShop: (panel) => ctx.shop.renderInto(panel),
       renderProgress: (panel) => ctx.progress.renderInto(panel),
       renderJobs: (panel) => ctx.missions.renderInto(panel),
@@ -246,6 +258,20 @@ export class Game {
       },
     });
     ctx.interiors.onSave = () => this.save();
+    // coin packs bought online land in the save
+    if (ctx.online) {
+      const claim = () => {
+        if (!ctx.online || ctx.online.unclaimedCoins <= 0) return;
+        void ctx.online.claimCoins().then((n) => {
+          if (n <= 0) return;
+          ctx.player.coins += n;
+          ctx.hud.toast(`+${n} coins (purchase)`, 'info');
+          this.save();
+        });
+      };
+      this.offs.push(ctx.online.onChange(claim));
+      claim();
+    }
     ctx.hud.onDeathChoice = (c) => this.respawn(c.keepGear);
   }
 
@@ -308,7 +334,7 @@ export class Game {
       this.lastPauseChange = performance.now();
       return;
     }
-    if (!document.pointerLockElement && this.running && !this.ctx.paused && !this.ctx.map.open && this.ctx.player.mode !== 'dead') this.setPaused(true);
+    if (!document.pointerLockElement && this.running && !this.ctx.paused && !this.ctx.map.open && !this.ctx.chat.open && this.ctx.player.mode !== 'dead') this.setPaused(true);
   };
   private onVisibility = () => {
     if (document.hidden && this.running && !this.ctx.paused) this.setPaused(true);
@@ -389,7 +415,10 @@ export class Game {
 
   save(): boolean {
     if (this.ctx.player.mode === 'dead') return false;
-    return this.saves.save(this.serialize());
+    const data = this.serialize();
+    const ok = this.saves.save(data);
+    if (ok) this.ctx.online?.saved(data); // debounced cloud upload when signed in
+    return ok;
   }
 
   /** Must run in a fixed step (it teleports physics bodies). */
@@ -521,6 +550,7 @@ export class Game {
     while (this.pendingFixed.length) this.pendingFixed.shift()!();
     this.debugUI.fixedUpdate();
     ctx.interiors.update(dt);
+    ctx.chat.update(dt);
     ctx.missions.update(dt);
     ctx.races.update(dt);
     ctx.player.update(dt);
@@ -650,6 +680,7 @@ export class Game {
     c.progress.dispose();
     c.police.dispose();
     c.traffic.dispose();
+    c.chat.dispose();
     c.peds.dispose();
     c.vehicles.dispose();
     c.player.dispose();

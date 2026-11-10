@@ -40,6 +40,8 @@ import type { Breakables } from '../world/Breakables';
 import type { ShopSystem } from '../shop/ShopSystem';
 import type { ProgressSystem } from '../progress/ProgressSystem';
 import type { StuntSystem } from '../vehicles/StuntSystem';
+import type { OnlineServices } from '../online/types';
+import type { NpcChat } from '../dialogue/NpcChat';
 
 /** Debug flags toggled from the debug panel. */
 export interface DebugFlags {
@@ -104,6 +106,10 @@ export interface GameContext {
   shop: ShopSystem;
   progress: ProgressSystem;
   stunts: StuntSystem;
+  /** T-to-talk conversations with pedestrians */
+  chat: NpcChat;
+  /** accounts / cloud saves / Sasta Pass (absent or unconfigured = offline game) */
+  online?: OnlineServices;
   debug: DebugFlags;
   /** seconds of simulated (fixed-step) time since boot */
   time: number;

@@ -17,7 +17,10 @@
 - `src/missions/`    : jobs: pure objective logic (`missionLogic.ts`) + `MissionManager` (givers, beacons, HUD, rewards)
 - `src/ui/`          : HUD, minimap, pause menu, settings
 - `src/fx/`          : pooled particles, tracers, muzzle flashes, rain
-- `src/ads/`         : ad-slot abstraction ONLY (`AdManager.ts`, `slots.ts`). Stubs. No real network calls.
+- `src/ads/`         : ad-slot abstraction (`AdManager.ts`, `slots.ts`) + providers: placeholder (default) and AdSense H5 Games Ads (`AdSenseProvider.ts`, only when `VITE_ADSENSE_CLIENT` is set)
+- `src/online/`      : accounts (Firebase Auth, lazy chunk), cloud saves, Sasta Pass / coin packs (Razorpay). `hub.ts` is the small title-screen side; `shared/` is pure code also imported by `/api`
+- `src/dialogue/`    : T-to-talk pedestrian chat: personas + scripted replies (pure) and `NpcChat.ts`
+- `api/`             : Vercel serverless functions (Node, TypeScript): Razorpay order/verify/webhook, `npc-chat` (Gemini). Server secrets live only here. Never import `api/` from `src/`
 - `src/save/`        : localStorage save/load
 - `tests/`           : unit tests for pure logic (wanted levels, damage math, ammo, state machines, city gen, ads, save)
 
@@ -28,7 +31,8 @@
    Vehicles are an exception: each car has its own cloned body geometry so it can dent. Geometry and materials are shared everywhere else.
 4. Content builds lazily by district (`City.buildDistrict`). The initial bundle (title screen) must stay tiny, and the game chunk stays under 1.5 MB gzipped, not counting the Rapier WASM chunk.
 5. Every new feature ships with a dev-only debug toggle (`src/core/Debug.ts`, `?debug=1` or F3) and at least one unit test if it contains logic.
-6. Do not wire a real ad network. Ads go through `src/ads/AdManager.ts` with placeholder methods only.
+6. Ads go through `src/ads/AdManager.ts` only (gameplay never calls an ad SDK). The real network is AdSense H5 Games Ads as an `AdProvider`, active only when `VITE_ADSENSE_CLIENT` is set; with no env var the placeholder provider is used. Sasta Pass players get no ads.
+6b. Online features (accounts, cloud saves, payments, AI chat, ads, analytics) are configured only by env vars (see `docs/ONLINE_SETUP.md`) and must stay dormant/no-op when those are absent. Only public ids go in `VITE_*`; secrets stay in `/api`. Big SDKs (Firebase, Razorpay checkout, adsbygoogle) load lazily, never in the title-screen bundle.
 7. Before using any three.js, Rapier or Vite API, check the current docs via Context7 or the `.d.ts` files in `node_modules`. Do not rely on memory for signatures. (Rapier 0.21 note: ray hits expose `timeOfImpact`, not `toi`.)
 8. Keep the frame budget in mind: no allocations inside the per-frame loop. Reuse module-level temp vectors and quaternions.
 
@@ -41,7 +45,7 @@
 ## Commands
 - `npm run dev`        : start the Vite dev server
 - `npm run build`      : production build
-- `npm run typecheck`  : tsc --noEmit
+- `npm run typecheck`  : tsc --noEmit (client) + tsc -p tsconfig.api.json (serverless functions)
 - `npm test`           : vitest
 
 ## Scenario URLs (dev)

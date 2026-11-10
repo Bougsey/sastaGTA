@@ -88,6 +88,8 @@ export class Pedestrians {
   private spawnTimer = 0;
   private lastShotsReport = -99;
   copsSeePlayer = false;
+  /** ped the player is talking to (frozen, faces the player); -1 = none */
+  talkIndex = -1;
   /** peds drawn last frame (debug overlay) */
   drawn = 0;
 
@@ -224,6 +226,38 @@ export class Pedestrians {
     p.armed = false;
     this.flee(p, fromX, fromZ, 8);
     void L;
+  }
+
+  /** Nearest calm civilian within `radius` m (for T to talk), or -1. */
+  nearestTalkable(x: number, z: number, radius: number): number {
+    let best = -1;
+    let bd = radius * radius;
+    for (let i = 0; i < this.peds.length; i++) {
+      const p = this.peds[i];
+      if (!p.active || p.role !== 'civ' || (p.state !== 'wander' && p.state !== 'idle') || p.vy !== 0) continue;
+      const d = (p.x - x) ** 2 + (p.z - z) ** 2;
+      if (d < bd) { bd = d; best = i; }
+    }
+    return best;
+  }
+
+  /** Still someone you can talk to (not fleeing, fighting, dead or despawned)? */
+  canTalk(i: number): boolean {
+    const p = this.peds[i];
+    return !!p && p.active && p.role === 'civ' && (p.state === 'wander' || p.state === 'idle');
+  }
+
+  /** Stable per-spawn seed for a persona (derived from the ped's look). */
+  talkSeed(i: number): number {
+    const a = this.peds[i]?.app;
+    if (!a) return i;
+    return ((a.skin * 31 + a.shirt) * 17 + a.pants * 7 + a.hair * 3 + Math.round(a.height * 1000) + i) >>> 0;
+  }
+
+  /** Distance (m) from a ped to a point; Infinity if the slot is inactive. */
+  distTo(i: number, x: number, z: number): number {
+    const p = this.peds[i];
+    return p && p.active ? Math.hypot(p.x - x, p.z - z) : Infinity;
   }
 
   get activeCount(): number {
@@ -595,6 +629,13 @@ export class Pedestrians {
       }
 
       p.fireCd -= dt;
+      // in a conversation (T): stand still and face the player
+      if (i === this.talkIndex && p.role === 'civ' && (p.state === 'wander' || p.state === 'idle')) {
+        p.speed = 0;
+        p.yaw = Math.atan2(pl.x - p.x, pl.z - p.z);
+        if (p.vy === 0) p.y = this.groundAt(p.x, p.z);
+        continue;
+      }
       switch (p.state) {
         case 'wander':
         case 'idle':

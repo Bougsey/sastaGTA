@@ -40,6 +40,9 @@ export class Debug {
         <div class="debug-row">Shop: <button data-coins>+100 coins</button> Props: <button data-unbreak>restore streetlights</button> Camera: <button data-camview>next view</button> Radio: <button data-radio>next station</button></div>
         <div class="debug-row">Pickups: <button data-pickup="cash">cash</button><button data-pickup="health">health</button><button data-pickup="ammo">ammo</button><button data-pickup="weapon">shotgun drop</button> Melee: <button data-knife>give knife</button><button data-fists>fists</button><button data-brawler>punch test (brawler)</button></div>
         <div class="debug-row">Car: <button data-repair>repair</button><button data-smash>smash front</button><button data-garage>go to respray</button> Progress: <button data-xp>+500 XP</button><button data-stash>go to a stash</button> Air: <button data-helipad>go to helipad</button><button data-map>open map</button><button data-garage2>go to garage</button> Sea: <button data-pier>go to pier</button><button data-island>go to island</button> 911: <button data-svc="fire">fire call</button><button data-svc="medical">medic call</button> <button data-skids>wipe skid marks</button></div>
+        <div class="debug-row">Online: ${import.meta.env.DEV ? '<label><input type="checkbox" data-fakepremium> fake premium (dev only)</label>' : ''}
+          Ads (${ctx.ads.providerName}): <button data-adtest="interstitial">test ad break</button><button data-adtest="rewarded">test rewarded ad</button>
+          Chat: <button data-talk>talk to nearest ped</button></div>
         <div class="debug-row">Time <input type="range" min="0" max="24" step="0.25" data-time></div>
         <div class="debug-row">Teleport: ${(Object.keys(DISTRICT_NAMES) as DistrictId[]).map((d) => `<button data-tp="${d}">${DISTRICT_NAMES[d]}</button>`).join('')}</div>
       </div>`;
@@ -49,6 +52,10 @@ export class Debug {
     this.root.addEventListener('change', (e) => {
       const t = e.target as HTMLInputElement;
       if (t.dataset.flag) ctx.debug[t.dataset.flag as keyof DebugFlags] = t.checked;
+      if (t.dataset.fakepremium !== undefined && import.meta.env.DEV && ctx.online) {
+        ctx.online.fakePremium = t.checked;
+        ctx.hud.toast(t.checked ? 'Fake premium ON (client only)' : 'Fake premium OFF', 'info');
+      }
     });
     this.root.addEventListener('input', (e) => {
       const t = e.target as HTMLInputElement;
@@ -66,6 +73,11 @@ export class Debug {
       if (b.dataset.weather) {
         ctx.settings.weather = b.dataset.weather as 'clear';
       }
+      if (b.dataset.adtest) {
+        const kind = b.dataset.adtest as 'interstitial' | 'rewarded';
+        void ctx.ads.debugBreak(kind).then((r) => ctx.hud.toast(`[ads] ${kind}: shown ${r.shown !== false}, completed ${r.completed}`, 'info'));
+      }
+      if (b.dataset.talk !== undefined) ctx.input.simulate('talk', 50);
       if (b.dataset.nitro !== undefined) ctx.stunts.state.nitro = 1;
       if (b.dataset.coins !== undefined) ctx.player.coins += 100;
       if (b.dataset.xp !== undefined) ctx.bus.emit('xp', { amount: 500, label: 'Debug' });

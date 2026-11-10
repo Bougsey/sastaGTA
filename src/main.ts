@@ -8,6 +8,9 @@ import { detectQuality, probeDevice } from './core/deviceProbe';
 import { SaveSystem } from './save/SaveSystem';
 import type { Game, Scenario } from './Game';
 import { TitleMusic } from './audio/titleTheme';
+import { OnlineHub } from './online/hub';
+import { chooseSave } from './online/cloudSaveLogic';
+import type { SaveData } from './save/SaveSystem';
 
 const params = new URLSearchParams(location.search);
 const scenario = (params.get('scenario') as Scenario) ?? null;
@@ -23,6 +26,18 @@ const label = loader.querySelector<HTMLDivElement>('.label')!;
 const continueBtn = document.getElementById('btn-continue') as HTMLButtonElement;
 const playBtn = document.getElementById('btn-play') as HTMLButtonElement;
 const saves = new SaveSystem(safeStorage());
+const cloudBtn = document.getElementById('btn-cloud') as HTMLButtonElement;
+
+// Accounts / cloud saves / Sasta Pass: dormant unless the VITE_FIREBASE_* env vars are set.
+// The Firebase SDK only loads when the player opens the account panel or was signed in before.
+const online = new OnlineHub(safeStorage());
+online.boot();
+
+// Vercel Web Analytics + Speed Insights (production builds; enable both in the Vercel dashboard)
+if (import.meta.env.PROD && online.cfg.analytics) {
+  void import('@vercel/analytics').then((m) => m.inject()).catch(() => {});
+  void import('@vercel/speed-insights').then((m) => m.injectSpeedInsights()).catch(() => {});
+}
 
 let game: Game | null = null;
 
@@ -46,6 +61,36 @@ muteBtn.addEventListener('click', (e) => {
   paintMute();
 });
 title.appendChild(muteBtn);
+
+let cloudSave: SaveData | null = null;
+let cloudCheckedFor = '';
+if (online.configured) {
+  const acctBtn = document.createElement('button');
+  acctBtn.className = 'title-account';
+  const paint = () => {
+    const u = online.user;
+    acctBtn.textContent = u ? `👤 ${online.doc?.displayName || u.displayName || 'Profile'}${online.premium ? ' ★' : ''}` : '👤 Sign in';
+    // offer the cloud save once per signed-in account
+    const uid = u?.uid ?? '';
+    if (uid !== cloudCheckedFor) {
+      cloudCheckedFor = uid;
+      cloudSave = null;
+      refreshTitle();
+      if (uid) void online.cloudSave().then((s) => {
+        if (online.user?.uid !== uid) return;
+        cloudSave = s;
+        refreshTitle();
+      });
+    }
+  };
+  paint();
+  online.onChange(paint);
+  acctBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    online.openPanel();
+  });
+  title.appendChild(acctBtn);
+}
 const startMusic = () => {
   if (!game && !title.classList.contains('hidden')) music.start();
 };
@@ -56,10 +101,14 @@ function refreshTitle(): void {
   const s = saves.load();
   continueBtn.hidden = !s;
   if (s) continueBtn.title = `Saved ${new Date(s.savedAt).toLocaleString()}`;
+  // newest savedAt wins: only offer the cloud save when it's newer than this device's
+  const useCloud = chooseSave(s, cloudSave) === 'cloud';
+  cloudBtn.hidden = !useCloud;
+  if (useCloud && cloudSave) cloudBtn.title = `Saved on another device ${new Date(cloudSave.savedAt).toLocaleString()}`;
 }
 
 async function launch(useSave: boolean): Promise<void> {
-  playBtn.disabled = continueBtn.disabled = true;
+  playBtn.disabled = continueBtn.disabled = cloudBtn.disabled = true;
   music.stop(1.5);
   title.classList.add('hidden');
   loader.classList.add('show');
@@ -73,6 +122,7 @@ async function launch(useSave: boolean): Promise<void> {
       debug,
       vehicle,
       onQuit: quit,
+      online,
       onProgress: (p, l) => {
         bar.style.width = `${Math.round(p * 100)}%`;
         label.textContent = l;
@@ -100,10 +150,18 @@ function quit(): void {
   game = null;
   refreshTitle();
   title.classList.remove('hidden');
-  playBtn.disabled = continueBtn.disabled = false;
+  playBtn.disabled = continueBtn.disabled = cloudBtn.disabled = false;
 }
 
 playBtn.addEventListener('click', () => void launch(false));
 continueBtn.addEventListener('click', () => void launch(true));
+cloudBtn.addEventListener('click', () => {
+  if (!cloudSave) return;
+  // keep this device's save as a backup, then continue from the cloud one
+  saves.backupCurrent();
+  saves.save(cloudSave);
+  cloudSave = null;
+  void launch(true);
+});
 refreshTitle();
 if (autostart) void launch(false);
