@@ -47,6 +47,8 @@ export class Input {
   /** analog values from gamepad, merged with keyboard in the getters */
   private pad = { moveX: 0, moveY: 0, lookX: 0, lookY: 0, throttle: 0, brake: 0, fire: false, aim: false, handbrake: false, sprint: false };
   gamepadConnected = false;
+  /** every fresh key press while input is enabled, mapped or not (the cheat-code buffer) */
+  onRawKey: ((code: string) => void) | null = null;
   pointerLocked = false;
   enabled = true;
 
@@ -168,6 +170,7 @@ export class Input {
 
   // ---------- DOM handlers ----------
   private onKeyDown = (e: KeyboardEvent) => {
+    if (this.enabled && !e.repeat) this.onRawKey?.(e.code);
     const a = KEYMAP[e.code];
     if (!a) return;
     if (a !== 'pause' && !this.enabled) return;

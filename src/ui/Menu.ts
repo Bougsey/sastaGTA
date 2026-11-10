@@ -1,4 +1,5 @@
 import type { Settings } from '../core/Settings';
+import { CHEATS } from '../core/cheatLogic';
 
 export interface MenuCallbacks {
   resume(): void;
@@ -18,6 +19,10 @@ export interface MenuCallbacks {
   renderJobs(panel: HTMLElement): void;
   /** fills the World tab (cities, visas, how to travel) */
   renderWorld?(panel: HTMLElement): void;
+  /** fills the Cheats tab (entry box + code list) */
+  renderCheats?(panel: HTMLElement): void;
+  /** this save has used a cheat (badge next to "Paused") */
+  cheated?(): boolean;
 }
 
 const CONTROLS: [string, string][] = [
@@ -73,10 +78,11 @@ const HELP: [string, string][] = [
   ['Melee', 'Press 0 for fists or 4 for the knife. Left click attacks: keep tapping for a jab, cross and a hook that knocks people down; the knife slashes hard. Hold right click to block punches. Some people will fight back, and hitting anyone (cops especially) is a crime.'],
   ['Weapons', 'Hold Tab for the weapon wheel (or use 1/2/3, 4 for the knife, 0 for fists, Q, the mouse wheel). Downed cops and armed people drop their guns: walk over them to grab them. Hold right mouse in a car to aim out of the window.'],
   ['XP, coins and secrets', 'Drifts, jumps, escapes, jobs and wrecks give XP. Each level pays coins for the Shop. There are 12 secret achievements and 10 hidden coin stashes: corners of the map, mid-air over the big jumps, and one on the tallest roof in town.'],
+  ['Cheat codes', `Type a code during play, no pause needed (movement keys keep working): ${CHEATS.map((c) => `<b>${c.code}</b> ${c.desc.toLowerCase()}`).join(' · ')}. Or enter one in the Cheats tab. Any cheat marks the save as cheated; cheats never give coins or the Sasta Pass.`],
   ['Jobs', 'Orange markers start jobs: races, deliveries, an insurance scam and a heat challenge. Cash rewards, with a bonus for being quick.'],
 ];
 
-type Tab = 'main' | 'jobs' | 'progress' | 'world' | 'help' | 'shop' | 'settings' | 'controls' | 'profile';
+type Tab = 'main' | 'jobs' | 'progress' | 'world' | 'help' | 'shop' | 'settings' | 'controls' | 'profile' | 'cheats';
 
 /** Pause menu with Settings and Controls tabs. */
 export class Menu {
@@ -99,6 +105,7 @@ export class Menu {
           <button data-tab="shop">Shop</button>
           <button data-tab="settings">Settings</button>
           <button data-tab="controls">Controls</button>
+          ${cb.renderCheats ? '<button data-tab="cheats">Cheats</button>' : ''}
           ${cb.renderProfile ? '<button data-tab="profile">Profile</button>' : ''}
         </nav>
         <div class="menu-panel"></div>
@@ -124,7 +131,14 @@ export class Menu {
     if (o) {
       this.root.querySelectorAll('nav button').forEach((x, i) => x.classList.toggle('active', i === 0));
       this.show('main');
+      this.root.querySelector('h2')!.innerHTML = `Paused${this.cb.cheated?.() ? ' <span class="cheat-badge">CHEATED</span>' : ''}`;
     }
+  }
+
+  /** Switch to a tab (e.g. the DEVBUG cheat opens Cheats). */
+  showTab(tab: Tab): void {
+    this.root.querySelectorAll<HTMLButtonElement>('nav button').forEach((x) => x.classList.toggle('active', x.dataset.tab === tab));
+    this.show(tab);
   }
 
   private flash(msg: string): void {
@@ -149,6 +163,10 @@ export class Menu {
     }
     if (tab === 'jobs') {
       this.cb.renderJobs(this.panel);
+      return;
+    }
+    if (tab === 'cheats' && this.cb.renderCheats) {
+      this.cb.renderCheats(this.panel);
       return;
     }
     if (tab === 'help') {
@@ -256,7 +274,8 @@ export class Menu {
         this.cb.settingsChanged(s, prevQuality !== s.qualityMode);
       });
     } else {
-      this.panel.innerHTML = `<table class="menu-controls">${CONTROLS.map(([a, k]) => `<tr><td>${a}</td><td>${k}</td></tr>`).join('')}</table>`;
+      const cheats = CHEATS.map((c) => `<tr><td>Cheat: ${c.desc}</td><td>${c.code}</td></tr>`).join('');
+      this.panel.innerHTML = `<table class="menu-controls">${CONTROLS.map(([a, k]) => `<tr><td>${a}</td><td>${k}</td></tr>`).join('')}<tr><td colspan="2"><b>Cheat codes</b>: type them during play (no pause), or use the Cheats tab. Using any marks the save as cheated.</td></tr>${cheats}</table>`;
     }
   }
 

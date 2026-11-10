@@ -15,6 +15,7 @@ import type { Helipads } from '../world/Helipads';
 import type { StreetProps } from '../world/StreetProps';
 import type { Garage } from '../world/Garage';
 import type { Properties } from '../world/Properties';
+import type { Cheats } from './Cheats';
 import type { HarborSystem } from '../world/HarborSystem';
 import type { CityTheme } from '../world/theme';
 import type { StuntPark } from '../world/StuntPark';
@@ -89,6 +90,8 @@ export interface GameContext {
   garage: Garage;
   /** buyable homes: For Sale signs, save points, garages / helipads / docks */
   properties: Properties;
+  /** typed cheat codes + the pause menu's Cheats tab */
+  cheats: Cheats;
   harbor: HarborSystem;
   /** stunt park (west strip) + unique stunt jumps */
   stuntPark: StuntPark;

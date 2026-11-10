@@ -46,6 +46,7 @@ import { Helipads } from './world/Helipads';
 import { StreetProps } from './world/StreetProps';
 import { Garage } from './world/Garage';
 import { Properties } from './world/Properties';
+import { Cheats } from './core/Cheats';
 import { HarborSystem } from './world/HarborSystem';
 import { cityTheme, type CityId } from './world/theme';
 import { layoutParams } from './world/themeHelpers';
@@ -201,6 +202,7 @@ export class Game {
     ctx.helipads = new Helipads(ctx);
     ctx.garage = new Garage(ctx);
     ctx.properties = new Properties(ctx, container);
+    ctx.cheats = new Cheats(ctx);
     ctx.harbor = new HarborSystem(ctx);
     ctx.stuntPark = new StuntPark(ctx);
     ctx.travel = new Travel(ctx);
@@ -282,6 +284,8 @@ export class Game {
       renderProgress: (panel) => ctx.progress.renderInto(panel),
       renderJobs: (panel) => ctx.missions.renderInto(panel),
       renderWorld: (panel) => ctx.travel.renderWorldInto(panel),
+      renderCheats: (panel) => ctx.cheats.renderInto(panel),
+      cheated: () => ctx.cheats.cheated,
       settingsChanged: (s) => {
         saveSettings(s);
         ctx.audio.setVolume(s.volume);
@@ -289,6 +293,10 @@ export class Game {
     });
     ctx.interiors.onSave = () => this.save();
     ctx.properties.onSave = () => this.save();
+    ctx.cheats.onOpenMenu = () => {
+      this.setPaused(true);
+      this.menu.showTab('cheats');
+    };
     // coin packs bought online land in the save
     if (ctx.online) {
       const claim = () => {
@@ -446,6 +454,7 @@ export class Game {
       city: ctx.theme.id,
       travel: ctx.travel.serialize(),
       properties: ctx.properties.serialize(),
+      cheated: ctx.cheats.serialize(),
     };
   }
 
@@ -486,6 +495,7 @@ export class Game {
     ctx.progress.load(s.progress);
     ctx.garage.load(s.garage);
     ctx.properties.load(s.properties);
+    ctx.cheats.load(s.cheated);
     ctx.stuntPark.load(s.stuntJumps);
     ctx.travel.load(s.travel);
     ctx.progress.loadDaily(s.daily);
@@ -636,6 +646,7 @@ export class Game {
     ctx.races.update(dt);
     // property doors consume F before the player does
     ctx.properties.update(dt);
+    ctx.cheats.update(dt);
     ctx.player.update(dt);
     ctx.combat.update(dt);
     ctx.traffic.update(dt);
@@ -766,6 +777,7 @@ export class Game {
     c.helipads.dispose();
     c.garage.dispose();
     c.properties.dispose();
+    c.cheats.dispose();
     c.harbor.dispose();
     c.stuntPark.dispose();
     c.travel.dispose();
