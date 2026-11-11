@@ -269,3 +269,34 @@ Backlog (owner requests not started or unfinished):
 - Different coast/islands per city (not square); people inside parks and temples, kids playing.
 - Better character and vehicle models; police behaviour pass.
 - Play-test in a browser: jobs (J), property purchase flow, India traffic at junctions, voices.
+
+## Batch 22 (Nov 11, 2026)
+Done and deployed: stealable light plane at every airport (W throttle, Space nose up, Shift nose down, A/D bank; fly out past the coast to reach the next city), drivable tanks at the military base (mouse aims the turret, left click fires), long vehicles can be boarded from anywhere along their side, shootable crowd + animals, Daravi cleared around the helipad, unstick logic, NPC text-to-speech, world map + GPS line.
+Fixed: physics crash (the tank config spread an undefined base, NaN poisoned Rapier; `tests/plane.test.ts` now checks every vehicle config is complete).
+
+## 3D asset pipeline (owner request, Nov 11, 2026): starts once the Blender MCP is connected
+Setup
+- [x] `uvx` installed (0.8.17); Blender is running with the MCP add-on listening on 127.0.0.1:9876.
+- [x] `blender` server added to `.mcp.json` (`uvx mcp-for-blender`, the renamed ahujasid/blender-mcp).
+- [ ] Restart Claude Code, approve the `blender` server, confirm its tools load (scene info, run code, export).
+- [ ] Optional, owner decides (paid, never without asking): Meshy MCP or Sloyd MCP for AI-generated models. Free route first.
+
+Pipeline to build (reusable; run it whenever new assets are requested)
+- [ ] Folders: `public/assets/{vehicles,buildings,characters,roads,vegetation,street_props,interiors,textures,environment}/`.
+- [ ] `scripts/assets/`: fetch (Poly Haven + ambientCG APIs, CC0 only by default), optimise (glTF Transform: Meshopt/Draco, WebP/KTX2 textures, resize), validate (glTF Validator), LODs, thumbnails.
+- [ ] `public/assets/manifest.json`: id, file, triangle count, size, source URL, author, licence. CREDITS.md generated from it.
+- [ ] Licence gate: CC0 / free-commercial only; Sketchfab and Fab models need a per-asset licence check and attribution; nothing unlicensed, no real brands.
+- [ ] Runtime loader: lazy GLB loading per district with the procedural mesh as fallback and LOD; keep the game chunk small and 60 fps (triangle and texture budgets per asset class).
+- [ ] Consistent scale (1 unit = 1 m), +Z forward, origin on the ground, naming convention.
+- Rules: don't randomly replace existing assets, don't break game systems, no needlessly high-poly models, everything hosted locally.
+
+First asset batch (model in Blender via MCP, original designs)
+- [ ] Vehicles: auto-rickshaw, scooter, commuter motorbike, hatchback, city bus (Mumbai red, Bangalore blue/green), truck, Indian police jeep; then the US set.
+- [ ] Characters: better pedestrian base meshes (male/female, a few body types) with the existing clothing variants.
+- [ ] Buildings: Indian shopfront row, chawl, apartment block, slum shack kit, temple, mosque, church; US storefront, brownstone, tower.
+- [ ] Street props: chai stall, pani puri cart, coconut stall, momo cart, electric pole with wires, garbage pile, bus stop, signboards.
+- [ ] Animals: cow, dog, cat with simple rigs.
+
+Still open from earlier requests
+- Clubs, pubs, house parties; eat/drink + hunger/energy + clinics; single-lane/dirt/broken roads; non-grid Indian layouts; rental scooters and riding as a passenger; enterable places of worship; different coasts/islands per city; more traffic; police pass.
+- Interrupted agent branches to resume after Nov 15: `worktree-agent-ad73350d738f7e24c` (India round 3). The plane work from `worktree-agent-a21ef57d30c5c3924` is superseded (done in main), its base/club items are not.
