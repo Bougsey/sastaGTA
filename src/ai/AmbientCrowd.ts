@@ -144,6 +144,32 @@ export class AmbientCrowd {
     }
   }
 
+  /**
+   * A shot along (o, d): the bystander it would hit steps out of the instanced crowd and
+   * becomes a real pedestrian (who can then be hurt like anyone else). Returns the ped index
+   * or -1. The rest of the group scatters.
+   */
+  promote(o: THREE.Vector3, d: THREE.Vector3, maxDist: number): number {
+    let best = -1, bd = maxDist;
+    for (let i = 0; i < this.members.length; i++) {
+      const m = this.members[i];
+      if (m.cop) continue;
+      const cy = m.y + 0.9;
+      const t = (m.x - o.x) * d.x + (cy - o.y) * d.y + (m.z - o.z) * d.z;
+      if (t < 0 || t > bd) continue;
+      const ex = o.x + d.x * t - m.x, ey = o.y + d.y * t - cy, ez = o.z + d.z * t - m.z;
+      if (ex * ex + ez * ez > 0.16 || Math.abs(ey) > 0.95) continue;
+      best = i; bd = t;
+    }
+    if (best < 0) return -1;
+    const m = this.members[best];
+    const ped = this.ctx.peds.spawnAt(m.x, m.z);
+    if (ped < 0) return -1;
+    this.members.splice(best, 1);
+    this.scatter(m.x, m.z, 14);
+    return ped;
+  }
+
   /** fixed step: refill hotspots near the player, cars push people aside, the scared run off */
   update(dt: number): void {
     const ctx = this.ctx;

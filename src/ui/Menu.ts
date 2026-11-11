@@ -238,6 +238,7 @@ export class Menu {
               <option value="drift">Drift (loose, easy slides)</option>
             </select>
           </label>
+          <label class="check"><input type="checkbox" name="npcVoices"> People speak aloud (voices)</label>
           <label class="check"><input type="checkbox" name="showFps"> Show FPS</label>
           <p class="hint">Quality changes apply after a reload of the city (the game restarts from your last save point).</p>
         </form>`;
@@ -252,6 +253,7 @@ export class Menu {
       q('weather').value = s.weather;
       q('timeScale').value = String(s.timeScale);
       (q('showFps') as HTMLInputElement).checked = s.showFps;
+      (q('npcVoices') as HTMLInputElement).checked = s.npcVoices;
       q('drivingStyle').value = s.drivingStyle;
       const label = () => {
         form.querySelector('[data-o="fov"]')!.textContent = `${s.fov}°`;
@@ -271,6 +273,7 @@ export class Menu {
         s.weather = q('weather').value as Settings['weather'];
         s.timeScale = Number(q('timeScale').value);
         s.showFps = (q('showFps') as HTMLInputElement).checked;
+        s.npcVoices = (q('npcVoices') as HTMLInputElement).checked;
         s.drivingStyle = q('drivingStyle').value === 'drift' ? 'drift' : 'grip';
         label();
         this.cb.settingsChanged(s, prevQuality !== s.qualityMode);

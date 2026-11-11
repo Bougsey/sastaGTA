@@ -231,8 +231,10 @@ export class IndiaCity {
     // Daravi Street (Mayanagri): the settlement on the land north of the airport fence
     this.daravi = daraviSite(L, th);
     if (this.daravi) {
-      const dr = rampLayout(L), dg = garageLayout(L);
-      const d = daraviBuild(L, this.daravi, undefined, (x, z) => inRampCorridor(x, z, dr) || nearGarage(dg, x, z, 6));
+      const dr = rampLayout(L), dg = garageLayout(L), dh = helipadLayout(L);
+      // the helipad keeps an open yard (16 m) and a clear lane out to the ring road: no huts around the helicopter
+      const padLane = (x: number, z: number) => dh.some((h) => !h.roof && Math.abs(z - h.z) < 7 && x < h.x + 4 && x > L.half - 2);
+      const d = daraviBuild(L, this.daravi, undefined, (x, z) => inRampCorridor(x, z, dr) || nearGarage(dg, x, z, 6) || nearHelipad(dh, x, z, 16) || padLane(x, z));
       this.addPieces(d.pieces, 500);
       for (const s of d.spots) {
         if (s.kind === 'play') this.playSpots.push({ x: s.x, z: s.z });

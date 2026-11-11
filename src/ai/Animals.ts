@@ -403,7 +403,7 @@ export class Animals {
       if (!a.active) continue;
       a.px = a.x; a.pz = a.z; a.py = a.y; a.pyaw = a.yaw;
       const dpl = Math.hypot(a.x - pp.x, a.z - pp.z);
-      if (dpl > 160 || (a.kind === 'rat' && night < 0.2 && dpl > 40)) {
+      if (dpl > 160 || (a.dead && a.timer <= 0) || (a.kind === 'rat' && night < 0.2 && dpl > 40)) {
         a.active = false;
         continue;
       }
@@ -466,6 +466,36 @@ export class Animals {
     else if (ev === 'squeak') squeak(au, _p);
   }
 
+  /** Nearest animal a shot along (o, d) hits within maxDist, or -1 (sets `hitDist`). */
+  hitDist = 0;
+  raycast(o: THREE.Vector3, d: THREE.Vector3, maxDist: number): number {
+    let best = -1, bd = maxDist;
+    for (let i = 0; i < this.list.length; i++) {
+      const a = this.list[i];
+      if (!a.active || a.dead) continue;
+      const big = a.kind === 'cow';
+      const cy = a.y + (big ? 0.85 : a.kind === 'dog' ? 0.35 : 0.15);
+      const rad = big ? 0.8 : a.kind === 'dog' ? 0.4 : 0.25;
+      const t = (a.x - o.x) * d.x + (cy - o.y) * d.y + (a.z - o.z) * d.z;
+      if (t < 0 || t > bd) continue;
+      const ex = o.x + d.x * t - a.x, ey = o.y + d.y * t - cy, ez = o.z + d.z * t - a.z;
+      if (ex * ex + ey * ey + ez * ez > rad * rad) continue;
+      best = i; bd = t;
+    }
+    this.hitDist = bd;
+    return best;
+  }
+
+  /** Shot or run down: it falls over and stays down, then is cleared away. Returns the species. */
+  kill(i: number): Species {
+    const a = this.list[i];
+    knockDown(a);
+    a.dead = true;
+    a.timer = 14;
+    a.vx = a.vz = 0;
+    return a.kind;
+  }
+
   private carHits(): void {
     const ctx = this.ctx;
     for (const v of ctx.vehicles.list) {
@@ -483,6 +513,8 @@ export class Animals {
         if (Math.abs(_v.x) > hx + half * 0.6 || Math.abs(_v.z) > hz + half) continue;
         a.hitCd = 1;
         knockDown(a);
+        // a hard hit kills small animals (a cow just gets knocked over)
+        if (sp > 9 && !SPECIES_DEF[a.kind].heavy) { a.dead = true; a.timer = 14; }
         v.forward(_f);
         const byPlayer = v.driver === 'player';
         if (SPECIES_DEF[a.kind].heavy) {

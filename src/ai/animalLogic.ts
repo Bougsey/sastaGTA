@@ -39,6 +39,8 @@ export const CHASE_TIME = 4.5;
 export const RUN_SPEED = 4.5;
 
 export interface Animal {
+  /** killed (shot, or run down hard): stays down, then is cleared away */
+  dead?: boolean;
   kind: Species;
   x: number; z: number; yaw: number;
   mode: AnimalMode;
@@ -103,6 +105,7 @@ export function animalStep(a: Animal, s: Senses, dt: number, r: () => number): A
   if (a.mode === 'down') {
     a.timer -= dt;
     a.speed = 0;
+    if (a.timer <= 0 && a.dead) return null;
     if (a.timer <= 0) {
       if (a.kind === 'cow') { a.mode = 'idle'; a.timer = 2; }
       else fleeFrom(a, s.carX, s.carZ, 2.5, r);

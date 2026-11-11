@@ -116,6 +116,10 @@ export class Player {
   private chuteOpenAt = -99;
   /** seconds pushing into something low while moving (auto-vault) */
   private blockedFor = 0;
+  private underFor = 0;
+  private stuckFor = 0;
+  /** last spot you were walking freely (unstick target) */
+  private readonly lastFree = new THREE.Vector3();
   /** ledge climb in progress (see tryClimb) */
   private readonly climb = { active: false, t: 0, dur: 0.4, from: new THREE.Vector3(), to: new THREE.Vector3() };
   private exitSideVal = 1;
@@ -359,6 +363,21 @@ export class Player {
       this.blockedFor = 0;
       this.tryClimb(1.3);
     }
+    // slipped under the street (squeezed through a kerb or a prop): pop back up onto it
+    if (!ctx.interiors.inside && !wet && this.currPos.y < -0.6 && !inSea(harbor, this.currPos.x, this.currPos.z)) {
+      this.underFor += dt;
+      if (this.underFor > 0.3) {
+        this.underFor = 0;
+        this.teleport(this.currPos.x, this.currPos.z, 0.4);
+      }
+    } else this.underFor = 0;
+    // wedged: pushing but not moving for over a second → step back out the way you came
+    const tryMove = Math.hypot(_v.x, _v.z), didMove = Math.hypot(mv.x, mv.z);
+    this.stuckFor = tryMove > 0.02 && didMove < 0.002 && !wet ? this.stuckFor + dt : 0;
+    if (this.stuckFor > 1.2) {
+      this.stuckFor = 0;
+      if (!this.tryClimb() && this.lastFree.lengthSq() > 0 && this.lastFree.distanceToSquared(this.currPos) < 25) this.teleport(this.lastFree.x, this.lastFree.z, this.lastFree.y + 0.1);
+    } else if (didMove > 0.03 && this.grounded) this.lastFree.copy(this.currPos);
     // fell out of the world (interiors live far below the city, so measure from the room's floor there)
     const floorY = ctx.interiors.inside ? ctx.interiors.inside.origin.y : 0;
     if (this.currPos.y < floorY - 30) {
@@ -713,6 +732,10 @@ export class Player {
     if (!canClimb(h) || h > maxHeight) return false;
     // room to stand up there (nothing at head height above the ledge)
     if (this.ctx.physics.castRay(tx, topY + 0.1, tz, 0, 1, 0, 1.7, mask) >= 0) return false;
+    // ...and elbow room: never climb into a gap you'd be wedged in
+    const ph = this.ctx.physics, wy = topY + 0.9, reach = RADIUS + 0.12;
+    if (ph.castRay(tx, wy, tz, 1, 0, 0, reach, mask) >= 0 || ph.castRay(tx, wy, tz, -1, 0, 0, reach, mask) >= 0
+      || ph.castRay(tx, wy, tz, 0, 0, 1, reach, mask) >= 0 || ph.castRay(tx, wy, tz, 0, 0, -1, reach, mask) >= 0) return false;
     this.climb.active = true;
     this.climb.t = 0;
     this.climb.dur = climbDuration(h);

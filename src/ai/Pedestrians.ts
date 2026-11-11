@@ -308,6 +308,35 @@ export class Pedestrians {
     void L;
   }
 
+  /** The street turns on the player: nearby civilians come at them with their fists for a while. */
+  enrage(x: number, z: number, radius: number, max = 8): number {
+    let n = 0;
+    for (const p of this.peds) {
+      if (n >= max) break;
+      if (!p.active || p.role !== 'civ' || p.state === 'dead') continue;
+      if ((p.x - x) ** 2 + (p.z - z) ** 2 > radius * radius) continue;
+      p.armed = false;
+      p.fists = true;
+      p.state = 'fight';
+      p.timer = 25;
+      p.fireCd = 0.6 + Math.random();
+      n++;
+    }
+    return n;
+  }
+
+  /** A civilian standing at (x, z) (a bystander from the ambient crowd becoming a real person). */
+  spawnAt(x: number, z: number): number {
+    const i = this.spawnCivilian(this.nearestBlock(x, z), 0);
+    if (i < 0) return -1;
+    const p = this.peds[i];
+    p.x = p.px = x;
+    p.z = p.pz = z;
+    p.y = p.py = 0;
+    p.armed = false;
+    return i;
+  }
+
   /** Nearest calm civilian within `radius` m (for T to talk), or -1. */
   nearestTalkable(x: number, z: number, radius: number): number {
     let best = -1;

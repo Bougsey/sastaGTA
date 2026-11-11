@@ -17,6 +17,8 @@ export interface Settings {
   weather: WeatherSetting;
   timeScale: number; // game minutes per real second (1 = 24 min day)
   showFps: boolean;
+  /** NPC lines spoken aloud (browser text-to-speech) */
+  npcVoices: boolean;
   /** 'grip' = planted GTA-style handling (only the handbrake slides); 'drift' = loose */
   drivingStyle: DrivingStyle;
 }
@@ -32,6 +34,7 @@ export const DEFAULT_SETTINGS: Settings = {
   weather: 'auto',
   timeScale: 1,
   showFps: false,
+  npcVoices: true,
   drivingStyle: 'grip',
 };
 
@@ -87,6 +90,7 @@ export function sanitizeSettings(s: Settings): Settings {
     weather: (['auto', 'clear', 'rain', 'fog'] as const).includes(s.weather) ? s.weather : 'auto',
     timeScale: clamp(s.timeScale, 0, 20, 1),
     showFps: !!s.showFps,
+    npcVoices: s.npcVoices !== false,
     drivingStyle: s.drivingStyle === 'drift' ? 'drift' : 'grip',
   };
 }

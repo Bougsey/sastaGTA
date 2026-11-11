@@ -35,6 +35,8 @@ export interface HitResult {
   vehicle?: Vehicle;
   ped?: number;
   headshot?: boolean;
+  /** index into ctx.animals.list */
+  animal?: number;
 }
 
 const _result: HitResult = { dist: 0, point: new THREE.Vector3(), kind: 'none' };
@@ -300,12 +302,23 @@ export class Combat {
         r.vehicle = owner;
       } else r.kind = 'world';
     }
+    r.animal = undefined;
+    // someone in an ambient crowd in the line of fire becomes a real person first
+    if (byPlayer) ctx.crowd?.promote(origin, dir, r.dist);
     const ph = ctx.peds.raycast(origin, dir, r.dist, byPlayer ? -1 : -2);
     if (ph) {
       r.kind = 'ped';
       r.dist = ph.dist;
       r.ped = ph.index;
       r.headshot = ph.headshot;
+      r.vehicle = undefined;
+    }
+    const an = ctx.animals ? ctx.animals.raycast(origin, dir, r.dist) : -1;
+    if (an >= 0) {
+      r.kind = 'world';
+      r.dist = ctx.animals.hitDist;
+      r.animal = an;
+      r.ped = undefined;
       r.vehicle = undefined;
     }
     r.point.copy(origin).addScaledVector(dir, r.dist);
@@ -315,6 +328,19 @@ export class Combat {
   applyHit(hit: HitResult, cfg: WeaponConfig, byPlayer: boolean, dir: THREE.Vector3): void {
     const ctx = this.ctx;
     const dmg = hitDamage(cfg, hit.dist, !!hit.headshot);
+    if (hit.animal !== undefined) {
+      const kind = ctx.animals.kill(hit.animal);
+      ctx.effects.blood(hit.point, dir);
+      // a cow is sacred to many here: killing one enrages the street and the police come
+      if (byPlayer && kind === 'cow' && ctx.theme.country === 'india') {
+        ctx.hud.toast('You killed a cow. The whole street is furious.', 'warn');
+        // bystanders from the crowd join in as real people
+        for (let k = 0; k < 4; k++) ctx.peds.spawnAt(hit.point.x + (Math.random() - 0.5) * 10, hit.point.z + (Math.random() - 0.5) * 10);
+        ctx.peds.enrage(hit.point.x, hit.point.z, 30);
+        ctx.bus.emit('crime', { type: 'pedAssault', position: hit.point });
+      }
+      return;
+    }
     if (hit.kind === 'ped' && hit.ped !== undefined) {
       ctx.peds.damage(hit.ped, dmg, dir, byPlayer);
       ctx.effects.blood(hit.point, dir);

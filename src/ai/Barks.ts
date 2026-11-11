@@ -1,3 +1,4 @@
+import { Voice } from '../audio/Voice';
 import * as THREE from 'three';
 import type { GameContext } from '../core/GameContext';
 import { bubbleTime, canBark, createBarkState, noteBark, pickLine, poolFor, syllables, voicePitch, type PeoplePool, type Situation } from './dialogue';
@@ -29,6 +30,7 @@ interface Bubble {
 export class Dialogue {
   /** debug toggle: automatic barks on/off (say/showBubble still work) */
   enabled = true;
+  readonly voice = new Voice();
   readonly pool: PeoplePool;
   private root: HTMLDivElement;
   private bubbles: Bubble[] = [];
@@ -87,6 +89,13 @@ export class Dialogue {
     }
     b.el.classList.toggle('urgent', urgent);
     this.ctx.audio.murmur(_v.set(p.x, p.y + 1.6, p.z), voicePitch(p.seed), syllables(text), urgent);
+    // spoken aloud (browser text-to-speech): the person you're talking to always, passers-by now and then
+    const s = this.ctx.settings;
+    if (s.npcVoices) {
+      const pl = this.ctx.player.position;
+      const talking = this.ctx.peds.talkIndex === pedIndex;
+      this.voice.speak(text, this.ctx.theme.country, p.seed, Math.hypot(p.x - pl.x, p.z - pl.z), s.volume, this.now, talking);
+    }
   }
 
   /** Fixed step: decide who speaks. */
@@ -179,6 +188,7 @@ export class Dialogue {
   }
 
   dispose(): void {
+    this.voice.stop();
     this.root.remove();
   }
 }
