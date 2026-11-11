@@ -259,7 +259,7 @@ export class Environment {
     city.roadMat.color.setScalar(1 - this.wet * 0.45);
     city.sidewalkMat.roughness = 0.95 - this.wet * 0.5;
     city.sidewalkMat.color.setScalar(1 - this.wet * 0.3);
-    ctx.renderer.toneMappingExposure = 1.0 + n * 0.25;
+    ctx.renderer.toneMappingExposure = 0.88 + n * 0.37; // a touch darker by day: richer colours, no chalky roads
     if (this.hdrMat) {
       // the photo sky shows by day and fades out at dusk; overcast weather hides it
       const day = Math.max(0, 1 - n * 1.8);

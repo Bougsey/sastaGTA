@@ -102,6 +102,7 @@ export class Game {
   private loop = new FixedLoop(1 / 60);
   private raf = 0;
   private last = 0;
+  private bloomPass: { threshold: number; strength: number } | null = null;
   private composer: { render(dt?: number): void; setSize(w: number, h: number): void; setPixelRatio?(r: number): void; dispose?(): void } | null = null;
   readonly dynRes = new DynamicRes();
   private basePixelRatio = 1;
@@ -270,6 +271,7 @@ export class Game {
     const size = renderer.getSize(new THREE.Vector2());
     const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.4, 0.35, 0.95);
     composer.addPass(bloom);
+    this.bloomPass = bloom;
     composer.addPass(new OutputPass());
     this.composer = composer;
   }
@@ -777,6 +779,12 @@ export class Game {
     }
 
     ctx.renderer.info.reset();
+    // by day only truly bright things glow (sunlit pavements must not white out); at night lamps bloom
+    if (this.bloomPass) {
+      const day = 1 - this.ctx.env.night;
+      this.bloomPass.threshold = 0.95 + day * 0.75;
+      this.bloomPass.strength = 0.4 - day * 0.3; // sun glints on chrome shouldn't flare into white blobs
+    }
     if (this.composer) this.composer.render(dt);
     else ctx.renderer.render(ctx.scene, ctx.camera);
     ctx.photo.afterRender(ctx.renderer.domElement);
