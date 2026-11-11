@@ -279,7 +279,8 @@ Setup
 - [x] `uvx` installed (0.8.17); Blender is running with the MCP add-on listening on 127.0.0.1:9876.
 - [x] `blender` server added to `.mcp.json` (`uvx mcp-for-blender`, the renamed ahujasid/blender-mcp).
 - [x] Claude Code restarted; Blender 5.3 connected (add-on 1.8). Its asset libraries and AI generators are off, so models are built with bpy.
-- [ ] Optional, owner decides (paid, never without asking): Meshy MCP or Sloyd MCP for AI-generated models. Free route first.
+- [x] Add-on switches (Nov 11): Poly Haven ON (free CC0, usable). Hunyuan3D is set to LOCAL but there is no local server and this PC (GTX 1650 4 GB, 7.7 GB RAM) can't run one. Sketchfab, Poly Pizza, Tripo, Hyper3D, Meshy have no keys: the owner must add keys themselves (Claude can't sign in or create accounts). Never pay.
+- [ ] Poly Haven props to bring in (decimate + 512 px texture first): trashbag, metal_trash_can, Barrel_01/02, plastic_crate_01-03, modular_electricity_poles, street_rat. Needs a textured-prop loader for the India street-life pieces.
 
 Pipeline to build (reusable; run it whenever new assets are requested)
 - [~] Folders under `public/assets3d/` (not `public/assets/`: Vercel caches `/assets/` for a year). `vehicles/` exists; add the others as they get content.
@@ -295,7 +296,7 @@ First asset batch (model in Blender via MCP, original designs)
 - [ ] Characters: better pedestrian base meshes (male/female, a few body types) with the existing clothing variants.
 - [ ] Buildings: Indian shopfront row, chawl, apartment block, slum shack kit, temple, mosque, church; US storefront, brownstone, tower.
 - [ ] Street props: chai stall, pani puri cart, coconut stall, momo cart, electric pole with wires, garbage pile, bus stop, signboards.
-- [ ] Animals: cow, dog, cat with simple rigs.
+- [~] Animals: cow DONE (Blender model in parts: body/head/leg/tail, vertex colours, keeps the walk animation; live). Dog and cat next.
 
 Still open from earlier requests
 - Clubs, pubs, house parties; eat/drink + hunger/energy + clinics; single-lane/dirt/broken roads; non-grid Indian layouts; rental scooters and riding as a passenger; enterable places of worship; different coasts/islands per city; more traffic; police pass.
