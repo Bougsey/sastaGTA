@@ -9,6 +9,7 @@ import { mulberry32 } from '../world/CityGen';
 import { liveryFor } from './liveries';
 
 const _d = new THREE.Vector3();
+const _qi = new THREE.Quaternion();
 
 export class VehicleManager {
   readonly list: Vehicle[] = [];
@@ -77,7 +78,12 @@ export class VehicleManager {
     let bd = radius * radius;
     for (const v of this.list) {
       if (!v.drivable || v.driver === 'player') continue;
-      const d = v.position.distanceToSquared(pos);
+      // distance to the vehicle's side, not its centre (so a bus, tank or plane can be boarded anywhere along it)
+      _d.copy(pos).sub(v.position).applyQuaternion(_qi.copy(v.currQuat).invert());
+      const [hx, hy, hz] = v.cfg.halfExtents;
+      const ex = Math.max(0, Math.abs(_d.x) - hx), ey = Math.max(0, Math.abs(_d.y) - hy - 1), ez = Math.max(0, Math.abs(_d.z) - hz);
+      const reach = radius - Math.min(1.4, Math.max(hx, hz) * 0.5);
+      const d = (ex * ex + ey * ey + ez * ez) * ((radius * radius) / (reach * reach));
       if (d < bd) {
         bd = d;
         best = v;
