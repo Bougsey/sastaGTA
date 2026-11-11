@@ -177,7 +177,11 @@ export class City {
     const wallH = 6;
     fixed(R.ColliderDesc.cuboid(L.half + margin, wallH, 1).setTranslation(0, wallH, -L.half - margin));
     fixed(R.ColliderDesc.cuboid(1, wallH, L.half + margin).setTranslation(-L.half - margin, wallH, 0));
-    fixed(R.ColliderDesc.cuboid(1, wallH, L.half + margin).setTranslation(L.half + margin, wallH, 0));
+    // east wall: open onto the airfield beyond the margin where the city has an airport
+    // (Travel builds the field's ground, fence and runway; see airportLogic)
+    const gap = this.ctx.theme.landmarks.airport ? airportLayout(L).wallGap : null;
+    const ez0 = -L.half - margin, ez1 = gap ? gap.z0 : L.half + margin;
+    fixed(R.ColliderDesc.cuboid(1, wallH, (ez1 - ez0) / 2).setTranslation(L.half + margin, wallH, (ez0 + ez1) / 2));
     const H = this.harbor;
     // Seawall (south) with gaps where the piers start; it reaches down to the sea floor
     const wallSegs: [number, number][] = [];

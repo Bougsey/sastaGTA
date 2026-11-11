@@ -3,10 +3,12 @@
  *
  * The 60 m grass margin around the city is busy: the stunt park fills the west strip, the
  * north strip is a line of kickers, the east strip's north half is a gap jump, and there's a
- * helipad and a respray garage on the east side. The airport takes the free south half of
- * the east strip, between the east helipad and the seawall: the terminal faces the ring
- * road, the runway runs north–south beside it (planes take off south, out over the bay),
- * and an airliner waits at the runway's north end.
+ * helipad and a respray garage on the east side. The airport's landside (`area`: terminal,
+ * forecourt, car park) takes the free south half of the east strip, between the east
+ * helipad and the seawall, facing the ring road. Its airside (`field`) lies beyond the
+ * margin, east of the city wall: apron with parked airliners, taxiway, a long north–south
+ * runway (planes take off south, out over the bay), hangars, the tower and a perimeter
+ * fence. The city wall opens between the two (see `City`).
  *
  * Coordinates: x east, z south (the sea is at +z). Yaw 0 = facing +z.
  */
@@ -15,13 +17,26 @@ import { CITY_MARGIN } from './harborLogic';
 export interface Box2 { minX: number; maxX: number; minZ: number; maxZ: number }
 
 export interface AirportLayout {
-  /** whole airfield (trees and props kept out) */
+  /** landside in the city margin (terminal, forecourt, car park): trees and props kept out */
   area: Box2;
+  /** airside beyond the margin (apron, taxiway, runway, hangars, tower), fenced */
+  field: Box2;
   terminal: Box2 & { height: number };
   tower: { x: number; z: number; r: number; height: number };
   runway: { x: number; z0: number; z1: number; halfW: number };
-  /** parked airliner (nose toward +z = the take-off direction) */
+  taxiway: { x: number; z0: number; z1: number; halfW: number };
+  apron: Box2;
+  /** landside car park south of the terminal */
+  parking: Box2;
+  hangars: (Box2 & { height: number })[];
+  /** the airliner at Gate 1 (nose toward +z = the take-off direction) */
   plane: { x: number; z: number; yaw: number };
+  /** more airliners parked on the apron (scenery) */
+  stands: { x: number; z: number; yaw: number }[];
+  /** a small aircraft parked on the apron (can be stolen) */
+  lightPlane: { x: number; z: number; yaw: number };
+  /** z range where the city's east boundary wall is open onto the field */
+  wallGap: { z0: number; z1: number };
   /** ticket desk (glowing marker inside the hall, landside) */
   checkIn: { x: number; z: number };
   /** consulate counter (visas, amnesty), landside */
@@ -47,32 +62,52 @@ interface LayoutLike {
 
 /** keep clear of the east helipad (z 150) and the east respray garage (z 70) */
 const NORTH_LIMIT = 175;
+/** airside field: north edge (z) and width beyond the margin */
+const FIELD_NORTH = 50;
+const FIELD_WIDTH = 150;
 
 export function airportLayout(L: LayoutLike): AirportLayout {
   const h = L.half;
   const z0 = NORTH_LIMIT;
   // stop just short of the seawall (wallZ = h + 10)
-  const z1 = Math.max(z0 + 60, h + 4);
-  const tMinZ = z0 + 10, tMaxZ = Math.min(z1 - 6, z0 + 56);
+  const z1 = Math.max(z0 + 120, h + 4);
+  const tMinZ = z0 + 8, tMaxZ = Math.min(z1 - 40, z0 + 86);
   const tMidZ = (tMinZ + tMaxZ) / 2;
-  const runwayX = h + 42;
+  const T = { minX: h + 6, maxX: h + 40, minZ: tMinZ, maxZ: tMaxZ, height: 12 };
+  const fx0 = h + CITY_MARGIN, fx1 = fx0 + FIELD_WIDTH;
+  const runwayX = fx0 + 100, taxiX = fx0 + 68;
+  const gateZ = tMinZ + 20;
+  const plane = { x: fx0 + 6, z: gateZ - 6, yaw: 0 };
+  const stands: AirportLayout['stands'] = [];
+  for (let z = plane.z + 42; z < tMaxZ + 30 && z < z1 - 30; z += 42) stands.push({ x: plane.x, z, yaw: 0 });
   return {
     area: { minX: h + 1, maxX: h + CITY_MARGIN - 1, minZ: z0, maxZ: z1 },
-    terminal: { minX: h + 6, maxX: h + 19, minZ: tMinZ, maxZ: tMaxZ, height: 9 },
-    tower: { x: h + 26, z: z0 + 6, r: 2.2, height: 22 },
-    runway: { x: runwayX, z0, z1, halfW: 7 },
-    plane: { x: runwayX, z: z0 + 20, yaw: 0 },
+    field: { minX: fx0, maxX: fx1, minZ: FIELD_NORTH, maxZ: h + 10 },
+    terminal: T,
+    tower: { x: fx0 + 40, z: FIELD_NORTH + 96, r: 2.6, height: 30 },
+    runway: { x: runwayX, z0: FIELD_NORTH + 12, z1: h + 4, halfW: 16 },
+    taxiway: { x: taxiX, z0: FIELD_NORTH + 12, z1: h + 2, halfW: 7 },
+    apron: { minX: T.maxX, maxX: taxiX - 7, minZ: tMinZ - 16, maxZ: Math.min(z1 - 4, tMaxZ + 44) },
+    parking: { minX: h + 6, maxX: h + 40, minZ: tMaxZ + 6, maxZ: Math.min(z1 - 2, tMaxZ + 34) },
+    hangars: [
+      { minX: fx0 + 6, maxX: fx0 + 36, minZ: FIELD_NORTH + 10, maxZ: FIELD_NORTH + 36, height: 12 },
+      { minX: fx0 + 6, maxX: fx0 + 36, minZ: FIELD_NORTH + 44, maxZ: FIELD_NORTH + 70, height: 12 },
+    ],
+    plane,
+    stands,
+    lightPlane: { x: fx0 + 30, z: Math.min(z1 - 20, tMaxZ + 30), yaw: Math.PI },
+    wallGap: { z0, z1: h + 10 },
     // inside the walk-through hall: landside (street doors, check-in, consulate) west of the
     // passport-control line, airside (lounge, departure gate) east of it
-    checkIn: { x: h + 9, z: tMidZ - 9 },
-    consulate: { x: h + 9, z: tMidZ + 9 },
-    arrival: { x: h + 8.5, z: tMidZ + 3.5, yaw: -Math.PI / 2 },
-    entrance: { x: h + 6, z: tMidZ, halfW: 2.4 },
-    security: { x: h + 12.5, z: tMidZ, halfW: 1.0 },
-    gate: { x: h + 19, z: z0 + 26, halfW: 1.6 },
-    stairs: { x: runwayX - 8.4, z: z0 + 27 },
+    checkIn: { x: h + 12, z: tMidZ - 14 },
+    consulate: { x: h + 12, z: tMidZ + 14 },
+    arrival: { x: h + 11, z: tMidZ + 5, yaw: -Math.PI / 2 },
+    entrance: { x: h + 6, z: tMidZ, halfW: 3 },
+    security: { x: h + 20, z: tMidZ, halfW: 1.0 },
+    gate: { x: T.maxX, z: gateZ, halfW: 1.8 },
+    stairs: { x: plane.x - 8.4, z: plane.z + 7 },
     canopyX: h + 1.2,
-    blip: { x: h + 12, z: tMidZ },
+    blip: { x: h + 20, z: tMidZ },
   };
 }
 
@@ -98,9 +133,9 @@ export function boxesOverlap(a: Box2, b: Box2): boolean {
   return a.minX < b.maxX && b.minX < a.maxX && a.minZ < b.maxZ && b.minZ < a.maxZ;
 }
 
-/** True if (x, z) is on the airfield (+ pad): keeps trees out. */
+/** True if (x, z) is on the airport, landside or airside (+ pad): keeps trees out. */
 export function nearAirport(A: AirportLayout, x: number, z: number, pad = 3): boolean {
-  return inBox(A.area, x, z, pad);
+  return inBox(A.area, x, z, pad) || inBox(A.field, x, z, pad);
 }
 
 // ------------------------------------------------------------------ ferry

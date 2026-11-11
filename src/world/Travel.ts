@@ -11,13 +11,14 @@ import {
   type TerminalState,
 } from './terminalLogic';
 import { CharacterModel, type Appearance } from '../character/CharacterRig';
+import { airportStyle, buildAirfield, buildTerminalRoof, type AirportKit, type AirportStyle } from './airportBuild';
 import { WATER_Y } from './harborLogic';
 import {
   advanceDay, AMNESTY_FINE, BOARD_MESSAGES, buyVisa, canBoard, completeTrip, createTravel, formatMoney, grantAllVisas, hasValidVisa,
   payAmnesty, routesFrom, smuggleTarget, validateTravel, visaDaysLeft, visaNeeded, VISA_DAYS, VISA_PRICE,
   type ArrivalKind, type Route, type TravelMode, type TravelState,
 } from './travelLogic';
-import { buildAirliner, buildFerry, runwayTexture, signTexture } from './travelMeshes';
+import { buildFerry, signTexture } from './travelMeshes';
 
 const _v = new THREE.Vector3();
 const _look = new THREE.Vector3();
@@ -169,57 +170,21 @@ export class Travel {
 
   private buildAirport(A: AirportLayout): void {
     const ctx = this.ctx;
-    const R = ctx.physics.R;
-    const country = ctx.theme.country;
-    const concrete = new THREE.MeshStandardMaterial({ color: 0x9a9c9e, roughness: 0.92 });
-    const wall = new THREE.MeshStandardMaterial({ color: 0xd9dcdf, roughness: 0.6 });
-    const glass = new THREE.MeshStandardMaterial({ color: 0x5f87a6, roughness: 0.1, metalness: 0.8, emissive: 0x1e2b38, emissiveIntensity: 0.5 });
-    const roof = new THREE.MeshStandardMaterial({ color: 0x5b6168, roughness: 0.5, metalness: 0.4 });
-    const yellow = new THREE.MeshBasicMaterial({ color: 0xf2c230 });
-    this.disposables.push(concrete, wall, glass, roof, yellow);
-
-    // apron (between the terminal and the runway) and the runway itself
-    const T = A.terminal;
-    const apron = new THREE.Mesh(new THREE.PlaneGeometry(A.runway.x - A.runway.halfW - T.maxX + 1, T.maxZ - T.minZ + 30).rotateX(-Math.PI / 2), concrete);
-    apron.position.set((T.maxX + A.runway.x - A.runway.halfW) / 2, 0.02, (T.minZ + T.maxZ) / 2);
-    apron.receiveShadow = true;
-    this.disposables.push(apron.geometry);
-    const rwTex = runwayTexture();
-    const rwMat = new THREE.MeshStandardMaterial({ map: rwTex, roughness: 0.85 });
-    const rwLen = A.runway.z1 - A.runway.z0;
-    const rw = new THREE.Mesh(new THREE.PlaneGeometry(A.runway.halfW * 2, rwLen).rotateX(-Math.PI / 2), rwMat);
-    rw.position.set(A.runway.x, 0.03, (A.runway.z0 + A.runway.z1) / 2);
-    rw.receiveShadow = true;
-    this.group.add(apron, rw);
-    this.disposables.push(rwTex, rwMat, rw.geometry);
-    // taxi line from the apron onto the runway
-    this.box(yellow, (T.maxX + A.runway.x) / 2, 0.04, A.plane.z, A.runway.x - T.maxX, 0.01, 0.3, false, false);
-
-    this.buildTerminal(A, wall, glass, roof);
-
-    // control tower
-    const tower = A.tower;
-    const shaft = new THREE.CylinderGeometry(tower.r * 0.7, tower.r, tower.height, 14);
-    const cab = new THREE.CylinderGeometry(tower.r * 1.7, tower.r * 1.3, 3.2, 14);
-    const cap = new THREE.CylinderGeometry(tower.r * 1.9, tower.r * 1.9, 0.5, 14);
-    this.disposables.push(shaft, cab, cap);
-    for (const [g, m, y] of [[shaft, wall, tower.height / 2], [cab, glass, tower.height + 1.6], [cap, roof, tower.height + 3.45]] as const) {
-      const mesh = new THREE.Mesh(g, m);
-      mesh.position.set(tower.x, y, tower.z);
-      mesh.castShadow = true;
-      this.group.add(mesh);
-    }
-    this.collider(R.ColliderDesc.cylinder(tower.height / 2, tower.r).setTranslation(tower.x, tower.height / 2, tower.z));
-
-    // the airliner waiting at the runway's north end
-    const pl = buildAirliner(LIVERY[country]);
-    pl.group.position.set(A.plane.x, 0, A.plane.z);
-    pl.group.rotation.y = A.plane.yaw;
-    this.plane = pl.group;
-    this.group.add(pl.group);
-    this.disposables.push(...pl.disposables);
-    this.collider(R.ColliderDesc.cuboid(1.9, 1.9, 13).setTranslation(A.plane.x, 3.1, A.plane.z), this.planeColliders);
-    this.collider(R.ColliderDesc.cuboid(13.5, 0.25, 3).setTranslation(A.plane.x, 1.9, A.plane.z - 0.6), this.planeColliders);
+    const st = airportStyle(ctx.theme.id);
+    const wall = new THREE.MeshStandardMaterial({ color: st.wall, roughness: 0.6 });
+    const glass = new THREE.MeshStandardMaterial({ color: st.glass, roughness: 0.1, metalness: 0.8, emissive: 0x1e2b38, emissiveIntensity: 0.5 });
+    const roof = new THREE.MeshStandardMaterial({ color: st.roof, roughness: 0.5, metalness: st.roofKind === 'flat' ? 0.4 : 0.05, side: THREE.DoubleSide });
+    this.disposables.push(wall, glass, roof);
+    const kit: AirportKit = {
+      group: this.group, disposables: this.disposables, R: ctx.physics.R,
+      box: (m, x, y, z, sx, sy, sz, solid, cast) => this.box(m, x, y, z, sx, sy, sz, solid, cast),
+      solid: (d) => this.collider(d),
+      sign: (t, sub, w, h, x, y, z, yaw) => this.sign(t, sub, w, h, x, y, z, yaw),
+    };
+    const built = buildAirfield(kit, A, st, LIVERY[ctx.theme.country]);
+    this.plane = built.plane;
+    for (const d of built.planeColliders) this.collider(d, this.planeColliders);
+    this.buildTerminal(A, wall, glass, roof, st, kit);
     this.blips.push({ x: A.blip.x, z: A.blip.z, color: '#4fd2ff', label: 'AIRPORT' });
   }
 
@@ -228,13 +193,13 @@ export class Travel {
    * (landside) → passport control (a barrier line with one gate) → lounge (airside) →
    * departure gate (east wall) → across the apron → boarding stairs at the airliner.
    */
-  private buildTerminal(A: AirportLayout, wall: THREE.Material, glass: THREE.Material, roof: THREE.Material): void {
+  private buildTerminal(A: AirportLayout, wall: THREE.Material, glass: THREE.Material, roof: THREE.Material, st: AirportStyle, kit: AirportKit): void {
     const ctx = this.ctx;
     const R = ctx.physics.R;
     const T = A.terminal;
     const td = T.maxZ - T.minZ, tw = T.maxX - T.minX, cx = (T.minX + T.maxX) / 2, cz = (T.minZ + T.maxZ) / 2;
     const H = T.height, t = 0.4;
-    const floor = new THREE.MeshStandardMaterial({ color: 0x7d776c, roughness: 0.55, metalness: 0.05 });
+    const floor = new THREE.MeshStandardMaterial({ color: st.floor, roughness: 0.55, metalness: 0.05 });
     const desk = new THREE.MeshStandardMaterial({ color: 0x2f3a48, roughness: 0.5 });
     const partition = new THREE.MeshStandardMaterial({ color: 0x9fc4d8, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.45 });
     const seat = new THREE.MeshStandardMaterial({ color: 0x3a6ea5, roughness: 0.6 });
@@ -243,7 +208,9 @@ export class Travel {
     this.disposables.push(floor, desk, partition, seat, lamp, this.barrierMat);
     // floor + roof (solid: helicopters can land on it)
     this.box(floor, cx, 0.03, cz, tw, 0.06, td, false, false);
-    this.box(roof, cx - 1.5, H + 0.35, cz, tw + 3, 0.7, td + 3, true);
+    // flat ceiling (solid: helicopters can land on it); the styled roof goes on top
+    this.box(wall, cx, H + 0.1, cz, tw, 0.2, td, true, false);
+    buildTerminalRoof(kit, A, st, roof);
     // long walls
     this.box(wall, cx, H / 2, T.minZ, tw, H, t, true);
     this.box(wall, cx, H / 2, T.maxZ, tw, H, t, true);
@@ -258,9 +225,11 @@ export class Travel {
     wallWithDoor(wall, T.maxX, A.gate.z, A.gate.halfW);
     // ceiling light strips + one light for the hall
     for (let z = T.minZ + 4; z < T.maxZ - 2; z += 8) this.box(lamp, cx, H - 0.05, z, tw - 3, 0.08, 0.6, false, false);
-    const light = new THREE.PointLight(0xfff2dd, 18, 40, 1.2);
-    light.position.set(cx, H - 1.5, cz);
-    this.group.add(light);
+    for (const lz of [cz - td / 4, cz + td / 4]) {
+      const light = new THREE.PointLight(st.light, 30, 60, 1.2);
+      light.position.set(cx, H - 2, lz);
+      this.group.add(light);
+    }
 
     // forecourt canopy on slim columns, kept off the ring road
     const cw = T.minX - A.canopyX + 0.8;
@@ -674,12 +643,13 @@ export class Travel {
       const s = t < tr ? 4.6 * t * t * 0.5 : 4.6 * tr * tr * 0.5 + 4.6 * tr * (t - tr) + 2 * (t - tr) * (t - tr);
       const climb = t < tr ? 0 : (t - tr) * (t - tr) * 2.2 + (t - tr) * 3;
       const pitch = t < tr ? 0 : Math.min(0.24, (t - tr) * 0.12);
-      this.plane.position.set(A.plane.x, climb, A.plane.z + s);
+      const rx = A.runway.x, rz = A.runway.z0 + 22;
+      this.plane.position.set(rx, climb, rz + s);
       this.plane.rotation.set(-pitch, A.plane.yaw, 0);
       const p = this.plane.position;
       if (t < 4.2) {
         // low, beside the runway near the terminal
-        cam.position.set(A.runway.x - 16, 2.2, A.plane.z + 55);
+        cam.position.set(rx - 24, 2.2, rz + 55);
         _look.set(p.x, p.y + 3, p.z);
       } else {
         // chase: behind, above and a little to the side
