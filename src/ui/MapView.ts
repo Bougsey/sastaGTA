@@ -3,6 +3,11 @@ import type { DistrictId } from '../world/CityGen';
 import { cityTitle, districtName } from '../world/themeHelpers';
 import { DARAVI_NAME } from '../world/india/daravi';
 import { gpsRoute, routeLength } from '../world/routeLogic';
+import { advanceRoute, distToRoute, OFF_ROUTE, remaining } from '../gps/gpsLogic';
+import { WorldMap } from './WorldMap';
+import { drawPlaneIcon } from './mapIcons';
+
+type QuickId = 'airport' | 'ferry' | 'gunshop' | 'safehouse' | 'garage' | 'respray' | 'club';
 
 /**
  * Full-screen city map (M): the whole city with labels and blips (you, police, jobs,
@@ -17,11 +22,21 @@ export class MapView {
   /** GPS polyline from the player to the waypoint (refreshed by update) */
   route: { x: number; z: number }[] = [];
   routeLen = 0;
+  /** bumps whenever the route's corners change (the 3D GPS line rebuilds on it) */
+  routeVersion = 0;
+  /** time (ctx.time) of the last off-route recalculation */
+  recalcAt = -99;
+  /** closest the player has been to the next corner (moving away from it = off route) */
+  private lead = Infinity;
   private root: HTMLDivElement;
   private canvas: HTMLCanvasElement;
   private g: CanvasRenderingContext2D;
   private info: HTMLDivElement;
   private routeTimer = 0;
+  /** 'city' = this city's map, 'world' = countries, cities and routes */
+  tab: 'city' | 'world' = 'city';
+  private world: WorldMap;
+  private quick: HTMLDivElement;
   /** world → canvas scale and offset (set each draw) */
   private k = 1;
   private ox = 0;
@@ -30,9 +45,13 @@ export class MapView {
     this.root = document.createElement('div');
     this.root.className = 'mapview';
     this.root.innerHTML = `<div class="mapview-card"><canvas></canvas><div class="mapview-side">
+      <div class="mapview-tabs"><button data-tab="city" class="on">City map</button><button data-tab="world">🌍 World</button></div>
+      <div class="mapview-worldinfo"></div>
+      <div class="mapview-city">
       <h2>${ctx.theme.name}</h2>
       <p class="mapview-country">${cityTitle(ctx.theme).split(' · ')[1]} &middot; <i>${ctx.theme.tagline}</i></p>
       <div class="mapview-info"></div>
+      <div class="mapview-quick"></div>
       <ul class="mapview-legend">
         <li><i style="background:#fff"></i> You</li>
         <li><i style="background:#c77dff"></i> Waypoint (click the map)</li>
@@ -40,7 +59,7 @@ export class MapView {
         <li><i style="background:#2ee6c8"></i> Street races</li>
         <li><i style="background:#38ff8a"></i> Spray &amp; Go (lose the cops)</li>
         <li><i style="background:#5ad8ff"></i> Helipads</li>
-        <li><i style="background:#4fd2ff"></i> Airport (flights, consulate)</li>
+        <li><i style="background:#1b6fa8"></i> ✈ Airport (flights, consulate)</li>
         ${ctx.travel?.ferry ? '<li><i style="background:#7dffb0"></i> Ferry terminal</li>' : ''}
         ${ctx.stuntPark?.enabled === false ? '' : '<li><i style="background:#ff3fb4"></i> Stunt park</li>'}
         <li><i style="background:#3ba7ff"></i> Your garage (park a car to keep it)</li>
@@ -49,9 +68,18 @@ export class MapView {
         <li><i style="background:#ff3b3b"></i> Police</li>
       </ul>
       <p class="mapview-hint">Click: set waypoint &middot; Right-click: clear &middot; M / Esc: close</p>
+      </div>
     </div></div>`;
     container.appendChild(this.root);
     this.canvas = this.root.querySelector('canvas')!;
+    this.quick = this.root.querySelector('.mapview-quick')!;
+    this.world = new WorldMap(ctx, this.root.querySelector('.mapview-worldinfo')!, (kind) => {
+      if (this.quickSet(kind)) this.setTab('city');
+    });
+    this.canvas.after(this.world.canvas);
+    this.root.querySelector('.mapview-tabs')!.addEventListener('click', this.onTab);
+    this.quick.addEventListener('click', this.onQuick);
+    this.setTab('city');
     this.g = this.canvas.getContext('2d')!;
     this.info = this.root.querySelector('.mapview-info')!;
     this.canvas.addEventListener('click', this.onClick);
@@ -67,9 +95,64 @@ export class MapView {
     this.root.classList.toggle('show', o);
     if (o) {
       if (document.pointerLockElement) document.exitPointerLock();
+      this.renderQuick();
+      this.world.refresh();
       this.draw();
     } else this.ctx.input.requestPointerLock();
   }
+
+  setTab(t: 'city' | 'world'): void {
+    this.tab = t;
+    this.root.classList.toggle('world', t === 'world');
+    for (const b of this.root.querySelectorAll<HTMLButtonElement>('.mapview-tabs button')) b.classList.toggle('on', b.dataset.tab === t);
+    this.world.refresh();
+    this.draw();
+  }
+
+  private onTab = (e: Event) => {
+    const b = (e.target as HTMLElement).closest('button');
+    if (b?.dataset.tab) this.setTab(b.dataset.tab as 'city' | 'world');
+  };
+
+  /** Candidate spots per quick-waypoint kind (the nearest one is used). */
+  private quickPoints(id: QuickId): { x: number; z: number }[] {
+    const ctx = this.ctx;
+    const A = ctx.travel.airport, F = ctx.travel.ferry;
+    switch (id) {
+      case 'airport': return A ? [{ x: A.entrance.x - 3, z: A.entrance.z }] : [];
+      case 'ferry': return F ? [F.checkIn] : [];
+      case 'gunshop': return ctx.gunShop?.door ? [ctx.gunShop.door.position] : [];
+      case 'safehouse': return ctx.city.doors.filter((d) => d.enterable && d.interior === 'safehouse').map((d) => d.position);
+      case 'garage': return ctx.garage.spot ? [ctx.garage.spot] : [];
+      case 'respray': return ctx.respray.blips;
+      case 'club': return (ctx.landmarkBlips ?? []).filter((b) => b.kind === 'club');
+    }
+  }
+
+  /** Set the waypoint to the nearest place of this kind. False if the city has none. */
+  quickSet(id: QuickId): boolean {
+    const p = this.ctx.player.position;
+    let best: { x: number; z: number } | null = null, bd = Infinity;
+    for (const q of this.quickPoints(id)) {
+      const d = Math.hypot(q.x - p.x, q.z - p.z);
+      if (d < bd) { bd = d; best = q; }
+    }
+    if (!best) return false;
+    this.setWaypoint(best.x, best.z);
+    return true;
+  }
+
+  private renderQuick(): void {
+    const names: [QuickId, string][] = [['airport', '✈ Airport'], ['ferry', '⛴ Ferry'], ['gunshop', 'Gun shop'], ['safehouse', 'Safehouse'], ['garage', 'Garage'], ['respray', 'Spray & Go'], ['club', 'Nightlife']];
+    this.quick.innerHTML = `<b>GPS to nearest:</b>${names.filter(([id]) => this.quickPoints(id).length).map(([id, n]) => `<button data-quick="${id}">${n}</button>`).join('')}`;
+  }
+
+  private onQuick = (e: Event) => {
+    const b = (e.target as HTMLElement).closest('button');
+    if (!b?.dataset.quick) return;
+    this.quickSet(b.dataset.quick as QuickId);
+    this.draw();
+  };
 
   private toWorld(e: MouseEvent): { x: number; z: number } {
     const r = this.canvas.getBoundingClientRect();
@@ -104,6 +187,7 @@ export class MapView {
     this.waypoint = null;
     this.route = [];
     this.routeLen = 0;
+    this.routeVersion++;
   }
 
   private refreshRoute(): void {
@@ -112,6 +196,8 @@ export class MapView {
     const p = this.ctx.player.position;
     this.route = gpsRoute(this.ctx.layout.nodes, p.x, p.z, wp.x, wp.z);
     this.routeLen = routeLength(this.route);
+    this.routeVersion++;
+    this.lead = Infinity;
   }
 
   /** Fixed step: refresh the GPS route, clear the waypoint on arrival. */
@@ -125,16 +211,28 @@ export class MapView {
       this.ctx.audio.pickup('cash');
       return;
     }
+    // follow the player along the route (corners drop as they're passed); recalculate
+    // only when the player has left it
+    while (advanceRoute(this.route, p.x, p.z)) {
+      this.routeVersion++;
+      this.lead = Infinity;
+    }
+    const d1 = this.route.length > 1 ? Math.hypot(p.x - this.route[1].x, p.z - this.route[1].z) : 0;
+    if (d1 < this.lead) this.lead = d1;
     this.routeTimer -= dt;
     if (this.routeTimer <= 0) {
       this.routeTimer = 0.5;
-      this.refreshRoute();
+      if (distToRoute(this.route, p.x, p.z) > OFF_ROUTE && d1 > this.lead + OFF_ROUTE) {
+        this.refreshRoute();
+        this.recalcAt = this.ctx.time;
+      } else this.routeLen = remaining(this.route);
     }
   }
 
   /** Redraw (while open). */
   draw(): void {
     if (!this.open) return;
+    if (this.tab === 'world') return this.world.draw();
     const ctx = this.ctx;
     const img = this.mapImage();
     const L = ctx.layout;
@@ -191,7 +289,10 @@ export class MapView {
     for (const b of ctx.helipads.blips) dot(b.x, b.z, '#5ad8ff', 6);
     const sp = ctx.stuntPark.layout;
     if (ctx.stuntPark.enabled) dot(sp.blipX, sp.blipZ, '#ff3fb4', 7);
-    for (const b of ctx.travel.blips) dot(b.x, b.z, b.color, 7);
+    for (const b of ctx.travel.blips) {
+      if (b.label === 'AIRPORT') drawPlaneIcon(g, X(b.x), X(b.z), 9 * dpr, '#ffffff', 0, '#1b6fa8');
+      else dot(b.x, b.z, b.color, 7);
+    }
     if (ctx.garage.spot) dot(ctx.garage.spot.x, ctx.garage.spot.z, '#3ba7ff', 6);
     for (const b of ctx.missions.giverBlips) if (b.active) dot(b.x, b.z, '#ffb02e', 6);
     for (const b of ctx.races.blips) if (b.active) dot(b.x, b.z, b.color, 6);
@@ -249,6 +350,7 @@ export class MapView {
   dispose(): void {
     this.canvas.removeEventListener('click', this.onClick);
     this.canvas.removeEventListener('contextmenu', this.onRightClick);
+    this.world.dispose();
     this.root.remove();
   }
 }

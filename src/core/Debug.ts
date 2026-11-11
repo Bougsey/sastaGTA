@@ -48,7 +48,7 @@ export class Debug {
         <div class="debug-row">Pickups: <button data-pickup="cash">cash</button><button data-pickup="health">health</button><button data-pickup="ammo">ammo</button><button data-pickup="weapon">shotgun drop</button> Melee: <button data-knife>give knife</button><button data-fists>fists</button><button data-brawler>punch test (brawler)</button></div>
         <div class="debug-row">Car: <button data-repair>repair</button><button data-smash>smash front</button><button data-garage>go to respray</button> Progress: <button data-xp>+500 XP</button><button data-stash>go to a stash</button> Air: <button data-helipad>go to helipad</button><button data-map>open map</button><button data-garage2>go to garage</button> Sea: <button data-pier>go to pier</button><button data-island>go to island</button> 911: <button data-svc="fire">fire call</button><button data-svc="medical">medic call</button> <button data-skids>wipe skid marks</button></div>
         <div class="debug-row">US: <button data-gunshop>go to gun shop</button><button data-base>go to base</button><button data-armor>+armour</button> Talk: <button data-talk>talk test</button><label><input type="checkbox" data-barks checked> barks</label></div>
-        <div class="debug-row">Travel: ${Object.values(CITIES).map((c) => `<button data-fly="${c.id}" ${c.id === ctx.theme.id ? 'disabled' : ''}>fly to ${c.name}</button>`).join('')}<button data-visa>give visa</button><button data-airport>go to airport</button><button data-ticket>ticket+visa at passport control</button><button data-illegal>toggle no papers</button></div>
+        <div class="debug-row">Travel: ${Object.values(CITIES).map((c) => `<button data-fly="${c.id}" ${c.id === ctx.theme.id ? 'disabled' : ''}>fly to ${c.name}</button>`).join('')}<button data-visa>give visa</button><button data-airport>go to airport</button><button data-gpsair>GPS: airport</button><button data-gpsline>GPS 3D line on/off</button><button data-worldmap>world map</button><button data-ticket>ticket+visa at passport control</button><button data-illegal>toggle no papers</button></div>
         <div class="debug-row">India kit: <button data-world="mumbai">preview Mayanagri</button><button data-world="bengaluru">preview Udyana Nagara</button><button data-world="sasta">back to Sasta City</button>
           Spawn: <button data-spawn="auto">auto</button><button data-spawn="taxi">taxi</button><button data-spawn="scooter">scooter</button><button data-spawn="hatch">hatch</button><button data-spawn="bus">bus</button>
           <button data-animals>spawn animals</button><label><input type="checkbox" data-strays checked> strays</label><label><input type="checkbox" data-ambience checked> street ambience</label></div>
@@ -149,6 +149,12 @@ export class Debug {
       if (b.dataset.fly) this.queue(() => ctx.travel.debugFlyTo(b.dataset.fly as CityId));
       if (b.dataset.visa !== undefined) ctx.travel.debugGiveVisa();
       if (b.dataset.airport !== undefined) this.queue(() => ctx.travel.debugGotoAirport());
+      if (b.dataset.gpsair !== undefined) ctx.map.quickSet('airport');
+      if (b.dataset.gpsline !== undefined) ctx.gps.line3d = !ctx.gps.line3d;
+      if (b.dataset.worldmap !== undefined) {
+        ctx.map.setOpen(true);
+        ctx.map.setTab('world');
+      }
       if (b.dataset.ticket !== undefined) this.queue(() => ctx.travel.debugTicket());
       if (b.dataset.illegal !== undefined) ctx.travel.debugToggleIllegal();
       if (b.dataset.skids !== undefined) ctx.skids.clear();

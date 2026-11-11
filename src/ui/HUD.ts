@@ -8,6 +8,7 @@ import { escapeTime, MAX_STARS, searchRadius } from '../ai/wanted';
 import { MELEE } from '../combat/meleeLogic';
 import { formatMoney } from '../world/travelLogic';
 import { BREATH_MAX } from '../character/swimLogic';
+import { drawPlaneIcon } from './mapIcons';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent: HTMLElement, html = ''): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -109,6 +110,7 @@ export class HUD {
     this.minimap = el('canvas', 'hud-minimap', bl);
     this.minimap.width = this.minimap.height = 190;
     this.mm = this.minimap.getContext('2d')!;
+    el('div', 'hud-maphint', bl, '<kbd>M</kbd> Map &amp; GPS');
     this.health = el('div', 'hud-bar hud-health', bl);
     this.healthFill = el('div', 'fill', this.health);
     this.armorBar = el('div', 'hud-bar hud-armor', bl);
@@ -614,7 +616,10 @@ export class HUD {
       // landmarks (gun shop, army base, ...)
       for (const b of ctx.landmarkBlips ?? []) this.blip(g, b.x - p.x, b.z - p.z, zoom, b.color, 5);
       // airport + ferry terminal
-      if (ctx.travel) for (const b of ctx.travel.blips) this.blip(g, b.x - p.x, b.z - p.z, zoom, b.color, 6);
+      if (ctx.travel) for (const b of ctx.travel.blips) {
+        if (b.label === 'AIRPORT') drawPlaneIcon(g, b.x - p.x, b.z - p.z, 6.5 / zoom, '#ffffff', -rot, '#1b6fa8');
+        else this.blip(g, b.x - p.x, b.z - p.z, zoom, b.color, 6);
+      }
       // stunt park (pink)
       if (ctx.stuntPark?.enabled) this.blip(g, ctx.stuntPark.layout.blipX - p.x, ctx.stuntPark.layout.blipZ - p.z, zoom, '#ff3fb4', 6);
       // GPS route to the waypoint (purple), waypoint clamped to the minimap edge

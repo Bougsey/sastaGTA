@@ -68,6 +68,7 @@ import { Emergency } from './ai/Emergency';
 import { StreetRaces } from './missions/StreetRaces';
 import { PhotoMode } from './ui/PhotoMode';
 import { MapView } from './ui/MapView';
+import { Gps } from './gps/Gps';
 import { WeaponWheel } from './ui/WeaponWheel';
 import { ProgressSystem } from './progress/ProgressSystem';
 import { StuntSystem } from './vehicles/StuntSystem';
@@ -228,6 +229,7 @@ export class Game {
     if (ctx.theme.landmarks.militaryBase) ctx.militaryBase = new MilitaryBase(ctx);
     ctx.dialogue = new Dialogue(ctx, container);
     ctx.map = new MapView(ctx, container, () => ctx.hud.cityMap, 70);
+    ctx.gps = new Gps(ctx);
     ctx.photo = new PhotoMode(ctx, container);
     ctx.weaponWheel = new WeaponWheel(ctx, container);
     ctx.animals = new Animals(ctx);
@@ -690,6 +692,7 @@ export class Game {
     ctx.harbor.update(dt);
     ctx.stuntPark.update(dt);
     ctx.map.update(dt);
+    ctx.gps.update(dt);
     ctx.vehicles.update(dt);
     ctx.physics.step();
     ctx.vehicles.afterStep(dt);
@@ -743,6 +746,7 @@ export class Game {
     if (ctx.photo.open) ctx.photo.update(dt);
     else ctx.cameraRig.update(rdt);
     ctx.travel.render(rdt);
+    ctx.gps.render(rdt);
     ctx.player.renderPosition(_v);
     ctx.env.render(rdt, _v);
     ctx.city.update(rdt, ctx.time);
@@ -819,6 +823,7 @@ export class Game {
     c.gunShop?.dispose();
     c.militaryBase?.dispose();
     c.dialogue?.dispose();
+    c.gps.dispose();
     c.map.dispose();
     c.weaponWheel.dispose();
     c.photo.dispose();
