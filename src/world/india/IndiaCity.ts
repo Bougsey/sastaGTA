@@ -17,6 +17,7 @@ import { PACKED_STYLES } from './density';
 import { streetLife, type StreetSpot } from './streetLife';
 import { streetPropLayout, PROP_RADIUS } from '../propLayout';
 import { grimeTexture, disposeGrime } from './grime';
+import { daraviBuild, daraviSite, type DaraviSite } from './daravi';
 import { assignWorship, hillLayout, isIndianStyle, potholeLayout, seafrontLayout, type Hill, type Pothole } from './landmarks';
 
 /**
@@ -97,6 +98,9 @@ export class IndiaCity {
   readonly spots: StreetSpot[] = [];
   /** points on the overhead cables / pole tops (birds) */
   readonly wirePoints: { x: number; y: number; z: number }[] = [];
+  /** Daravi Street (Mayanagri only): where it is, and where its kids play */
+  daravi: DaraviSite | null = null;
+  readonly playSpots: { x: number; z: number }[] = [];
   /** debug-toggleable groups */
   private layers: Record<PieceLayer, THREE.Group> = { clutter: new THREE.Group(), wires: new THREE.Group() };
 
@@ -224,6 +228,17 @@ export class IndiaCity {
     const ctx = this.ctx;
     const L = ctx.layout;
     const th = ctx.theme;
+    // Daravi Street (Mayanagri): the settlement on the land north of the airport fence
+    this.daravi = daraviSite(L, th);
+    if (this.daravi) {
+      const dr = rampLayout(L), dg = garageLayout(L);
+      const d = daraviBuild(L, this.daravi, undefined, (x, z) => inRampCorridor(x, z, dr) || nearGarage(dg, x, z, 6));
+      this.addPieces(d.pieces, 500);
+      for (const s of d.spots) {
+        if (s.kind === 'play') this.playSpots.push({ x: s.x, z: s.z });
+        else this.spots.push({ kind: 'stall', x: s.x, z: s.z, yaw: 0 });
+      }
+    }
     // potholes: dark holes and lighter broken patches (decals, no colliders)
     this.potholes.push(...potholeLayout(L, th.potholes, th.seed));
     if (this.potholes.length) {

@@ -2,6 +2,7 @@ import { GUN_SHOP_NAME } from '../shop/gunShopLogic';
 import type { GameContext } from '../core/GameContext';
 import { districtAt, type DistrictId } from '../world/CityGen';
 import { cityFeatures, districtName } from '../world/themeHelpers';
+import { DARAVI_NAME, inDaravi } from '../world/india/daravi';
 import { airportLayout, ferryLayout } from '../world/airportLogic';
 import { escapeTime, MAX_STARS, searchRadius } from '../ai/wanted';
 import { MELEE } from '../combat/meleeLogic';
@@ -80,6 +81,8 @@ export class HUD {
   private hitTimer = 0;
   private damageFlash = 0;
   private lastDistrict: DistrictId | null = null;
+  /** Mayanagri: inside the Daravi Street settlement (its own name on the banner) */
+  private inDaravi = false;
   private districtTimer = 0;
   private fadeTimer = 0;
   private fadeHold = 0;
@@ -446,8 +449,14 @@ export class HUD {
     if (!ctx.interiors.inside) {
       const d = districtAt(ctx.layout, player.position.x, player.position.z);
       if (d !== this.lastDistrict) {
-        if (this.lastDistrict !== null) this.toast(districtName(ctx.theme, d), 'district');
+        if (this.lastDistrict !== null && !this.inDaravi) this.toast(districtName(ctx.theme, d), 'district');
         this.lastDistrict = d;
+      }
+      // Daravi Street has its own name (it straddles the airport land and the slum blocks)
+      const dv = inDaravi(ctx.city.india?.daravi ?? null, player.position.x, player.position.z);
+      if (dv !== this.inDaravi) {
+        this.inDaravi = dv;
+        this.toast(dv ? DARAVI_NAME : districtName(ctx.theme, d), 'district');
       }
     }
     this.districtTimer -= dt;
