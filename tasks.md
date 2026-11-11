@@ -278,20 +278,20 @@ Fixed: physics crash (the tank config spread an undefined base, NaN poisoned Rap
 Setup
 - [x] `uvx` installed (0.8.17); Blender is running with the MCP add-on listening on 127.0.0.1:9876.
 - [x] `blender` server added to `.mcp.json` (`uvx mcp-for-blender`, the renamed ahujasid/blender-mcp).
-- [ ] Restart Claude Code, approve the `blender` server, confirm its tools load (scene info, run code, export).
+- [x] Claude Code restarted; Blender 5.3 connected (add-on 1.8). Its asset libraries and AI generators are off, so models are built with bpy.
 - [ ] Optional, owner decides (paid, never without asking): Meshy MCP or Sloyd MCP for AI-generated models. Free route first.
 
 Pipeline to build (reusable; run it whenever new assets are requested)
-- [ ] Folders: `public/assets/{vehicles,buildings,characters,roads,vegetation,street_props,interiors,textures,environment}/`.
+- [~] Folders under `public/assets3d/` (not `public/assets/`: Vercel caches `/assets/` for a year). `vehicles/` exists; add the others as they get content.
 - [ ] `scripts/assets/`: fetch (Poly Haven + ambientCG APIs, CC0 only by default), optimise (glTF Transform: Meshopt/Draco, WebP/KTX2 textures, resize), validate (glTF Validator), LODs, thumbnails.
-- [ ] `public/assets/manifest.json`: id, file, triangle count, size, source URL, author, licence. CREDITS.md generated from it.
+- [x] `public/assets3d/manifest.json` (file, triangles, source, author, licence) + `CREDITS.md`; Blender sources in `assets-src/`.
 - [ ] Licence gate: CC0 / free-commercial only; Sketchfab and Fab models need a per-asset licence check and attribution; nothing unlicensed, no real brands.
-- [ ] Runtime loader: lazy GLB loading per district with the procedural mesh as fallback and LOD; keep the game chunk small and 60 fps (triangle and texture budgets per asset class).
+- [x] Runtime loader for vehicles (`src/vehicles/vehicleModels.ts`): GLB meshes named by role (body/upper/canopy/glass/trim/chrome/seat/head/tail), procedural fallback. Still to do: buildings/props loader, LODs; keep the game chunk small and 60 fps (triangle and texture budgets per asset class).
 - [ ] Consistent scale (1 unit = 1 m), +Z forward, origin on the ground, naming convention.
 - Rules: don't randomly replace existing assets, don't break game systems, no needlessly high-poly models, everything hosted locally.
 
 First asset batch (model in Blender via MCP, original designs)
-- [ ] Vehicles: auto-rickshaw, scooter, commuter motorbike, hatchback, city bus (Mumbai red, Bangalore blue/green), truck, Indian police jeep; then the US set.
+- [~] Vehicles: auto-rickshaw DONE (4,436 tris, 90 KB, live); scooter, commuter motorbike, hatchback, city bus (Mumbai red, Bangalore blue/green), truck, Indian police jeep; then the US set.
 - [ ] Characters: better pedestrian base meshes (male/female, a few body types) with the existing clothing variants.
 - [ ] Buildings: Indian shopfront row, chawl, apartment block, slum shack kit, temple, mosque, church; US storefront, brownstone, tower.
 - [ ] Street props: chai stall, pani puri cart, coconut stall, momo cart, electric pole with wires, garbage pile, bus stop, signboards.
