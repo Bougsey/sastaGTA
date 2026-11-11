@@ -259,7 +259,7 @@ export class Game {
     if (opts.arrival) game.placeArrival(opts.arrival);
     game.applyScenario(opts.scenario);
     window.addEventListener('resize', game.onResize);
-    if (import.meta.env.DEV) (window as unknown as { __game: Game }).__game = game;
+    if (import.meta.env.DEV || opts.debug) (window as unknown as { __game: Game }).__game = game;
     progress(1, 'Ready');
     return game;
   }

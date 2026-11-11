@@ -289,6 +289,8 @@ export class Vehicle {
       this.applyDamage(999, this.driver === 'player');
       return;
     }
+    // on the ground the roll speed can't outrun reality (blocked by a wall = not accelerating)
+    if (!s.airborne) s.speed = Math.min(s.speed, actual + 2.5);
     _plIn.throttle = c.throttle;
     _plIn.brake = c.brake;
     _plIn.steer = c.steer;
