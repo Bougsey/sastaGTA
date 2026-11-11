@@ -187,10 +187,10 @@ export class MilitaryBase {
       part(olive, 0, 0.55, 0, 2.6, 0.9, 6.2);
       part(olive, 0, 1.45, -0.3, 2.2, 0.8, 2.8);
       part(olive, 0, 1.75, 2.6, 0.22, 0.22, 3.4);
-      this.group.add(root);
-      const c = world.createCollider(R.ColliderDesc.cuboid(1.9, 1.1, 3.3).setTranslation(t.x, 1.1, t.z).setCollisionGroups(sg));
-      c.setRotation(_q.setFromAxisAngle(UP, t.yaw));
-      ctx.peds.obstacles.push({ x: t.x, z: t.z, w: 4, d: 4 });
+      void root;
+      void part;
+      // the tanks are real: steal one (kept topped up in update() like the trucks)
+      this.parked.push({ v: null, id: 'tank', ...t });
     }
     // helipad (painted circle) + drivable olive vehicles kept topped up in update()
     const padGeo = new THREE.CircleGeometry(6, 32).rotateX(-Math.PI / 2);

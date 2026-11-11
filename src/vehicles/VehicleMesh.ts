@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildPlaneMesh, buildTankMesh } from './SpecialMesh';
 import type { VehicleConfig } from './configs';
 import type { PartId } from './parts';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -578,6 +579,8 @@ function serviceMats() {
 }
 
 export function buildVehicleMesh(cfg: VehicleConfig, color: number): VehicleMeshParts {
+  if (cfg.plane) return buildPlaneMesh(cfg, color);
+  if (cfg.tank) return buildTankMesh(cfg, color);
   if (cfg.heli) return buildHeliMesh(cfg, color);
   if (cfg.boat) return buildBoatMesh(cfg, color);
   if (cfg.bike) return cfg.body.style === 'scooter' ? buildScooterMesh(cfg, color) : buildBikeMesh(cfg, color);

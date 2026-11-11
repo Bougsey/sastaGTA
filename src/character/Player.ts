@@ -47,6 +47,7 @@ function buildChute(): THREE.Group {
   return g;
 }
 
+const _shell = new THREE.Vector3();
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _move = new THREE.Vector3();
@@ -116,6 +117,7 @@ export class Player {
   private chuteOpenAt = -99;
   /** seconds pushing into something low while moving (auto-vault) */
   private blockedFor = 0;
+  private shellAt = -99;
   private underFor = 0;
   private stuckFor = 0;
   /** last spot you were walking freely (unstick target) */
@@ -553,7 +555,27 @@ export class Player {
     v.controls.handbrake = input.isHeld('handbrake');
     v.controls.stunt = input.isHeld('stunt');
     // helicopters: Space climbs, Shift descends; mouse flight (nose follows the camera), A/D strafe
-    v.controls.lift = v.cfg.heli ? (input.isHeld('handbrake') ? 1 : 0) - (input.isHeld('sprint') ? 1 : 0) : 0;
+    v.controls.lift = v.cfg.heli || v.cfg.plane ? (input.isHeld('handbrake') ? 1 : 0) - (input.isHeld('sprint') ? 1 : 0) : 0;
+    if (v.cfg.plane) v.controls.handbrake = false;
+    // tank: the turret follows the camera; fire = main gun (a shell every 2.2 s)
+    if (v.cfg.tank) {
+      const look = ctx.cameraRig.forwardYaw;
+      v.turretYaw = Math.atan2(Math.sin(look - v.yaw), Math.cos(look - v.yaw));
+      if (input.isHeld('fire') && ctx.time - this.shellAt > 2.2 && !ctx.paused) {
+        this.shellAt = ctx.time;
+        const dx = Math.sin(look), dz = Math.cos(look);
+        const oy = v.currPos.y + 1.3;
+        const ox = v.currPos.x + dx * 5.2, oz = v.currPos.z + dz * 5.2;
+        const hit = ctx.physics.castRay(ox, oy, oz, dx, -0.02, dz, 260, groups(G.ALL, G.STATIC | G.VEHICLE), undefined, v.body);
+        const d = hit < 0 ? 260 : hit;
+        _shell.set(ox + dx * d, Math.max(0.3, oy - 0.02 * d), oz + dz * d);
+        ctx.bus.emit('explosion', { position: _shell.clone(), radius: 8, damage: 160, byPlayer: true });
+        ctx.bus.emit('crime', { type: 'shotsFired', position: _shell });
+        ctx.audio.explosion(v.currPos);
+        ctx.cameraRig.shake(0.45);
+        v.body.applyImpulse({ x: -dx * v.cfg.mass * 0.9, y: 0, z: -dz * v.cfg.mass * 0.9 }, true);
+      }
+    }
     if (v.cfg.heli) {
       v.controls.strafe = input.steer;
       v.controls.steer = 0;
@@ -576,6 +598,11 @@ export class Player {
     if (input.consume('reload')) ctx.hud.toast(ctx.audio.radioNext(), 'info');
     let wantOut = input.consume('interact');
     // high up in a helicopter: the first F only warns (second F within 3 s jumps)
+    if (wantOut && v.cfg.plane && v.planeState.airborne && v.agl > 6 && ctx.time - this.jumpWarnAt > 3) {
+      this.jumpWarnAt = ctx.time;
+      ctx.hud.toast(`You're ${Math.round(v.agl)} m up! F again to bail out (Space opens your parachute)`, 'warn');
+      wantOut = false;
+    }
     if (wantOut && v.cfg.heli && v.agl > 6 && ctx.time - this.jumpWarnAt > 3) {
       this.jumpWarnAt = ctx.time;
       ctx.hud.toast(`You're ${Math.round(v.agl)} m up! F again to jump (Space opens your parachute), or L to auto-land`, 'warn');

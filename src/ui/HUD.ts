@@ -377,12 +377,22 @@ export class HUD {
     this.breathFill.style.width = `${Math.round(air * 100)}%`;
     this.breathEl.classList.toggle('low', air < 0.3);
     // controls card: shown for a few seconds when you get on (full list in Pause > Controls)
-    const kind = !v ? '' : v.cfg.heli ? (v.autoLand ? 'heli-auto' : 'heli') : v.cfg.bike ? 'bike' : '';
+    const kind = !v ? '' : v.cfg.plane ? 'plane' : v.cfg.tank ? 'tank' : v.cfg.heli ? (v.autoLand ? 'heli-auto' : 'heli') : v.cfg.bike ? 'bike' : '';
     if (kind !== this.vehHelpKind) {
       this.vehHelpKind = kind;
       this.vehHelpAt = ctx.time;
       this.vehHelp.style.display = kind ? '' : 'none';
-      if (kind.startsWith('heli')) {
+      if (kind === 'plane') {
+        this.vehHelp.innerHTML = `<b>AEROPLANE</b>
+          <span><kbd>W</kbd> throttle &middot; <kbd>S</kbd> brake / airbrake</span>
+          <span><kbd>Space</kbd> nose up (take off above 85 km/h) &middot; <kbd>Shift</kbd> nose down</span>
+          <span><kbd>A</kbd>/<kbd>D</kbd> bank and turn &middot; too slow = stall</span>
+          <span>Land gently, wings level. Fly out past the coast to leave the city &middot; <kbd>F</kbd> bail out</span>`;
+      } else if (kind === 'tank') {
+        this.vehHelp.innerHTML = `<b>TANK</b>
+          <span><kbd>Mouse</kbd> aims the turret &middot; <kbd>Left click</kbd> fires the main gun</span>
+          <span><kbd>W</kbd>/<kbd>S</kbd>/<kbd>A</kbd>/<kbd>D</kbd> drive: it crushes almost anything</span>`;
+      } else if (kind.startsWith('heli')) {
         this.vehHelp.innerHTML = `<b>HELICOPTER</b>${kind === 'heli-auto' ? '<em>AUTO-LANDING&hellip;</em>' : ''}
           <span><kbd>Mouse</kbd> turn (nose follows the camera)</span>
           <span><kbd>W</kbd>/<kbd>S</kbd> forward / back &middot; <kbd>A</kbd>/<kbd>D</kbd> slide</span>

@@ -34,6 +34,8 @@ const ENGINE_SIGN = 1;
 // Positive Rapier steering rotates the wheel about +Y (toward +X = left side), so right input = negative angle.
 const STEER_SIGN = -1;
 
+import { createPlaneState, isAirCrash, planeStep, planeVelocity, settle, touchdown, TOUCHDOWN_DAMAGE } from './planeLogic';
+const _plIn = { throttle: 0, brake: 0, steer: 0, lift: 0 };
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _q = new THREE.Quaternion();
@@ -101,6 +103,11 @@ export class Vehicle {
   private wasAfloat = false;
   private wakeTimer = 0;
   private rotorPhase = 0;
+  /** aeroplanes */
+  readonly planeState = createPlaneState();
+  private planeExpect = 0;
+  /** tanks: turret heading relative to the hull (rad) */
+  turretYaw = 0;
   /** signed forward speed, m/s */
   speed = 0;
   steerAngle = 0;
@@ -192,7 +199,7 @@ export class Vehicle {
       [cfg.wheelX, cfg.wheelRearZ],
       [-cfg.wheelX, cfg.wheelRearZ],
     ];
-    for (let i = 0; i < (cfg.heli || cfg.boat ? 0 : 4); i++) {
+    for (let i = 0; i < (cfg.heli || cfg.plane || cfg.boat ? 0 : 4); i++) {
       const [wx, wz] = wheelPos[i];
       this.ctrl.addWheel({ x: wx, y: cfg.wheelY, z: wz }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, cfg.suspensionRest, cfg.wheelRadius);
       this.ctrl.setWheelSuspensionStiffness(i, cfg.suspensionStiffness);
@@ -209,6 +216,11 @@ export class Vehicle {
       this.heliState.yaw = yaw;
       this.noPanels();
     }
+    if (cfg.plane) {
+      this.planeState.yaw = yaw;
+      this.noPanels();
+    }
+    if (cfg.tank) this.noPanels();
     if (cfg.bike) this.noPanels();
     if (cfg.boat) {
       this.boatState.yaw = yaw;
@@ -246,6 +258,68 @@ export class Vehicle {
   /** Helicopters have no breakable panels (their parts state is all "gone" so hits skip it). */
   private noPanels(): void {
     for (const id of PART_IDS) this.partState[id] = 0;
+  }
+
+  /** Arcade aeroplane: ground roll, take-off, banked turns, stall, landing (see planeLogic). */
+  private planeUpdate(dt: number): void {
+    const p = this.cfg.plane!;
+    const c = this.controls;
+    const s = this.planeState;
+    const lv = this.body.linvel();
+    this.prevVel.set(lv.x, lv.y, lv.z);
+    this.speed = s.speed;
+    this.wheelsInContact = 0;
+    this.drifting = false;
+    this.aglTimer -= dt;
+    if (this.aglTimer <= 0) {
+      this.aglTimer = 0.05;
+      const hit = this.ctx.physics.castRay(this.currPos.x, this.currPos.y, this.currPos.z, 0, -1, 0, 400, groups(G.ALL, G.STATIC | G.VEHICLE), undefined, this.body);
+      this.agl = hit < 0 ? 400 : Math.max(0, hit - this.cfg.halfExtents[1]);
+    }
+    const powered = !this.exploded && this.health > 0 && this.driver !== 'none';
+    this.rotor = THREE.MathUtils.clamp(this.rotor + (powered ? 0.8 : -0.3) * dt, 0, 1);
+    this.rotorPhase += this.rotor * dt * (18 + s.speed * 0.6);
+    if (this.exploded) {
+      this.body.setGravityScale(1, true);
+      return;
+    }
+    // flew into something: the airframe lost most of its speed in one step
+    const actual = Math.hypot(lv.x, lv.z);
+    if (s.airborne && isAirCrash(this.planeExpect, actual)) {
+      this.applyDamage(999, this.driver === 'player');
+      return;
+    }
+    _plIn.throttle = c.throttle;
+    _plIn.brake = c.brake;
+    _plIn.steer = c.steer;
+    _plIn.lift = c.lift;
+    planeStep(s, _plIn, dt, p, powered, enginePowerFactor(this.health));
+    planeVelocity(s, p, _v);
+    if (s.airborne) {
+      this.body.setGravityScale(0, true);
+      // wheels meet the ground
+      if (this.agl <= 0.15 && _v.y <= 0) {
+        const td = touchdown(s, -lv.y);
+        if (td === 'crash') {
+          this.applyDamage(999, this.driver === 'player');
+          return;
+        }
+        if (TOUCHDOWN_DAMAGE[td] > 0) this.applyDamage(TOUCHDOWN_DAMAGE[td], false);
+        settle(s);
+        _v.y = 0;
+      }
+      this.body.setLinvel({ x: _v.x, y: _v.y, z: _v.z }, true);
+      this.planeExpect = Math.hypot(_v.x, _v.z);
+    } else {
+      // rolling on the ground: gravity holds it down, the engine sets the roll speed
+      this.body.setGravityScale(1, true);
+      this.body.setLinvel({ x: _v.x, y: Math.min(lv.y, 0), z: _v.z }, true);
+      this.planeExpect = 0;
+    }
+    // nose up = negative rotation about X; bank right = positive about Z (right wing is -X)
+    _q.setFromEuler(_e.set(-s.pitch, s.yaw, s.roll, 'YXZ'));
+    this.body.setRotation({ x: _q.x, y: _q.y, z: _q.z, w: _q.w }, true);
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
   }
 
   /** Arcade helicopter: rotor spin-up, then the stick sets a target velocity (see heliLogic). */
@@ -365,6 +439,10 @@ export class Vehicle {
 
   /** Called every fixed step before world.step(). */
   fixedUpdate(dt: number): void {
+    if (this.cfg.plane) {
+      this.planeUpdate(dt);
+      return;
+    }
     if (this.cfg.heli) {
       this.flyUpdate(dt);
       return;
@@ -672,7 +750,7 @@ export class Vehicle {
     }
 
     // land vehicles that end up in the sea flood and sink
-    if (!this.cfg.boat && !this.cfg.heli && !this.flooded && this.currPos.y < WATER_Y + 0.1 && inSea(this.ctx.city.harbor, this.currPos.x, this.currPos.z)) this.flood();
+    if (!this.cfg.boat && !this.cfg.heli && !this.cfg.plane && !this.flooded && this.currPos.y < WATER_Y + 0.1 && inSea(this.ctx.city.harbor, this.currPos.x, this.currPos.z)) this.flood();
     if (this.cfg.boat) this.boatFx(dt);
 
     // cars: the body pitches and rolls on its springs from the accelerations it feels
@@ -708,7 +786,7 @@ export class Vehicle {
 
     // Auto-right an upside-down car the player is using
     _up.set(0, 1, 0).applyQuaternion(this.currQuat);
-    if (_up.y < 0.25 && Math.abs(this.speed) < 2 && !this.exploded && !this.flooded && !this.cfg.heli && !this.cfg.boat) {
+    if (_up.y < 0.25 && Math.abs(this.speed) < 2 && !this.exploded && !this.flooded && !this.cfg.heli && !this.cfg.plane && !this.cfg.tank && !this.cfg.boat) {
       this.upsideDownTime += dt;
       if (this.upsideDownTime > 2.5 && this.driver === 'player') {
         const yaw = this.yaw;
@@ -894,7 +972,7 @@ export class Vehicle {
 
   /** Spike strip: all four tyres burst (until repaired). Slower, less grip, pulls to one side. */
   puncture(): void {
-    if (this.flat || this.cfg.heli || this.cfg.boat) return;
+    if (this.flat || this.cfg.heli || this.cfg.plane || this.cfg.tank || this.cfg.boat) return;
     this.flat = true;
     this.flatSide = Math.random() < 0.5 ? -1 : 1;
     for (let i = 0; i < 4; i++) this.ctrl.setWheelFrictionSlip(i, this.cfg.frictionSlip * 0.5);
@@ -972,13 +1050,13 @@ export class Vehicle {
       for (const o of this.parts.lodMid) o.visible = lod === 0;
       for (const o of this.parts.lodFar) o.visible = lod < 2;
       // helicopters stay visible from far away (they're up in the sky)
-      root.visible = lod < 3 || !!this.cfg.heli;
+      root.visible = lod < 3 || !!this.cfg.heli || !!this.cfg.plane;
     }
 
     root.quaternion.slerpQuaternions(this.prevQuat, this.currQuat, alpha);
     const cfg = this.cfg;
     if (this.parts.rotor) {
-      this.parts.rotor.rotation.y = this.rotorPhase;
+      this.parts.rotor.rotation.y = this.cfg.tank ? this.turretYaw : this.rotorPhase;
       this.parts.tailRotor!.rotation.x = this.rotorPhase * 1.7;
     }
     const wmap = this.parts.wheelMap;

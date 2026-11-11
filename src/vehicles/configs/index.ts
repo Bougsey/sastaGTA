@@ -40,7 +40,7 @@ export interface VehicleConfig {
   drive: 'rear' | 'front' | 'all';
   toughness: number;
   /** body styling */
-  body: { color: number; cabinColor: number; cabinLength: number; cabinHeight: number; cabinOffsetZ: number; style: 'sedan' | 'sports' | 'super' | 'muscle' | 'truck' | 'police' | 'heli' | 'bike' | 'boat' | 'auto' | 'taxi' | 'hatch' | 'scooter' | 'bus';
+  body: { color: number; cabinColor: number; cabinLength: number; cabinHeight: number; cabinOffsetZ: number; style: 'sedan' | 'sports' | 'super' | 'muscle' | 'truck' | 'police' | 'heli' | 'bike' | 'boat' | 'auto' | 'taxi' | 'hatch' | 'scooter' | 'bus' | 'plane' | 'tank';
     /** India kit: the boxy white police SUV; the decal's script (Marathi or Kannada, + English) */
     jeep?: 'mr' | 'kn';
     /** India kit buses: livery + destination board script */
@@ -48,12 +48,32 @@ export interface VehicleConfig {
   };
   /** present = this is a helicopter (arcade flight model instead of wheels) */
   heli?: HeliConfig;
+  /** present = this is an aeroplane (arcade flight model, see planeLogic) */
+  plane?: PlaneConfig;
+  /** battle tank: turret follows the camera, fire = main gun */
+  tank?: boolean;
   /** motorbike: narrow physics base held upright, two visible wheels, leans into turns, throws its rider in a crash */
   bike?: boolean;
   /** present = this is a boat (floats on the harbor, arcade hull model, see harborLogic) */
   boat?: BoatConfig;
   /** emergency service vehicle (light bar, livery; dispatched by ai/Emergency) */
   service?: 'fire' | 'medical';
+}
+
+export interface PlaneConfig {
+  /** top airspeed (m/s) */
+  maxSpeed: number;
+  /** thrust and brake acceleration (m/s2) */
+  accel: number;
+  brake: number;
+  /** ground steering (rad/s) */
+  taxiTurn: number;
+  takeoffSpeed: number;
+  stallSpeed: number;
+  /** how fast the nose / bank follow the stick (1/s) and the turn rate at full bank (rad/s) */
+  pitchRate: number;
+  rollRate: number;
+  turnRate: number;
 }
 
 export interface HeliConfig {
@@ -189,6 +209,26 @@ VEHICLE_CONFIGS.policeHeli = {
   halfExtents: [1.05, 1.0, 2.3], maxSpeed: 40,
   body: { color: 0x14223a, cabinColor: 0x1b2a3a, cabinLength: 1.6, cabinHeight: 0.6, cabinOffsetZ: 0.9, style: 'heli' },
   heli: { maxSpeed: 40, climb: 10, yawRate: 1.8, response: 1.5, police: true },
+};
+
+// A light propeller plane parked at every airport (steal it and fly; original design)
+VEHICLE_CONFIGS.plane = {
+  ...heliBase,
+  id: 'plane', name: 'Kite 4 Skyhopper', mass: 1100, toughness: 1.1,
+  halfExtents: [0.75, 1.1, 3.6], maxSpeed: 62,
+  body: { color: 0xf4f2ea, cabinColor: 0x1b2a3a, cabinLength: 1.9, cabinHeight: 0.6, cabinOffsetZ: 1.0, style: 'plane' },
+  plane: { maxSpeed: 62, accel: 9, brake: 12, taxiTurn: 1.1, takeoffSpeed: 24, stallSpeed: 17, pitchRate: 2.2, rollRate: 2.6, turnRate: 0.75 },
+};
+// Battle tank (military base): slow, nearly indestructible, crushes traffic, main gun on fire
+VEHICLE_CONFIGS.tank = {
+  ...VEHICLE_CONFIGS.firetruck,
+  id: 'tank', name: 'Rhino MBT', service: undefined, tank: true,
+  halfExtents: [1.75, 0.8, 3.3], mass: 16000, comDrop: 0.6,
+  engineForce: 52000, reverseForce: 30000, brakeForce: 520, handbrakeForce: 600,
+  maxSpeed: 17, maxSteer: 0.6, steerRate: 2.2, steerSpeedFalloff: 0.2,
+  wheelRadius: 0.5, wheelX: 1.4, wheelFrontZ: 2.5, wheelRearZ: -2.5, wheelY: -0.45,
+  drive: 'all', toughness: 14,
+  body: { color: 0x4b5a3a, cabinColor: 0x1c1d1a, cabinLength: 1, cabinHeight: 0.5, cabinOffsetZ: 0, style: 'tank' },
 };
 
 // Emergency services (original liveries): a box ambulance and a ladder fire engine.

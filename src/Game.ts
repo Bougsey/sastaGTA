@@ -222,6 +222,11 @@ export class Game {
     ctx.stuntPark = new StuntPark(ctx);
     ctx.travel = new Travel(ctx);
     ctx.travel.onDepart = (to, how) => game.depart(to, how);
+    // a light plane on the apron of every airport: steal it and fly
+    if (ctx.travel.airport) {
+      const lp = ctx.travel.airport.lightPlane;
+      ctx.vehicles.spawn('plane', lp.x, lp.z, lp.yaw, 0xf4f2ea);
+    }
     ctx.emergency = new Emergency(ctx);
     ctx.races = new StreetRaces(ctx);
     // US-city content (gated by the theme) and talking peds

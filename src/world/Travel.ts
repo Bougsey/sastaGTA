@@ -352,6 +352,17 @@ export class Travel {
     if (this.cine || this.menuOpen) return;
     const p = ctx.player;
     if (p.mode === 'dead' || ctx.interiors.inside) return;
+    // flying a plane out past the edge of the map takes you to the next city
+    const fp = p.inVehicle ? p.vehicle : null;
+    if (fp && fp.cfg.plane && fp.planeState.airborne) {
+      const lim = ctx.layout.half + 320;
+      const px = fp.currPos.x, pz = fp.currPos.z;
+      if (Math.abs(px) > lim || pz < -lim || pz > ctx.city.harbor.maxZ + 160) {
+        const here = ctx.theme.id;
+        this.flyOut(here === 'sasta' ? 'mumbai' : here === 'bengaluru' ? 'mumbai' : px < 0 ? 'sasta' : 'bengaluru');
+        return;
+      }
+    }
     const x = p.position.x, z = p.position.z;
     const country = ctx.theme.country;
     const A = this.airport;
@@ -726,6 +737,18 @@ export class Travel {
     else this.state.illegal[c] = true;
     this.flagged = false;
     this.ctx.hud.toast(`Debug: no-papers status ${this.state.illegal[c] ? 'on' : 'off'}`, 'info');
+  }
+
+  /** Flew a (stolen) plane out of the city's airspace: you come down at the next city's airport. */
+  flyOut(to: CityId): void {
+    if (this.cine || to === this.ctx.theme.id) return;
+    this.closeMenu();
+    this.cine = { kind: 'flight', to, t: 0, length: 1, leaving: -1 };
+    this.ctx.input.enabled = false;
+    this.ctx.input.clearLatched();
+    this.overlay.querySelector('.cap')!.textContent = `Leaving ${this.ctx.theme.name} airspace: next stop ${CITIES[to].name}`;
+    this.overlay.classList.add('show');
+    this.leave();
   }
 
   /** Debug: skip payment and papers, fly now. */
