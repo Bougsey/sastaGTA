@@ -221,7 +221,7 @@ VEHICLE_CONFIGS.plane = {
 };
 // Battle tank (military base): slow, nearly indestructible, crushes traffic, main gun on fire
 VEHICLE_CONFIGS.tank = {
-  ...VEHICLE_CONFIGS.firetruck,
+  ...VEHICLE_CONFIGS.truck,
   id: 'tank', name: 'Rhino MBT', service: undefined, tank: true,
   halfExtents: [1.75, 0.8, 3.3], mass: 16000, comDrop: 0.6,
   engineForce: 52000, reverseForce: 30000, brakeForce: 520, handbrakeForce: 600,

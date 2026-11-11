@@ -191,6 +191,8 @@ export class Vehicle {
       .setCollisionGroups(groups(G.VEHICLE, G.ALL));
     this.collider = world.createCollider(colDesc, this.body);
     ctx.physics.owners.set(this.collider.handle, this);
+    // planes roll on their belly box: no ground friction, the flight model sets the speed
+    if (cfg.plane) this.collider.setFriction(0);
 
     this.ctrl = world.createVehicleController(this.body);
     const wheelPos: [number, number][] = [

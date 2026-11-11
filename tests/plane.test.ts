@@ -44,3 +44,20 @@ describe('light plane', () => {
     expect(t.maxSpeed).toBeLessThan(VEHICLE_CONFIGS.sedan.maxSpeed);
   });
 });
+
+describe('every vehicle config is complete', () => {
+  it('has finite physics numbers (a missing field poisons the physics engine with NaN)', () => {
+    const keys = ['mass', 'comDrop', 'engineForce', 'reverseForce', 'brakeForce', 'handbrakeForce', 'maxSpeed', 'maxSteer', 'steerSpeedFalloff', 'steerRate',
+      'wheelRadius', 'wheelWidth', 'wheelX', 'wheelFrontZ', 'wheelRearZ', 'wheelY', 'suspensionRest', 'suspensionStiffness', 'suspensionCompression',
+      'suspensionRelaxation', 'maxSuspensionTravel', 'frictionSlip', 'sideFriction', 'toughness'] as const;
+    for (const [id, c] of Object.entries(VEHICLE_CONFIGS)) {
+      const bare = !!c.heli || !!c.plane || !!c.boat; // no wheels: suspension fields unused
+      for (const k of keys) {
+        const v = (c as unknown as Record<string, unknown>)[k];
+        if (bare && v === undefined) continue;
+        expect(Number.isFinite(v), `${id}.${k}`).toBe(true);
+      }
+      for (const h of c.halfExtents) expect(Number.isFinite(h), `${id}.halfExtents`).toBe(true);
+    }
+  });
+});
