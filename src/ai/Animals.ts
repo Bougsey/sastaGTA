@@ -1,3 +1,4 @@
+import { animalModel } from '../vehicles/vehicleModels';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameContext } from '../core/GameContext';
@@ -90,6 +91,16 @@ function bodyDefs(kind: Species): PartDef[] {
       { geo: box(0.012, 0.012, 0.22, 0, 0, -0.11), x: 0, y: 0.05, z: -0.09, tail: true },
     ];
     case 'cow': {
+      // the Blender-made cow (public/assets3d/animals/cow.glb), when it has loaded
+      const cm = animalModel('cow');
+      if (cm && cm.get('body') && cm.get('head') && cm.get('leg') && cm.get('tail')) {
+        return [
+          { geo: cm.get('body')!, x: 0, y: 1.12, z: 0 },
+          { geo: cm.get('head')!, x: 0, y: 1.46, z: 0.96 },
+          ...[[0.2, 0.6], [-0.2, 0.6], [0.2, -0.64], [-0.2, -0.64]].map(([x, z]) => ({ geo: cm.get('leg')!, x, y: 0.86, z, leg: true })),
+          { geo: cm.get('tail')!, x: 0, y: 1.42, z: -0.86, tail: true },
+        ];
+      }
       // An Indian street cow (zebu): deep body with black-and-white patches (vertex colours,
       // tinted by the instance colour), a hump over the shoulders, a dewlap, a long narrow face
       // with a pale muzzle, horns curving up and out, floppy ears, thin legs with dark hooves,

@@ -1,5 +1,20 @@
 {
   "vehicles": {
-    "auto": { "file": "assets3d/vehicles/auto.glb", "triangles": 4436, "source": "Original model, built in Blender for this game (assets-src/auto.blend)", "author": "Sasta City project", "licence": "Project-owned" }
+    "auto": {
+      "file": "assets3d/vehicles/auto.glb",
+      "triangles": 4436,
+      "source": "Original model, built in Blender for this game (assets-src/auto.blend)",
+      "author": "Sasta City project",
+      "licence": "Project-owned"
+    }
+  },
+  "animals": {
+    "cow": {
+      "file": "assets3d/animals/cow.glb",
+      "triangles": 3700,
+      "source": "Original model, built in Blender for this game (assets-src/cow.blend)",
+      "author": "Sasta City project",
+      "licence": "Project-owned"
+    }
   }
 }
