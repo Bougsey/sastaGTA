@@ -43,6 +43,7 @@ export class CameraRig {
   private recoilPitch = 0;
   private recoilYaw = 0;
   private chaseYaw = 0;
+  private reverseT = 0;
   private collideDist = 99;
   private time = 0;
   /** camera views, cycled with V / R3: vehicle 0 near chase, 1 far chase, 2 hood, 3 first person; on foot 0 shoulder, 1 far, 2 first person */
@@ -205,11 +206,14 @@ export class CameraRig {
       if (v) {
         // Chase yaw follows the car heading with lag; mouse can look around, auto-recenters
         const carYaw = Math.atan2(v.parts.root.matrixWorld.elements[8], v.parts.root.matrixWorld.elements[10]);
-        const reversing = v.speed < -2 && !v.cfg.heli;
+        // look backwards only after a steady second of real reversing (a hard stop, a spin or
+        // a slide rolling backwards for a moment must not swing the view around)
+        this.reverseT = v.speed < -2.5 && !v.cfg.heli && !v.cfg.bike ? this.reverseT + dt : 0;
+        const reversing = this.reverseT > 1;
         const targetYaw = carYaw + (reversing ? Math.PI : 0);
         let d = targetYaw - this.chaseYaw;
         d = Math.atan2(Math.sin(d), Math.cos(d));
-        this.chaseYaw += d * Math.min(1, dt * 4.5);
+        this.chaseYaw += d * Math.min(1, dt * (reversing ? 2.5 : 4.5));
         if (v.cfg.heli) {
           // mouse flight: the mouse sets an absolute heading (no recentring) that the
           // helicopter turns to face; the camera hangs behind that heading
@@ -269,7 +273,7 @@ export class CameraRig {
           _look.copy(_target).addScaledVector(_dir, 4);
           _m.lookAt(cam.position, _look, UP);
           cam.quaternion.setFromRotationMatrix(_m);
-          fov = s.fov + Math.min(14, speed * 0.28) + (v.boost ? 9 : 0);
+          fov = s.fov + Math.min(8, speed * 0.16) + (v.boost ? 6 : 0);
         } else {
           // hood cam: just above the windscreen, looking where the car points (plus free look)
           const [, hy, hz] = v.cfg.halfExtents;
@@ -306,7 +310,8 @@ export class CameraRig {
     }
 
     if (Math.abs(cam.fov - fov) > 0.01) {
-      cam.fov += (fov - cam.fov) * Math.min(1, dt * 10);
+      // vehicles: ease the zoom so braking doesn't snap the view
+      cam.fov += (fov - cam.fov) * Math.min(1, dt * (this.mode === 'vehicle' ? 2.5 : 10));
       cam.updateProjectionMatrix();
     }
   }
