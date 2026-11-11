@@ -1,0 +1,19 @@
+/* Property menu (world/Properties.ts): sleep / save + the garage slot list */
+.prop-menu { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto; display: none; z-index: 30; background: var(--panel); border: 1px solid rgba(59, 255, 154, 0.5); border-radius: 6px; padding: 16px 18px; }
+.prop-menu.show { display: block; }
+.prop-menu h2 { margin: 0; font-size: 26px; letter-spacing: 0.06em; text-transform: uppercase; color: #f2efe6; }
+.prop-sub { margin: 2px 0 12px; color: var(--muted); font-size: 16px; min-height: 1.2em; }
+.prop-menu h3 { margin: 12px 0 4px; font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; color: #3bff9a; }
+.prop-actions, .prop-slots { display: flex; flex-direction: column; gap: 4px; }
+.prop-menu button { padding: 6px 10px; background: rgba(255, 255, 255, 0.06); border: 1px solid transparent; border-radius: 4px; color: var(--text); font: 600 16px var(--font); text-align: left; cursor: pointer; }
+.prop-menu button:hover { border-color: rgba(59, 255, 154, 0.7); }
+.prop-menu button:disabled { opacity: 0.45; cursor: default; }
+.prop-slot { display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: rgba(255, 255, 255, 0.04); border-radius: 4px; }
+.prop-slot span { flex: 1; }
+.prop-slot span i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.prop-slot button { padding: 3px 8px; font-size: 14px; }
+.prop-close { margin-top: 12px; width: 100%; text-align: center !important; }
+.cheat-badge { display: inline-block; margin-left: 10px; padding: 1px 6px; border-radius: 3px; background: #b3261e; color: #fff; font-size: 12px; letter-spacing: 0.08em; vertical-align: middle; }
+.cheat-list td:first-child { font-family: monospace; font-weight: 700; color: #ffd23e; }
+.cheat-entry { display: flex; gap: 6px; margin: 8px 0; }
+.cheat-entry input { flex: 1; padding: 6px 8px; font: 600 16px monospace; text-transform: uppercase; background: rgba(0, 0, 0, 0.35); color: var(--text); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 4px; }

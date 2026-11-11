@@ -7,7 +7,7 @@
 export type Action =
   | 'forward' | 'back' | 'left' | 'right'
   | 'sprint' | 'jump' | 'interact' | 'fire' | 'aim' | 'reload'
-  | 'weapon0' | 'weapon1' | 'weapon2' | 'weapon3' | 'weapon4' | 'weapon5' | 'nextWeapon' | 'prevWeapon' | 'map' | 'weaponWheel' | 'handbrake' | 'horn' | 'pause' | 'debug' | 'camera' | 'photo' | 'stunt' | 'autoLand' | 'talk';
+  | 'weapon0' | 'weapon1' | 'weapon2' | 'weapon3' | 'weapon4' | 'weapon5' | 'nextWeapon' | 'prevWeapon' | 'map' | 'weaponWheel' | 'handbrake' | 'horn' | 'pause' | 'debug' | 'camera' | 'photo' | 'stunt' | 'autoLand' | 'talk' | 'job';
 
 const KEYMAP: Record<string, Action> = {
   KeyW: 'forward', ArrowUp: 'forward',
@@ -30,6 +30,7 @@ const KEYMAP: Record<string, Action> = {
   ControlLeft: 'stunt',
   KeyL: 'autoLand',
   KeyT: 'talk',
+  KeyJ: 'job',
   Numpad5: 'stunt',
   Tab: 'weaponWheel',
 };
@@ -47,6 +48,8 @@ export class Input {
   /** analog values from gamepad, merged with keyboard in the getters */
   private pad = { moveX: 0, moveY: 0, lookX: 0, lookY: 0, throttle: 0, brake: 0, fire: false, aim: false, handbrake: false, sprint: false };
   gamepadConnected = false;
+  /** every fresh key press while input is enabled, mapped or not (the cheat-code buffer) */
+  onRawKey: ((code: string) => void) | null = null;
   pointerLocked = false;
   enabled = true;
 
@@ -168,6 +171,7 @@ export class Input {
 
   // ---------- DOM handlers ----------
   private onKeyDown = (e: KeyboardEvent) => {
+    if (this.enabled && !e.repeat) this.onRawKey?.(e.code);
     const a = KEYMAP[e.code];
     if (!a) return;
     if (a !== 'pause' && !this.enabled) return;

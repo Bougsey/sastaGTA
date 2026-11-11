@@ -437,6 +437,8 @@ export class HUD {
     if (ms.prompt) prompt = ms.prompt;
     if (ctx.races.prompt) prompt = ctx.races.prompt;
     if (ctx.travel?.prompt) prompt = ctx.travel.prompt;
+    if (ctx.properties?.prompt) prompt = ctx.properties.prompt;
+    if (ctx.sideJobs?.prompt && !prompt) prompt = ctx.sideJobs.prompt;
     this.prompt.innerHTML = prompt;
     this.prompt.style.opacity = prompt ? '1' : '0';
 

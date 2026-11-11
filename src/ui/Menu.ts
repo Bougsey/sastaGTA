@@ -1,4 +1,5 @@
 import type { Settings } from '../core/Settings';
+import { CHEATS } from '../core/cheatLogic';
 
 export interface MenuCallbacks {
   resume(): void;
@@ -18,6 +19,10 @@ export interface MenuCallbacks {
   renderJobs(panel: HTMLElement): void;
   /** fills the World tab (cities, visas, how to travel) */
   renderWorld?(panel: HTMLElement): void;
+  /** fills the Cheats tab (entry box + code list) */
+  renderCheats?(panel: HTMLElement): void;
+  /** this save has used a cheat (badge next to "Paused") */
+  cheated?(): boolean;
 }
 
 const CONTROLS: [string, string][] = [
@@ -42,6 +47,7 @@ const CONTROLS: [string, string][] = [
   ['Bike: wheelie (hold, balance with W / S) · in the air: flips / spins', 'X  ·  W S / A D'],
   ['Parachute (while falling from height)', 'Space'],
   ['Horn', 'H'],
+  ['Side job (in a taxi / auto / cab, or on a scooter / bike): start · stop', 'J'],
   ['Talk to someone nearby (on foot) · close the chat', 'T  ·  Esc'],
   ['Radio station (in a car)', 'R'],
   ['Pause', 'Esc / P  ·  Start'],
@@ -55,6 +61,8 @@ const HELP: [string, string][] = [
   ['Losing the cops', 'Police only chase you while they can see you. Once they lose sight of you they search the red zone on the minimap (where they last saw you). Leave that zone and the stars drop twice as fast.'],
   ['Switching rides', 'Police look for the car they last saw you in. Swap cars (or get out and walk) while nobody is watching and they keep hunting the old one. Up close, or after a long look, they still recognise you. The helicopter’s searchlight follows you no matter what you drive, so break line of sight: get under cover, go indoors, or outrun the spot.'],
   ['Your garage', 'The blue bay outside your safehouse (blue on the map) is your garage: stop any car or bike on it to keep it. It waits there whenever you come back.'],
+  ['Buying property', 'Yellow FOR SALE blips are homes you can buy: walk to the ring by the door and press F. Each needs a level and the cash. Once it’s yours (green blip) it’s a save point (F at the door: sleep 8 h, save), and you wake up at your nearest home after a death.'],
+  ['Garages, helipads, docks', 'Owned homes have slots: drive a car or bike onto the blue pad by the kerb, land a helicopter on the penthouse roof pad, or stop a boat in the dock ring off the seawall to store it (repaired, paint kept). Stored vehicles wait in their slot whenever you come home. F at the door opens the garage list: take one out, release it, or swap it for whatever is on the pad.'],
   ['Spray & Go', 'Drive into a Spray & Go garage (green on the map) while the cops can’t see you: new paint, full repair, and the wanted level is gone. $150 plus $100 per star.'],
   ['Jobs & story arcs', 'Orange beacons are jobs. They come in three stories (Street Cred, Harbor Business, Loud Money): finishing one job unlocks the next, and finishing a whole story pays a bonus. Finish all three to unlock The Big Score. The Jobs tab here lists everything and can set a waypoint to any open job.'],
   ['Emergency services', 'Explosions, burning cars and people down get a 911 call: a fire engine or an ambulance drives over with lights and sirens. Firefighters hose down burning cars and wrecks, paramedics get people back on their feet, and patch you up if you’re hurt and standing close. You can steal either one (it’s a crime).'],
@@ -71,10 +79,12 @@ const HELP: [string, string][] = [
   ['Melee', 'Press 0 for fists or 4 for the knife. Left click attacks: keep tapping for a jab, cross and a hook that knocks people down; the knife slashes hard. Hold right click to block punches. Some people will fight back, and hitting anyone (cops especially) is a crime.'],
   ['Weapons', 'Hold Tab for the weapon wheel (or use 1/2/3, 4 for the knife, 0 for fists, Q, the mouse wheel). Downed cops and armed people drop their guns: walk over them to grab them. Hold right mouse in a car to aim out of the window.'],
   ['XP, coins and secrets', 'Drifts, jumps, escapes, jobs and wrecks give XP. Each level pays coins for the Shop. There are 12 secret achievements and 10 hidden coin stashes: corners of the map, mid-air over the big jumps, and one on the tallest roof in town.'],
+  ['Side jobs (steady money)', 'Get in the right ride and press J to go on duty. Sasta City: taxi fares in a cab or sedan, pizza delivery on a bike or scooter. Mayanagri: auto-rickshaw fares and dabba delivery on a scooter. Udyana Nagara: app-cab rides in a hatch, sedan or cab, food delivery on a scooter. Follow the GPS to the yellow beam, stop to pick up, then stop at the green beam. Fast trips earn tips, trips in a row build a streak bonus (every 5th pays extra), and pay grows with your level. Crashing with a passenger cuts the fare; late deliveries pay half. J again goes off duty.'],
+  ['Cheat codes', `Type a code during play, no pause needed (movement keys keep working): ${CHEATS.map((c) => `<b>${c.code}</b> ${c.desc.toLowerCase()}`).join(' · ')}. Or enter one in the Cheats tab. Any cheat marks the save as cheated; cheats never give coins or the Sasta Pass.`],
   ['Jobs', 'Orange markers start jobs: races, deliveries, an insurance scam and a heat challenge. Cash rewards, with a bonus for being quick.'],
 ];
 
-type Tab = 'main' | 'jobs' | 'progress' | 'world' | 'help' | 'shop' | 'settings' | 'controls' | 'profile';
+type Tab = 'main' | 'jobs' | 'progress' | 'world' | 'help' | 'shop' | 'settings' | 'controls' | 'profile' | 'cheats';
 
 /** Pause menu with Settings and Controls tabs. */
 export class Menu {
@@ -97,6 +107,7 @@ export class Menu {
           <button data-tab="shop">Shop</button>
           <button data-tab="settings">Settings</button>
           <button data-tab="controls">Controls</button>
+          ${cb.renderCheats ? '<button data-tab="cheats">Cheats</button>' : ''}
           ${cb.renderProfile ? '<button data-tab="profile">Profile</button>' : ''}
         </nav>
         <div class="menu-panel"></div>
@@ -122,7 +133,14 @@ export class Menu {
     if (o) {
       this.root.querySelectorAll('nav button').forEach((x, i) => x.classList.toggle('active', i === 0));
       this.show('main');
+      this.root.querySelector('h2')!.innerHTML = `Paused${this.cb.cheated?.() ? ' <span class="cheat-badge">CHEATED</span>' : ''}`;
     }
+  }
+
+  /** Switch to a tab (e.g. the DEVBUG cheat opens Cheats). */
+  showTab(tab: Tab): void {
+    this.root.querySelectorAll<HTMLButtonElement>('nav button').forEach((x) => x.classList.toggle('active', x.dataset.tab === tab));
+    this.show(tab);
   }
 
   private flash(msg: string): void {
@@ -147,6 +165,10 @@ export class Menu {
     }
     if (tab === 'jobs') {
       this.cb.renderJobs(this.panel);
+      return;
+    }
+    if (tab === 'cheats' && this.cb.renderCheats) {
+      this.cb.renderCheats(this.panel);
       return;
     }
     if (tab === 'help') {
@@ -254,7 +276,8 @@ export class Menu {
         this.cb.settingsChanged(s, prevQuality !== s.qualityMode);
       });
     } else {
-      this.panel.innerHTML = `<table class="menu-controls">${CONTROLS.map(([a, k]) => `<tr><td>${a}</td><td>${k}</td></tr>`).join('')}</table>`;
+      const cheats = CHEATS.map((c) => `<tr><td>Cheat: ${c.desc}</td><td>${c.code}</td></tr>`).join('');
+      this.panel.innerHTML = `<table class="menu-controls">${CONTROLS.map(([a, k]) => `<tr><td>${a}</td><td>${k}</td></tr>`).join('')}<tr><td colspan="2"><b>Cheat codes</b>: type them during play (no pause), or use the Cheats tab. Using any marks the save as cheated.</td></tr>${cheats}</table>`;
     }
   }
 

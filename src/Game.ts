@@ -46,6 +46,9 @@ import { Respray } from './world/Respray';
 import { Helipads } from './world/Helipads';
 import { StreetProps } from './world/StreetProps';
 import { Garage } from './world/Garage';
+import { Properties } from './world/Properties';
+import { Cheats } from './core/Cheats';
+import { SideJobs } from './missions/SideJobs';
 import { HarborSystem } from './world/HarborSystem';
 import { cityTheme, type CityId } from './world/theme';
 import { layoutParams } from './world/themeHelpers';
@@ -204,6 +207,9 @@ export class Game {
     ctx.progress = new ProgressSystem(ctx, container);
     ctx.helipads = new Helipads(ctx);
     ctx.garage = new Garage(ctx);
+    ctx.properties = new Properties(ctx, container);
+    ctx.cheats = new Cheats(ctx);
+    ctx.sideJobs = new SideJobs(ctx, container);
     ctx.harbor = new HarborSystem(ctx);
     ctx.stuntPark = new StuntPark(ctx);
     ctx.travel = new Travel(ctx);
@@ -285,12 +291,19 @@ export class Game {
       renderProgress: (panel) => ctx.progress.renderInto(panel),
       renderJobs: (panel) => ctx.missions.renderInto(panel),
       renderWorld: (panel) => ctx.travel.renderWorldInto(panel),
+      renderCheats: (panel) => ctx.cheats.renderInto(panel),
+      cheated: () => ctx.cheats.cheated,
       settingsChanged: (s) => {
         saveSettings(s);
         ctx.audio.setVolume(s.volume);
       },
     });
     ctx.interiors.onSave = () => this.save();
+    ctx.properties.onSave = () => this.save();
+    ctx.cheats.onOpenMenu = () => {
+      this.setPaused(true);
+      this.menu.showTab('cheats');
+    };
     // coin packs bought online land in the save
     if (ctx.online) {
       const claim = () => {
@@ -368,7 +381,7 @@ export class Game {
       return;
     }
     const t = this.ctx.travel;
-    if (!document.pointerLockElement && this.running && !this.ctx.paused && !this.ctx.map.open && !this.ctx.chat.open && !this.ctx.gunShop?.counterOpen && !t.menuOpen && !t.cinematicActive && this.ctx.player.mode !== 'dead') this.setPaused(true);
+    if (!document.pointerLockElement && this.running && !this.ctx.paused && !this.ctx.map.open && !this.ctx.chat.open && !this.ctx.gunShop?.counterOpen && !this.ctx.properties.menuOpen && !t.menuOpen && !t.cinematicActive && this.ctx.player.mode !== 'dead') this.setPaused(true);
   };
   private onVisibility = () => {
     if (document.hidden && this.running && !this.ctx.paused) this.setPaused(true);
@@ -447,6 +460,8 @@ export class Game {
       daily: JSON.parse(JSON.stringify(ctx.progress.daily)),
       city: ctx.theme.id,
       travel: ctx.travel.serialize(),
+      properties: ctx.properties.serialize(),
+      cheated: ctx.cheats.serialize(),
     };
   }
 
@@ -486,6 +501,8 @@ export class Game {
     ctx.shop.load(s.shop);
     ctx.progress.load(s.progress);
     ctx.garage.load(s.garage);
+    ctx.properties.load(s.properties);
+    ctx.cheats.load(s.cheated);
     ctx.stuntPark.load(s.stuntJumps);
     ctx.travel.load(s.travel);
     ctx.progress.loadDaily(s.daily);
@@ -553,7 +570,10 @@ export class Game {
         }
         const n = L.nodes[best];
         ctx.interiors.reset();
-        ctx.player.respawn(n.x + L.roadWidth / 2 + 1.5, n.z + L.roadWidth / 2 + 1.5);
+        // own a home? wake up at the nearest one instead
+        const home = ctx.properties.respawnPoint(ctx.player.position.x, ctx.player.position.z);
+        if (home) ctx.player.respawn(home.x, home.z);
+        else ctx.player.respawn(n.x + L.roadWidth / 2 + 1.5, n.z + L.roadWidth / 2 + 1.5);
         clearWanted(ctx.wanted);
         if (!keep) {
           ctx.combat.states.pistol = createWeaponState(WEAPONS.pistol, 24);
@@ -631,6 +651,10 @@ export class Game {
     ctx.chat.update(dt);
     ctx.missions.update(dt);
     ctx.races.update(dt);
+    // property doors consume F before the player does
+    ctx.properties.update(dt);
+    ctx.cheats.update(dt);
+    ctx.sideJobs.update(dt);
     ctx.player.update(dt);
     ctx.combat.update(dt);
     ctx.traffic.update(dt);
@@ -718,6 +742,8 @@ export class Game {
     ctx.breakables.render(rdt);
     ctx.streetProps.render(rdt);
     ctx.garage.render(rdt);
+    ctx.properties.render(rdt);
+    ctx.sideJobs.render(rdt);
     ctx.respray.render(rdt);
     ctx.police.render();
     ctx.shop.render(rdt);
@@ -759,6 +785,9 @@ export class Game {
     c.respray.dispose();
     c.helipads.dispose();
     c.garage.dispose();
+    c.properties.dispose();
+    c.cheats.dispose();
+    c.sideJobs.dispose();
     c.harbor.dispose();
     c.stuntPark.dispose();
     c.travel.dispose();
