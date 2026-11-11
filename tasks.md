@@ -258,3 +258,14 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done (verified: typecheck + tes
 - [ ] Motorbike (lean model)
 - [ ] Mid-distance cheap ped LOD rig
 - [ ] Re-verify everything once the user's `.glb` model lands (gun attach, clip mapping, ped perf at 90 m)
+
+## Batch 19-21 (Nov 10-11, 2026): three cities, online, India realism
+Done and deployed: travel between Sasta City / Mayanagri / Udyana Nagara (airports, ferry, visas, world map tab, GPS line), India content + realism passes 1-9 (packed lots, stalls, garbage, Daravi Street, narrow roads, traffic rules, crowds, road events, cows, police jeeps, buses), online (accounts, cloud saves, ads, Razorpay, AI chat; dormant until env vars are set), houses + garage storage + cheat codes + side jobs, bike fixes (no lowside, bumps aren't jumps), ledge climb + auto-vault + unstick, swimming/diving/air, parachute fixes, chase camera, daytime bloom/exposure, shootable crowd + animals, NPC text-to-speech, asset tiers + title-screen prefetch.
+
+Backlog (owner requests not started or unfinished):
+- Agents interrupted by the weekly limit (resume after Nov 15): `worktree-agent-a21ef57d30c5c3924` (stealable plane, bigger military base, clubs/pubs; uncommitted work in its worktree) and `worktree-agent-ad73350d738f7e24c` (eat/drink, hunger/energy + clinics, road types, non-grid Indian layouts, rentals + ride as passenger, animal death polish, enterable places of worship).
+- Steal a tank and a military chopper from the base; more traffic on the roads; airliner doors you can open.
+- Somewhere to land when flying out of the city (or turn the edge into travel).
+- Different coast/islands per city (not square); people inside parks and temples, kids playing.
+- Better character and vehicle models; police behaviour pass.
+- Play-test in a browser: jobs (J), property purchase flow, India traffic at junctions, voices.
