@@ -35,6 +35,7 @@ import { SaveSystem, SAVE_VERSION, type SaveData } from './save/SaveSystem';
 import { explosionDamage } from './vehicles/damage';
 import type { Vehicle } from './vehicles/Vehicle';
 import { preloadCharacterModel } from './character/CharacterAssets';
+import { preloadVehicleModels } from './vehicles/vehicleModels';
 import { MissionManager } from './missions/MissionManager';
 import { Pickups } from './world/Pickups';
 import { Ramps } from './world/Ramps';
@@ -198,6 +199,7 @@ export class Game {
     ctx.breakables = new Breakables(ctx);
     progress(0.82, 'Loading characters');
     await preloadCharacterModel();
+    await preloadVehicleModels();
     progress(0.85, 'Spawning citizens');
     ctx.cameraRig = new CameraRig(ctx);
     ctx.vehicles = new VehicleManager(ctx);

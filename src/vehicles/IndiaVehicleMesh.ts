@@ -6,6 +6,7 @@ import type { VehicleMeshParts } from './VehicleMesh';
 import { vehicleShared } from './VehicleMesh';
 import { autoScheme, BUS_BOARDS, busBoardLang, busScheme, LIVERY, POLICE_DECAL, POLICE_JEEP } from './liveries';
 import type { BodyProfile } from './bodyShape';
+import { vehicleModel, type VehicleModel } from './vehicleModels';
 import { loadSignFonts } from '../world/signs/SignAtlas';
 
 /**
@@ -146,7 +147,66 @@ function seatedFigure(parent: THREE.Object3D, seatY: number, seatZ: number, hand
  * canopy on thin pillars, open sides, a bench seat for three, handlebar steering and a driver.
  * The physics base has four raycast wheels; the single front wheel follows raycast 0.
  */
+/** The auto-rickshaw from its Blender model (public/assets3d/vehicles/auto.glb). */
+function buildAutoFromModel(cfg: VehicleConfig, color: number, model: VehicleModel): VehicleMeshParts {
+  const s = vehicleShared();
+  const scheme = autoScheme(color);
+  const root = new THREE.Group();
+  root.name = `vehicle-${cfg.id}`;
+  const sprung = new THREE.Group();
+  sprung.name = 'sprung';
+  root.add(sprung);
+  const add = adder(sprung);
+  const lodMid: THREE.Object3D[] = [];
+  const lodFar: THREE.Object3D[] = [];
+  const G = -(cfg.suspensionRest + cfg.wheelRadius - cfg.wheelY); // ground level (local); the model's origin is on the ground
+  // dentable painted body (its own geometry per vehicle), baked to chassis space
+  const key = `${cfg.id}-glb`;
+  let bodyGeo = s.bodyGeos.get(key);
+  if (!bodyGeo) {
+    bodyGeo = model.get('body')!.clone().translate(0, G, 0);
+    s.bodyGeos.set(key, bodyGeo);
+  }
+  const geo = bodyGeo.clone();
+  const bodyMat = new THREE.MeshPhysicalMaterial({ color: scheme.lower, roughness: 0.4, metalness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.15 });
+  const body = add(geo, bodyMat, 0, 0, 0);
+  body.receiveShadow = true;
+  const tailMat = new THREE.MeshStandardMaterial({ color: 0x550000, emissive: 0xff1a1a, emissiveIntensity: 0.3 });
+  const mats: Record<string, THREE.Material> = {
+    upper: flat(scheme.upper, 0.45, 0.2), canopy: flat(scheme.canopy, 0.9, 0, THREE.DoubleSide), glass: s.glass,
+    trim: s.trim, chrome: s.chrome, seat: flat(0x2a1c18, 0.8, 0), head: s.head, tail: tailMat,
+  };
+  let cabin: THREE.Mesh = body;
+  for (const [name, g] of model) {
+    if (name === 'body' || !mats[name]) continue;
+    const m = add(g, mats[name], 0, G, 0);
+    if (name === 'canopy') { cabin = m; m.receiveShadow = true; }
+    if (name === 'chrome' || name === 'seat') lodMid.push(m);
+  }
+  const rider = seatedFigure(sprung, G + 0.9, 0.18, G + 1.3, 0.6, G + 0.35, 0.75, false);
+  const door = new THREE.Group();
+  door.position.set(cfg.halfExtents[0], 0, 0.2);
+  sprung.add(door);
+  const detachables = {} as Record<PartId, THREE.Group>;
+  for (const id of PART_LIST) {
+    detachables[id] = id === 'door' ? door : new THREE.Group();
+    if (id !== 'door') sprung.add(detachables[id]);
+  }
+  const wheels: THREE.Group[] = [];
+  const wheelSpin: THREE.Object3D[] = [];
+  for (const [x, z] of [[0, cfg.wheelFrontZ], [cfg.wheelX, cfg.wheelRearZ], [-cfg.wheelX, cfg.wheelRearZ]]) {
+    const w = makeWheel(cfg, x, z, lodMid, lodFar);
+    root.add(w.pivot);
+    wheels.push(w.pivot);
+    wheelSpin.push(w.spin);
+  }
+  const basePositions = new Float32Array((geo.attributes.position as THREE.BufferAttribute).array);
+  return { root, body, bodyMat, cabin, wheels, wheelSpin, door, tailMat, lightBar: null, basePositions, detachables, lodMid, lodFar, sprung, rider, wheelMap: [0, 2, 3] };
+}
+
 export function buildAutoMesh(cfg: VehicleConfig, color: number): VehicleMeshParts {
+  const model = vehicleModel(cfg.id);
+  if (model) return buildAutoFromModel(cfg, color, model);
   const s = vehicleShared();
   const g = geos();
   const scheme = autoScheme(color);

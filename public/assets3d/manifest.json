@@ -1,0 +1,5 @@
+{
+  "vehicles": {
+    "auto": { "file": "assets3d/vehicles/auto.glb", "triangles": 4436, "source": "Original model, built in Blender for this game (assets-src/auto.blend)", "author": "Sasta City project", "licence": "Project-owned" }
+  }
+}

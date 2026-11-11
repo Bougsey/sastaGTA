@@ -1,0 +1,7 @@
+# 3D models
+
+Every model here is listed in `manifest.json` with its source and licence. Sources live in `assets-src/` (Blender files).
+
+| File | Source | Licence |
+|---|---|---|
+| vehicles/auto.glb | Original auto-rickshaw, modelled in Blender for this game (`assets-src/auto.blend`), 4,436 triangles | Project-owned |
