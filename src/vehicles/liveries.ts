@@ -13,6 +13,8 @@ export const LIVERY = {
   busBlue: 0x2a6fb0,
   white: 0xf2f2ee,
   cream: 0xede3c8,
+  busGreen: 0x2e8b3a,
+  busAc: 0xe9ecef,
 } as const;
 
 /** small cars on Indian roads: white, silver, grey, red, a few dark blue / brown / black */
@@ -29,6 +31,10 @@ export function liveryFor(configId: string, cityId: string, r: number): number |
     case 'taxi': return LIVERY.black;
     // city buses: red in Mayanagri, blue-and-white in Udyana Nagara
     case 'bus': return cityId === 'bengaluru' ? LIVERY.busBlue : LIVERY.busRed;
+    // Mayanagri's double-decker is red too; Udyana Nagara runs blue-and-white city buses, green
+    // feeder buses and a premium AC coach
+    case 'busDD': return LIVERY.busRed;
+    case 'busKa': return r < 0.55 ? LIVERY.busBlue : r < 0.8 ? LIVERY.busGreen : LIVERY.busAc;
     case 'hatch': return cityId === 'sasta' ? null : pick(INDIA_CAR_COLORS);
     case 'scooter': return pick(SCOOTER_COLORS);
     default: return null;
@@ -51,8 +57,40 @@ export function autoScheme(body: number): AutoScheme {
   return { lower: body, upper: LIVERY.yellow, canopy: LIVERY.black };
 }
 
+/** The patrol car the police drive in a city (Indian cities: the white jeep with the local decal). */
+export function policeCarFor(cityId: string): string {
+  if (cityId === 'mumbai') return 'policeJeep';
+  if (cityId === 'bengaluru') return 'policeJeepKa';
+  return 'police';
+}
+
+/** POLICE in the city's script for the jeep decal (English goes underneath). */
+export const POLICE_DECAL: Record<'mr' | 'kn', { text: string; font: string }> = {
+  mr: { text: 'पोलीस', font: 'SastaDeva' },
+  kn: { text: 'ಪೊಲೀಸ್', font: 'SastaKannada' },
+};
+
+/** Police jeep livery: white body, a blue band over a thin red band along each side. */
+export const POLICE_JEEP = { body: 0xf4f4f0, blue: 0x1f3f9a, red: 0xc8202a } as const;
+
+/**
+ * Bus destination boards (amber on black) in the city's script, with a route number, and the
+ * invented operator painted on the side. Destinations are the game's own district / place names.
+ */
+export const BUS_BOARDS: Record<'mr' | 'kn', { font: string; operator: string; stops: string[] }> = {
+  mr: { font: 'SastaDeva', operator: 'Mayanagri Nagar Parivahan', stops: ['सागर पॉइंट', 'चाळ नगर', 'सी फेस', 'स्टेशन', 'बंदर'] },
+  kn: { font: 'SastaKannada', operator: 'Udyana Nagara Sarige', stops: ['ಕೆರೆ ಬದಿ', 'ಮಾರುಕಟ್ಟೆ', 'ನಿಲ್ದಾಣ', 'ಟೆಕ್ ಪಾರ್ಕ್', 'ವೃತ್ತ'] },
+};
+
+/** which script a bus's boards use: the Kannada fleet in Udyana Nagara, else Marathi */
+export function busBoardLang(configId: string, body: number): 'mr' | 'kn' {
+  return configId === 'busKa' || body === LIVERY.busBlue || body === LIVERY.busGreen || body === LIVERY.busAc ? 'kn' : 'mr';
+}
+
 /** City bus: lower body colour, the band around the windows, and a thin waist stripe. */
 export function busScheme(body: number): { lower: number; upper: number; stripe: number } {
   if (body === LIVERY.busBlue) return { lower: LIVERY.busBlue, upper: LIVERY.white, stripe: LIVERY.busBlue };
+  if (body === LIVERY.busGreen) return { lower: LIVERY.busGreen, upper: 0xd8e8c0, stripe: 0xf2c200 };
+  if (body === LIVERY.busAc) return { lower: 0x2a2f3a, upper: LIVERY.busAc, stripe: 0xd2232a };
   return { lower: body, upper: body, stripe: LIVERY.cream };
 }

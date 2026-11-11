@@ -40,7 +40,12 @@ export interface VehicleConfig {
   drive: 'rear' | 'front' | 'all';
   toughness: number;
   /** body styling */
-  body: { color: number; cabinColor: number; cabinLength: number; cabinHeight: number; cabinOffsetZ: number; style: 'sedan' | 'sports' | 'super' | 'muscle' | 'truck' | 'police' | 'heli' | 'bike' | 'boat' | 'auto' | 'taxi' | 'hatch' | 'scooter' | 'bus' };
+  body: { color: number; cabinColor: number; cabinLength: number; cabinHeight: number; cabinOffsetZ: number; style: 'sedan' | 'sports' | 'super' | 'muscle' | 'truck' | 'police' | 'heli' | 'bike' | 'boat' | 'auto' | 'taxi' | 'hatch' | 'scooter' | 'bus';
+    /** India kit: the boxy white police SUV; the decal's script (Marathi or Kannada, + English) */
+    jeep?: 'mr' | 'kn';
+    /** India kit buses: livery + destination board script */
+    bus?: 'mh-red' | 'mh-double' | 'ka-city' | 'ka-green' | 'ka-ac';
+  };
   /** present = this is a helicopter (arcade flight model instead of wheels) */
   heli?: HeliConfig;
   /** motorbike: narrow physics base held upright, two visible wheels, leans into turns, throws its rider in a crash */
@@ -288,6 +293,38 @@ VEHICLE_CONFIGS.bus = {
   drive: 'rear', toughness: 3,
   body: { color: 0xc1272d, cabinColor: 0x1b2a3a, cabinLength: 9, cabinHeight: 0.9, cabinOffsetZ: 3.8, style: 'bus' },
 };
+
+// City-specific buses: Mayanagri's red double-decker, Udyana Nagara's fleet (blue-and-white city
+// buses, green feeders, a premium AC coach; colours from liveries.liveryFor('busKa')).
+VEHICLE_CONFIGS.busDD = {
+  ...VEHICLE_CONFIGS.bus,
+  id: 'busDD', name: 'Nagar Double-Decker',
+  halfExtents: [1.25, 1.95, 5.3], mass: 11500, comDrop: 0.9,
+  wheelY: -1.75, maxSpeed: 19, steerRate: 1.3, toughness: 3.4,
+  body: { ...VEHICLE_CONFIGS.bus.body, color: 0xc1272d, bus: 'mh-double' },
+};
+VEHICLE_CONFIGS.busKa = {
+  ...VEHICLE_CONFIGS.bus,
+  id: 'busKa', name: 'Nagara Sarige',
+  body: { ...VEHICLE_CONFIGS.bus.body, color: 0x2a6fb0, bus: 'ka-city' },
+};
+
+// Indian police: a boxy white patrol SUV (original design) with a blue-and-red side stripe, a
+// wide light bar and a POLICE decal in the city's script. Same AI / mission rules as the cruiser
+// (body.style 'police'); Police.ts picks it by theme (vehicles/liveries.policeCarFor).
+const policeJeep = (id: string, lang: 'mr' | 'kn'): VehicleConfig => ({
+  ...base,
+  id, name: lang === 'mr' ? 'Patrol Jeep (Mayanagri)' : 'Patrol Jeep (Udyana Nagara)',
+  halfExtents: [0.92, 0.56, 2.1], mass: 1750, comDrop: 0.3,
+  engineForce: 7600, reverseForce: 3600, brakeForce: 70, handbrakeForce: 80,
+  maxSpeed: 42, maxSteer: 0.55, steerRate: 2.7,
+  wheelRadius: 0.4, wheelWidth: 0.26, wheelX: 0.8, wheelFrontZ: 1.4, wheelRearZ: -1.3, wheelY: -0.3,
+  suspensionRest: 0.34, suspensionStiffness: 26, frictionSlip: 2.3, downforce: 1.0, yawAssist: 0.7,
+  drive: 'all', toughness: 1.6,
+  body: { color: 0xf4f4f0, cabinColor: 0x1b2a3a, cabinLength: 2.4, cabinHeight: 0.62, cabinOffsetZ: -0.35, style: 'police', jeep: lang },
+});
+VEHICLE_CONFIGS.policeJeep = policeJeep('policeJeep', 'mr');
+VEHICLE_CONFIGS.policeJeepKa = policeJeep('policeJeepKa', 'kn');
 
 export const CIVILIAN_TYPES = ['sedan', 'sedan', 'sedan', 'sports', 'truck', 'muscle', 'sedan', 'super', 'bike'] as const;
 export const CIVILIAN_COLORS = [0x2f6fd6, 0xe23a2e, 0xf2c14e, 0x3fae6a, 0xd9d9d9, 0x2b2b2b, 0x8a4fff, 0xff7a2f, 0x5ac8fa, 0x6b4f3a];

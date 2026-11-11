@@ -44,7 +44,8 @@ export class VehicleManager {
   spawnParked(count: number, seed = 7): void {
     const L = this.ctx.layout;
     const rand = mulberry32(seed);
-    const curb = L.roadWidth / 2 - 1.4;
+    // Indian cities: parked half up on the footpath
+    const curb = L.roadWidth / 2 - (this.ctx.theme?.country === 'india' ? 0.5 : 1.4);
     let placed = 0, guard = 0;
     while (placed < count && guard++ < count * 20) {
       const alongX = rand() < 0.5;
@@ -64,7 +65,7 @@ export class VehicleManager {
       // Right-hand traffic: parked facing the direction of their lane
       const yaw = alongX ? (side > 0 ? Math.PI / 2 : -Math.PI / 2) : side > 0 ? Math.PI : 0;
       let type = resolveVehicleId(pickTraffic(this.ctx.theme, rand()), VEHICLE_CONFIGS);
-      if (type === 'bus') type = 'hatch'; // no buses parked at the kerb
+      if (VEHICLE_CONFIGS[type]?.body.style === 'bus') type = 'hatch'; // no buses parked at the kerb
       this.spawn(type, x, z, yaw);
       placed++;
     }

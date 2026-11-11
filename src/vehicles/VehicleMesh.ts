@@ -3,7 +3,7 @@ import type { VehicleConfig } from './configs';
 import type { PartId } from './parts';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PROFILES, sculptBody, topAt, type BodyStyle } from './bodyShape';
-import { buildAutoMesh, buildBusMesh, buildScooterMesh, addTaxiExtras } from './IndiaVehicleMesh';
+import { buildAutoMesh, buildBusMesh, buildScooterMesh, addTaxiExtras, addPoliceJeepExtras, JEEP_PROFILE } from './IndiaVehicleMesh';
 
 /**
  * Procedural placeholder car: a subdivided body (cloned per vehicle so it can dent),
@@ -110,6 +110,7 @@ export function vehicleShared() {
 function cabinTaper(style: string): { top: number; shift: number } {
   switch (style) {
     case 'truck': return { top: 0.92, shift: 0 };
+    case 'jeep': return { top: 0.94, shift: 0 }; // upright SUV greenhouse
     case 'super': return { top: 0.55, shift: -0.25 };
     case 'sports': return { top: 0.62, shift: -0.15 };
     case 'muscle': return { top: 0.68, shift: -0.1 };
@@ -131,7 +132,7 @@ function cabinGeometry(cfg: VehicleConfig): THREE.BufferGeometry {
   const b = cfg.body;
   g = new THREE.BoxGeometry(hx * 1.7, b.cabinHeight, b.cabinLength, 4, 2, 6);
   // Greenhouse: raked windscreen and rear window (top pulled in), and a crowned roof.
-  const { top, shift } = cabinTaper(b.style);
+  const { top, shift } = cabinTaper(b.jeep ? 'jeep' : b.style);
   const pos = g.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) {
     const y = pos.getY(i);
@@ -590,7 +591,7 @@ export function buildVehicleMesh(cfg: VehicleConfig, color: number): VehicleMesh
   const style = cfg.body.style as BodyStyle;
   const lodMid: THREE.Object3D[] = [];
   const lodFar: THREE.Object3D[] = [];
-  const prof = PROFILES[style] ?? PROFILES.sedan;
+  const prof = cfg.body.jeep ? JEEP_PROFILE : PROFILES[style] ?? PROFILES.sedan;
   const top = (z: number) => topAt(prof, hy, z / hz);
   // Body: a subdivided box sculpted into a car shape (smooth-shaded, dentable); each vehicle
   // gets its own copy of the cached shape.
@@ -620,7 +621,7 @@ export function buildVehicleMesh(cfg: VehicleConfig, color: number): VehicleMesh
   cabin.castShadow = true;
   root.add(cabin);
   if (style !== 'truck') {
-    const { top: tk, shift } = cabinTaper(style);
+    const { top: tk, shift } = cabinTaper(cfg.body.jeep ? 'jeep' : style);
     const roof = new THREE.Mesh(s.lightGeo, bodyMat);
     roof.scale.set(hx * 1.7 * 0.84 * 0.97, 0.05, cfg.body.cabinLength * tk * 0.9);
     roof.position.set(0, cabBase + cfg.body.cabinHeight + 0.02, cfg.body.cabinOffsetZ + shift);
@@ -628,7 +629,8 @@ export function buildVehicleMesh(cfg: VehicleConfig, color: number): VehicleMesh
     root.add(roof);
   }
   if (style === 'taxi') addTaxiExtras(root, cfg, cabBase, lodMid);
-  if (style === 'police') {
+  if (cfg.body.jeep) addPoliceJeepExtras(root, cfg, cabBase, lodMid);
+  else if (style === 'police') {
     // white doors on the police cruiser
     for (const side of [-1, 1]) {
       const panel = new THREE.Mesh(s.lightGeo, s.policeDoor);
@@ -748,7 +750,7 @@ export function buildVehicleMesh(cfg: VehicleConfig, color: number): VehicleMesh
     const red = new THREE.MeshBasicMaterial({ color: 0xff2020, toneMapped: false });
     const blue = new THREE.MeshBasicMaterial({ color: 0x2060ff, toneMapped: false });
     const y = hy + cfg.body.cabinHeight + 0.06;
-    const wide = cfg.service ? 1.3 : 1;
+    const wide = cfg.service ? 1.3 : cfg.body.jeep ? 1.45 : 1;
     for (const [xs, m] of [[-1, red], [1, blue]] as const) {
       const bar = new THREE.Mesh(s.lightGeo, m);
       bar.scale.set(0.5 * wide, 0.1, 0.22);

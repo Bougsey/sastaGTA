@@ -52,6 +52,7 @@ import { SideJobs } from './missions/SideJobs';
 import { HarborSystem } from './world/HarborSystem';
 import { cityTheme, type CityId } from './world/theme';
 import { layoutParams } from './world/themeHelpers';
+import { packIndianLots } from './world/india/density';
 import { Travel } from './world/Travel';
 import { airportLayout } from './world/airportLogic';
 import type { ArrivalKind } from './world/travelLogic';
@@ -59,6 +60,9 @@ import { VEHICLE_CONFIGS } from './vehicles/configs';
 import { resolveVehicleId } from './vehicles/resolveVehicle';
 import { Animals } from './ai/Animals';
 import { IndiaAmbience } from './world/india/IndiaAmbience';
+import { AmbientCrowd } from './ai/AmbientCrowd';
+import { Birds } from './ai/Birds';
+import { RoadEvents } from './ai/RoadEvents';
 import { StuntPark } from './world/StuntPark';
 import { Emergency } from './ai/Emergency';
 import { StreetRaces } from './missions/StreetRaces';
@@ -148,6 +152,8 @@ export class Game {
     const theme = cityTheme(opts.city ?? opts.save?.city);
     const sizeParam = new URLSearchParams(location.search).get('size');
     const layout = generateCity(layoutParams(theme, sizeParam === null ? null : Number(sizeParam)));
+    // Indian cities: lots packed edge to edge, 0.5-2 m alleys (world/india/density)
+    if (theme.country === 'india') packIndianLots(layout, theme);
 
     const ctx = {
       scene, camera, renderer, physics, bus, input, layout, quality,
@@ -225,6 +231,10 @@ export class Game {
     ctx.weaponWheel = new WeaponWheel(ctx, container);
     ctx.animals = new Animals(ctx);
     ctx.ambience = ctx.theme.country === 'india' ? new IndiaAmbience(ctx) : null;
+    // India: ambient crowds at the busy places, birds on the wires (null in the US-like city)
+    ctx.crowd = ctx.theme.country === 'india' ? new AmbientCrowd(ctx) : null;
+    ctx.birds = ctx.theme.country === 'india' ? new Birds(ctx) : null;
+    ctx.roadEvents = ctx.theme.country === 'india' ? new RoadEvents(ctx) : null;
     ctx.vehicles.spawnParked(26);
     // a car waiting right next to the spawn point
     ctx.vehicles.spawn(opts.vehicle ?? resolveVehicleId(theme.country === 'usa' ? 'super' : 'hatch', VEHICLE_CONFIGS), layout.spawn.x, layout.spawn.z - 8, Math.PI, 0xe23a2e);
@@ -666,6 +676,9 @@ export class Game {
     ctx.dialogue?.update(dt);
     ctx.animals.update(dt);
     ctx.ambience?.update(dt);
+    ctx.crowd?.update(dt);
+    ctx.birds?.update(dt);
+    ctx.roadEvents?.update(dt);
     ctx.pickups.update(dt);
     ctx.breakables.update(dt);
     ctx.streetProps.update(dt);
@@ -736,6 +749,8 @@ export class Game {
     ctx.gunShop?.render(rdt);
     ctx.militaryBase?.render(rdt);
     ctx.animals.render(ctx.alpha);
+    ctx.crowd?.render();
+    ctx.birds?.render(ctx.alpha);
     ctx.missions.render(rdt);
     ctx.races.render(rdt);
     ctx.pickups.render(rdt);
@@ -807,6 +822,9 @@ export class Game {
     c.peds.dispose();
     c.animals.dispose();
     c.ambience?.dispose();
+    c.crowd?.dispose();
+    c.birds?.dispose();
+    c.roadEvents?.dispose();
     c.vehicles.dispose();
     c.player.dispose();
     c.combat.dispose();
