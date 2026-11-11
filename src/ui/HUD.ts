@@ -207,7 +207,9 @@ export class HUD {
     if (feat.airport) {
       const A = airportLayout(L);
       g.fillStyle = '#8f9295';
-      g.fillRect(ox + A.terminal.maxX, ox + A.terminal.minZ - 15, A.runway.x - A.runway.halfW - A.terminal.maxX, A.terminal.maxZ - A.terminal.minZ + 30);
+      g.fillRect(ox + A.apron.minX, ox + A.apron.minZ, A.apron.maxX - A.apron.minX, A.apron.maxZ - A.apron.minZ);
+      g.fillStyle = '#3a3c40';
+      g.fillRect(ox + A.parking.minX, ox + A.parking.minZ, A.parking.maxX - A.parking.minX, A.parking.maxZ - A.parking.minZ);
       g.fillStyle = '#2b2d31';
       g.fillRect(ox + A.runway.x - A.runway.halfW, ox + A.runway.z0, A.runway.halfW * 2, A.runway.z1 - A.runway.z0);
       g.fillStyle = '#e9e9e4';

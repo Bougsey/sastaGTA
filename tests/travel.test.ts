@@ -157,12 +157,33 @@ describe('theme-driven generation and airport placement', () => {
           expect(inStuntPark(park, x, z, 0)).toBe(false);
         }
       }
-      // desks are on the forecourt (outside the terminal, inside the airfield)
+      // desks + arrival are inside the walk-through hall, landside of passport control
       for (const d of [A.checkIn, A.consulate, A.arrival]) {
-        expect(inBox(A.terminal, d.x, d.z)).toBe(false);
-        expect(nearAirport(A, d.x, d.z, 0)).toBe(true);
-        expect(d.x).toBeGreaterThan(L.half);
+        expect(inBox(A.terminal, d.x, d.z)).toBe(true);
+        expect(d.x).toBeLessThan(A.security.x - 1);
+        expect(d.x).toBeGreaterThan(A.entrance.x + 1);
       }
+      // doors and passport control are on the hall's walls / inside it; the stairs are by the plane
+      expect(A.entrance.z - A.entrance.halfW).toBeGreaterThan(A.terminal.minZ);
+      expect(A.gate.z + A.gate.halfW).toBeLessThan(A.terminal.maxZ);
+      expect(A.security.x).toBeGreaterThan(A.terminal.minX);
+      expect(A.security.x).toBeLessThan(A.terminal.maxX);
+      expect(nearAirport(A, A.stairs.x, A.stairs.z, 0)).toBe(true);
+      expect(A.stairs.x).toBeLessThan(A.runway.x - 2);
+      // the airside field lies beyond the margin, fenced, with a long runway, taxiway, hangars and stands
+      expect(A.field.minX).toBeGreaterThanOrEqual(L.half + CITY_MARGIN);
+      expect(A.runway.z1 - A.runway.z0).toBeGreaterThan(280);
+      expect(A.runway.x - A.runway.halfW).toBeGreaterThan(A.taxiway.x + A.taxiway.halfW);
+      expect(A.runway.x + A.runway.halfW).toBeLessThan(A.field.maxX);
+      expect(A.stands.length).toBeGreaterThanOrEqual(1);
+      expect(A.hangars.length).toBeGreaterThanOrEqual(2);
+      for (const hg of A.hangars) expect(boxesOverlap(hg, { minX: A.taxiway.x - A.taxiway.halfW, maxX: A.field.maxX, minZ: A.field.minZ, maxZ: A.field.maxZ })).toBe(false);
+      for (const s of [A.plane, ...A.stands, A.lightPlane]) expect(inBox(A.apron, s.x, s.z)).toBe(true);
+      expect(boxesOverlap(A.parking, A.terminal)).toBe(false);
+      expect(inBox(A.area, A.parking.maxX - 1, A.parking.maxZ - 1, 0)).toBe(true);
+      expect(nearAirport(A, A.runway.x, A.runway.z0 + 5, 0)).toBe(true);
+      // canopy columns stay off the ring road (the city's outer road ends at x = half)
+      expect(A.canopyX).toBeGreaterThan(L.half + 0.5);
       // no road lot or building in the airfield
       for (const l of L.lots) expect(inBox(A.area, l.x, l.z, -1)).toBe(false);
       // the ferry terminal: on the promenade, ship off the pier end (not on a pier)

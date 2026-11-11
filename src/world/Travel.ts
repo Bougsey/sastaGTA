@@ -5,14 +5,20 @@ import { G, groups } from '../core/Physics';
 import { addCrime, noteSighting } from '../ai/wanted';
 import { CITIES, COUNTRIES, type CityId, type CountryId } from './theme';
 import { cityFeatures, cityTitle } from './themeHelpers';
-import { airportLayout, atOpenSea, ferryLayout, type AirportLayout, type FerryLayout } from './airportLogic';
+import { airportLayout, atOpenSea, ferryLayout, inAirside, type AirportLayout, type FerryLayout } from './airportLogic';
+import {
+  board, boardingCheck, BOARDING_MESSAGES, BREACH_HEAT, breach, checkIn, createTerminal, inLockdown, isSneaking, passSecurity, SECURITY_MESSAGES,
+  type TerminalState,
+} from './terminalLogic';
+import { CharacterModel, type Appearance } from '../character/CharacterRig';
+import { airportStyle, buildAirfield, buildTerminalRoof, type AirportKit, type AirportStyle } from './airportBuild';
 import { WATER_Y } from './harborLogic';
 import {
   advanceDay, AMNESTY_FINE, BOARD_MESSAGES, buyVisa, canBoard, completeTrip, createTravel, formatMoney, grantAllVisas, hasValidVisa,
   payAmnesty, routesFrom, smuggleTarget, validateTravel, visaDaysLeft, visaNeeded, VISA_DAYS, VISA_PRICE,
   type ArrivalKind, type Route, type TravelMode, type TravelState,
 } from './travelLogic';
-import { buildAirliner, buildFerry, runwayTexture, signTexture } from './travelMeshes';
+import { buildFerry, signTexture } from './travelMeshes';
 
 const _v = new THREE.Vector3();
 const _look = new THREE.Vector3();
@@ -78,6 +84,15 @@ export class Travel {
   private overlay: HTMLDivElement;
   private card: HTMLDivElement;
   private cardTimer = 0;
+  /** walk-through terminal: ticket, passport-control clearance, lockdown (terminalLogic) */
+  readonly term: TerminalState = createTerminal();
+  private barrier: RAPIER.Collider | null = null;
+  private barrierArm: THREE.Mesh | null = null;
+  private barrierMat: THREE.MeshBasicMaterial | null = null;
+  private barrierOpen = false;
+  /** the barrier was forced open (stays open until the lockdown ends) */
+  private forced = false;
+  private staffModels: CharacterModel[] = [];
 
   constructor(private ctx: GameContext) {
     const L = ctx.layout;
@@ -155,72 +170,138 @@ export class Travel {
 
   private buildAirport(A: AirportLayout): void {
     const ctx = this.ctx;
+    const st = airportStyle(ctx.theme.id);
+    const wall = new THREE.MeshStandardMaterial({ color: st.wall, roughness: 0.6 });
+    const glass = new THREE.MeshStandardMaterial({ color: st.glass, roughness: 0.1, metalness: 0.8, emissive: 0x1e2b38, emissiveIntensity: 0.5 });
+    const roof = new THREE.MeshStandardMaterial({ color: st.roof, roughness: 0.5, metalness: st.roofKind === 'flat' ? 0.4 : 0.05, side: THREE.DoubleSide });
+    this.disposables.push(wall, glass, roof);
+    const kit: AirportKit = {
+      group: this.group, disposables: this.disposables, R: ctx.physics.R,
+      box: (m, x, y, z, sx, sy, sz, solid, cast) => this.box(m, x, y, z, sx, sy, sz, solid, cast),
+      solid: (d) => this.collider(d),
+      sign: (t, sub, w, h, x, y, z, yaw) => this.sign(t, sub, w, h, x, y, z, yaw),
+    };
+    const built = buildAirfield(kit, A, st, LIVERY[ctx.theme.country]);
+    this.plane = built.plane;
+    for (const d of built.planeColliders) this.collider(d, this.planeColliders);
+    this.buildTerminal(A, wall, glass, roof, st, kit);
+    this.blips.push({ x: A.blip.x, z: A.blip.z, color: '#4fd2ff', label: 'AIRPORT' });
+  }
+
+  /**
+   * The terminal: a walk-through glass hall. Street doors (west) → check-in + consulate
+   * (landside) → passport control (a barrier line with one gate) → lounge (airside) →
+   * departure gate (east wall) → across the apron → boarding stairs at the airliner.
+   */
+  private buildTerminal(A: AirportLayout, wall: THREE.Material, glass: THREE.Material, roof: THREE.Material, st: AirportStyle, kit: AirportKit): void {
+    const ctx = this.ctx;
     const R = ctx.physics.R;
-    const country = ctx.theme.country;
-    const concrete = new THREE.MeshStandardMaterial({ color: 0x9a9c9e, roughness: 0.92 });
-    const wall = new THREE.MeshStandardMaterial({ color: 0xd9dcdf, roughness: 0.6 });
-    const glass = new THREE.MeshStandardMaterial({ color: 0x5f87a6, roughness: 0.1, metalness: 0.8, emissive: 0x1e2b38, emissiveIntensity: 0.5 });
-    const roof = new THREE.MeshStandardMaterial({ color: 0x5b6168, roughness: 0.5, metalness: 0.4 });
-    const yellow = new THREE.MeshBasicMaterial({ color: 0xf2c230 });
-    this.disposables.push(concrete, wall, glass, roof, yellow);
-
-    // apron (between the terminal and the runway) and the runway itself
     const T = A.terminal;
-    const apron = new THREE.Mesh(new THREE.PlaneGeometry(A.runway.x - A.runway.halfW - T.maxX + 1, T.maxZ - T.minZ + 30).rotateX(-Math.PI / 2), concrete);
-    apron.position.set((T.maxX + A.runway.x - A.runway.halfW) / 2, 0.02, (T.minZ + T.maxZ) / 2);
-    apron.receiveShadow = true;
-    this.disposables.push(apron.geometry);
-    const rwTex = runwayTexture();
-    const rwMat = new THREE.MeshStandardMaterial({ map: rwTex, roughness: 0.85 });
-    const rwLen = A.runway.z1 - A.runway.z0;
-    const rw = new THREE.Mesh(new THREE.PlaneGeometry(A.runway.halfW * 2, rwLen).rotateX(-Math.PI / 2), rwMat);
-    rw.position.set(A.runway.x, 0.03, (A.runway.z0 + A.runway.z1) / 2);
-    rw.receiveShadow = true;
-    this.group.add(apron, rw);
-    this.disposables.push(rwTex, rwMat, rw.geometry);
-    // taxi line from the apron onto the runway
-    this.box(yellow, (T.maxX + A.runway.x) / 2, 0.04, A.plane.z, A.runway.x - T.maxX, 0.01, 0.3, false, false);
+    const td = T.maxZ - T.minZ, tw = T.maxX - T.minX, cx = (T.minX + T.maxX) / 2, cz = (T.minZ + T.maxZ) / 2;
+    const H = T.height, t = 0.4;
+    const floor = new THREE.MeshStandardMaterial({ color: st.floor, roughness: 0.55, metalness: 0.05 });
+    const desk = new THREE.MeshStandardMaterial({ color: 0x2f3a48, roughness: 0.5 });
+    const partition = new THREE.MeshStandardMaterial({ color: 0x9fc4d8, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.45 });
+    const seat = new THREE.MeshStandardMaterial({ color: 0x3a6ea5, roughness: 0.6 });
+    const lamp = new THREE.MeshBasicMaterial({ color: 0xfff4dc, toneMapped: false });
+    this.barrierMat = new THREE.MeshBasicMaterial({ color: 0xff3b3b, toneMapped: false });
+    this.disposables.push(floor, desk, partition, seat, lamp, this.barrierMat);
+    // floor + roof (solid: helicopters can land on it)
+    this.box(floor, cx, 0.03, cz, tw, 0.06, td, false, false);
+    // flat ceiling (solid: helicopters can land on it); the styled roof goes on top
+    this.box(wall, cx, H + 0.1, cz, tw, 0.2, td, true, false);
+    buildTerminalRoof(kit, A, st, roof);
+    // long walls
+    this.box(wall, cx, H / 2, T.minZ, tw, H, t, true);
+    this.box(wall, cx, H / 2, T.maxZ, tw, H, t, true);
+    // a wall along x = wx with a door opening `halfW` either side of dz
+    const wallWithDoor = (mat: THREE.Material, wx: number, dz: number, halfW: number) => {
+      const z0 = T.minZ, z1 = dz - halfW, z2 = dz + halfW, z3 = T.maxZ;
+      this.box(mat, wx, H / 2, (z0 + z1) / 2, t, H, z1 - z0, true);
+      this.box(mat, wx, H / 2, (z2 + z3) / 2, t, H, z3 - z2, true);
+      this.box(mat, wx, (H + 3.2) / 2, dz, t, H - 3.2, halfW * 2, false); // lintel
+    };
+    wallWithDoor(glass, T.minX, A.entrance.z, A.entrance.halfW);
+    wallWithDoor(wall, T.maxX, A.gate.z, A.gate.halfW);
+    // ceiling light strips + one light for the hall
+    for (let z = T.minZ + 4; z < T.maxZ - 2; z += 8) this.box(lamp, cx, H - 0.05, z, tw - 3, 0.08, 0.6, false, false);
+    for (const lz of [cz - td / 4, cz + td / 4]) {
+      const light = new THREE.PointLight(st.light, 30, 60, 1.2);
+      light.position.set(cx, H - 2, lz);
+      this.group.add(light);
+    }
 
-    // terminal: a long glass hall with a deep canopy over the forecourt
-    const tw = T.maxX - T.minX, td = T.maxZ - T.minZ, cx = (T.minX + T.maxX) / 2, cz = (T.minZ + T.maxZ) / 2;
-    this.box(wall, cx + 1.5, T.height / 2, cz, tw - 3, T.height, td, true);
-    this.box(glass, T.minX + 0.75, T.height * 0.42, cz, 1.5, T.height * 0.84, td - 2, true);
-    this.box(roof, cx - 2.2, T.height + 0.35, cz, tw + 4.4, 0.7, td + 3, false);
-    // canopy over the forecourt on slim columns (desk markers sit under it)
-    this.box(roof, T.minX - 3.2, 5.6, cz, 6.4, 0.35, td - 4, false);
-    for (let z = T.minZ + 3; z <= T.maxZ - 3; z += 9) this.box(wall, T.minX - 6.0, 2.8, z, 0.35, 5.6, 0.35, true);
-    // glass jet bridge stub toward the apron
-    this.box(glass, T.maxX + 3, 4.2, A.plane.z, 6, 2.6, 2.6, false);
-    this.sign(`${ctx.theme.name.toUpperCase()} INTERNATIONAL`, 'AIRPORT  ·  DEPARTURES  ·  CONSULATE', 22, 4.1, T.minX - 0.05, T.height - 1.6, cz, -Math.PI / 2);
-    this.sign('CHECK-IN', 'flights', 4.2, 0.8, T.minX - 3.2, 5.0, A.checkIn.z, -Math.PI / 2);
-    this.sign('CONSULATE', 'visas', 4.2, 0.8, T.minX - 3.2, 5.0, A.consulate.z, -Math.PI / 2);
+    // forecourt canopy on slim columns, kept off the ring road
+    const cw = T.minX - A.canopyX + 0.8;
+    this.box(roof, (T.minX + A.canopyX) / 2, 5.6, cz, cw, 0.35, td - 4, false);
+    for (let z = T.minZ + 3; z <= T.maxZ - 3; z += 9) {
+      if (Math.abs(z - A.entrance.z) < 3) continue;
+      this.box(wall, A.canopyX, 2.8, z, 0.35, 5.6, 0.35, true);
+    }
+    this.sign(`${ctx.theme.name.toUpperCase()} INTERNATIONAL`, 'AIRPORT  ·  DEPARTURES  ·  CONSULATE', 22, 4.1, T.minX - 0.25, H - 1.6, cz, -Math.PI / 2);
+    this.sign('ENTRANCE', 'check-in · consulate · gates', 4.4, 0.9, T.minX - 0.25, 3.8, A.entrance.z, -Math.PI / 2);
+
+    // landside: check-in + consulate counters (staff behind them), signs facing the beacon
+    const counter = (x: number, z: number, side: number, title: string, sub: string) => {
+      this.box(desk, x, 0.55, z + side * 1.7, 4.6, 1.1, 0.9, true);
+      this.sign(title, sub, 4.4, 0.9, x, 3.4, z + side * 3.3, side > 0 ? Math.PI : 0);
+      this.staff(x, z + side * 2.6, side > 0 ? Math.PI : 0, 0x2a4a7a);
+    };
+    counter(A.checkIn.x, A.checkIn.z, -1, 'CHECK-IN', 'tickets · all flights');
+    counter(A.consulate.x, A.consulate.z, 1, 'CONSULATE', 'visas · papers');
     this.marker(A.checkIn.x, A.checkIn.z, 0x4fd2ff);
     this.marker(A.consulate.x, A.consulate.z, 0xffd166);
 
-    // control tower
-    const tower = A.tower;
-    const shaft = new THREE.CylinderGeometry(tower.r * 0.7, tower.r, tower.height, 14);
-    const cab = new THREE.CylinderGeometry(tower.r * 1.7, tower.r * 1.3, 3.2, 14);
-    const cap = new THREE.CylinderGeometry(tower.r * 1.9, tower.r * 1.9, 0.5, 14);
-    this.disposables.push(shaft, cab, cap);
-    for (const [g, m, y] of [[shaft, wall, tower.height / 2], [cab, glass, tower.height + 1.6], [cap, roof, tower.height + 3.45]] as const) {
-      const mesh = new THREE.Mesh(g, m);
-      mesh.position.set(tower.x, y, tower.z);
-      mesh.castShadow = true;
-      this.group.add(mesh);
-    }
-    this.collider(R.ColliderDesc.cylinder(tower.height / 2, tower.r).setTranslation(tower.x, tower.height / 2, tower.z));
+    // passport control: glass partition across the hall, one gate with a barrier arm
+    const S = A.security;
+    const pz1 = S.z - S.halfW, pz2 = S.z + S.halfW;
+    this.box(partition, S.x, 1.1, (T.minZ + pz1) / 2, 0.15, 2.2, pz1 - T.minZ, true);
+    this.box(partition, S.x, 1.1, (pz2 + T.maxZ) / 2, 0.15, 2.2, T.maxZ - pz2, true);
+    // walk-through scanner frame + booth
+    this.box(desk, S.x, 2.4, S.z, 0.5, 0.25, S.halfW * 2 + 0.5, false);
+    for (const s of [-1, 1]) this.box(desk, S.x, 1.2, S.z + s * (S.halfW + 0.15), 0.5, 2.4, 0.2, false);
+    this.box(desk, S.x + 1.0, 0.6, S.z + S.halfW + 1.6, 1.2, 1.2, 1.8, true);
+    this.staff(S.x + 1.0, S.z + S.halfW + 2.9, -Math.PI / 2, 0x1f2a36);
+    this.sign('PASSPORT CONTROL', 'boarding pass + visa', 4.6, 0.9, S.x - 0.1, 3.4, S.z, -Math.PI / 2);
+    const arm = this.box(this.barrierMat, S.x - 0.3, 1.0, S.z, 0.08, 0.12, S.halfW * 2, false, false);
+    this.barrierArm = arm;
+    this.barrier = ctx.physics.world.createCollider(
+      R.ColliderDesc.cuboid(0.12, 1.2, S.halfW).setTranslation(S.x, 1.2, S.z).setCollisionGroups(groups(G.STATIC, G.ALL)),
+    );
+    this.colliders.push(this.barrier);
+    this.marker(S.x - 1.4, S.z, 0xffffff);
 
-    // the airliner waiting at the runway's north end
-    const pl = buildAirliner(LIVERY[country]);
-    pl.group.position.set(A.plane.x, 0, A.plane.z);
-    pl.group.rotation.y = A.plane.yaw;
-    this.plane = pl.group;
-    this.group.add(pl.group);
-    this.disposables.push(...pl.disposables);
-    this.collider(R.ColliderDesc.cuboid(1.9, 1.9, 13).setTranslation(A.plane.x, 3.1, A.plane.z), this.planeColliders);
-    this.collider(R.ColliderDesc.cuboid(13.5, 0.25, 3).setTranslation(A.plane.x, 1.9, A.plane.z - 0.6), this.planeColliders);
-    this.blips.push({ x: A.blip.x, z: A.blip.z, color: '#4fd2ff', label: 'AIRPORT' });
+    // airside lounge: rows of seats, a gate sign over the departure door
+    for (let z = T.minZ + 5; z < T.maxZ - 4; z += 5) {
+      if (Math.abs(z - S.z) < 3 || Math.abs(z - A.gate.z) < 3) continue;
+      this.box(seat, (S.x + T.maxX) / 2 + 0.6, 0.45, z, 3.2, 0.9, 1.1, true);
+    }
+    this.sign('GATE 1', 'boarding: walk to the plane', 4.2, 0.9, T.maxX - 0.25, 3.6, A.gate.z, -Math.PI / 2);
+    // covered walkway stub outside the gate
+    this.box(roof, T.maxX + 2.5, 3.4, A.gate.z, 5, 0.25, A.gate.halfW * 2 + 1, false);
+
+    // boarding stairs up to the airliner's front door (visual; F at the foot boards)
+    const P = A.plane;
+    const doorX = P.x - 1.95, sill = 2.6;
+    const run = doorX - A.stairs.x - 0.8, len = Math.hypot(run, sill);
+    const ramp = this.box(desk, A.stairs.x + 0.8 + run / 2, sill / 2, A.stairs.z, len, 0.22, 1.4, false);
+    ramp.rotation.z = Math.atan2(sill, run);
+    for (const s of [-1, 1]) {
+      const rail = this.box(wall, A.stairs.x + 0.8 + run / 2, sill / 2 + 0.9, A.stairs.z + s * 0.68, len, 0.06, 0.06, false, false);
+      rail.rotation.z = ramp.rotation.z;
+    }
+    this.box(desk, doorX, sill + 0.95, A.stairs.z, 0.06, 1.9, 1.0, false, false); // open door
+    this.marker(A.stairs.x, A.stairs.z, 0x7dffb0);
+  }
+
+  /** A static staff member (desk agent, passport officer). */
+  private staff(x: number, z: number, yaw: number, shirt: number): void {
+    const app: Appearance = { skin: 0xb07a55, shirt, sleeve: shirt, pants: 0x22262c, shoes: 0x111111, hair: 0x1a1410, eyes: 0x1a1a1a, height: 1, width: 1, hairStyle: 0 };
+    const m = new CharacterModel(app);
+    m.gunVisible = false;
+    m.update(x, 0, z, yaw, 0, 0, false, 0, 0, 1 / 60);
+    this.group.add(m.root);
+    this.staffModels.push(m);
   }
 
   private buildFerryTerminal(F: FerryLayout): void {
@@ -287,6 +368,7 @@ export class Travel {
         }
         ctx.hud.toast('Airport security: no entry stamp in your passport! Run!', 'warn');
       } else if (d > SECURITY_RADIUS * 3) this.flagged = false;
+      if (this.terminalUpdate(A, x, z)) return;
     }
 
     // smuggling: out at sea in your own boat
@@ -307,6 +389,83 @@ export class Travel {
     if (!this.desk) return;
     this.prompt = this.desk === 'flight' ? '<kbd>F</kbd> Check-in: book a flight' : this.desk === 'ferry' ? '<kbd>F</kbd> Ferry tickets' : '<kbd>F</kbd> Consulate: visas &amp; papers';
     if (ctx.input.consume('interact')) this.openMenu(this.desk);
+  }
+
+  /**
+   * Fixed step: the walk-through terminal. Barrier state, sneaking detection, passport
+   * control and the boarding stairs. Returns true when it set a prompt (consumes F).
+   */
+  private terminalUpdate(A: AirportLayout, x: number, z: number): boolean {
+    const ctx = this.ctx;
+    const now = ctx.time;
+    const s = this.term;
+    if (this.forced && !inLockdown(s, now)) this.forced = false;
+    const open = s.cleared || this.forced;
+    if (open !== this.barrierOpen) {
+      this.barrierOpen = open;
+      this.barrier?.setEnabled(!open);
+    }
+    // sneaking airside (round the side of the building, over the partition, by car...)
+    if (isSneaking(s, inAirside(A, x, z), now)) {
+      this.breach('Security alert! Intruder airside. Departures closed');
+      return false;
+    }
+    const p = ctx.player;
+    if (p.mode !== 'onFoot') return false;
+    const S = A.security;
+    // passport control: stand at the gate on the landside
+    if (Math.hypot(x - (S.x - 1.4), z - S.z) < 1.8) {
+      if (s.cleared) {
+        this.prompt = `Passport control: cleared for ${CITIES[s.ticket!.to].name}. Gate 1 and the plane are through here`;
+        return true;
+      }
+      if (inLockdown(s, now)) {
+        this.prompt = SECURITY_MESSAGES.lockdown;
+        return true;
+      }
+      this.prompt = s.refused ? '<kbd>F</kbd> <b class="bad">Force the barrier</b> (crime: wanted stars, gate closes)' : '<kbd>F</kbd> Passport control: show boarding pass + visa';
+      if (ctx.input.consume('interact')) {
+        if (s.refused) {
+          this.forced = true;
+          this.breach('You forced passport control! Departures closed');
+          ctx.audio.door(p.position);
+        } else {
+          const r = passSecurity(s, this.state, ctx.theme.id, ctx.wanted.stars, now);
+          if (r === 'ok') {
+            ctx.hud.toast(`Cleared. Have a nice flight to ${CITIES[s.ticket!.to].name}! Gate 1 is ahead`, 'info');
+            ctx.audio.pickup('cash');
+          } else ctx.hud.toast(`${SECURITY_MESSAGES[r]}${s.refused ? '. (F again: force it)' : ''}`, 'warn');
+        }
+      }
+      return true;
+    }
+    // boarding stairs
+    if (Math.hypot(x - A.stairs.x, z - A.stairs.z) < 2.2) {
+      const r = boardingCheck(s, ctx.wanted.stars, now);
+      this.prompt = r === 'ok' ? `<kbd>F</kbd> Board the flight to ${CITIES[s.ticket!.to].name}` : BOARDING_MESSAGES[r];
+      if (r === 'ok' && ctx.input.consume('interact')) {
+        const t = board(s, ctx.wanted.stars, now);
+        if (t) {
+          ctx.audio.door(p.position);
+          this.startCinematic('flight', t.to);
+        }
+      }
+      return true;
+    }
+    return false;
+  }
+
+  /** Forced barrier or sneaking airside: two stars and departures close for a while. */
+  private breach(msg: string): void {
+    const ctx = this.ctx;
+    breach(this.term, ctx.time);
+    if (!ctx.debug.noPolice) {
+      const p = ctx.player.position;
+      addCrime(ctx.wanted, 'copAssault', BREACH_HEAT);
+      noteSighting(ctx.wanted, p.x, p.z);
+      ctx.bus.emit('wantedChanged', { stars: ctx.wanted.stars });
+    }
+    ctx.hud.toast(msg, 'warn');
   }
 
   // ------------------------------------------------------------------ booking panel
@@ -356,11 +515,17 @@ export class Travel {
       const rows = routes.map((r) => {
         const c = CITIES[r.to];
         const res = canBoard(t, { from: ctx.theme.id, to: r.to, mode, stars: ctx.wanted.stars, money: cash });
-        const why = res === 'ok' ? '' : `<br><span class="bad">${BOARD_MESSAGES[res]}</span>`;
+        // flights: the desk sells the ticket; the visa is checked at passport control
+        const visaOnly = mode === 'flight' && (res === 'noVisa' || res === 'visaExpired');
+        const held = mode === 'flight' && this.term.ticket?.to === r.to;
+        const can = res === 'ok' || visaOnly;
+        const why = held ? '<br><span class="ok">Ticket bought: go through passport control to Gate 1</span>'
+          : res === 'ok' ? '' : `<br><span class="bad">${BOARD_MESSAGES[res]}${visaOnly ? ' (checked at passport control)' : ''}</span>`;
+        const label = mode === 'ferry' ? 'Board' : held ? 'Ticket ✓' : 'Buy ticket';
         return `<li><div><b>${c.name}</b> <span class="muted">· ${COUNTRIES[c.country].name} · ${r.duration}</span><br><i class="muted">"${c.tagline}"</i>${why}</div>
-          <button data-go="${r.to}" ${res === 'ok' ? '' : 'disabled'}>${mode === 'ferry' ? 'Board' : 'Fly'} · ${this.money(r.price, c.country)}</button></li>`;
+          <button data-go="${r.to}" ${can && !held ? '' : 'disabled'}>${label} · ${this.money(r.price, c.country)}</button></li>`;
       });
-      body = `<h2>${mode === 'ferry' ? 'Ferry terminal' : 'Departures'}</h2><p class="muted">${cityTitle(ctx.theme)}. ${mode === 'ferry' ? 'Cheaper than flying, and slower.' : 'Domestic flights are cheaper than international ones.'}</p><ul>${rows.join('') || '<li>No departures from here.</li>'}</ul>`;
+      body = `<h2>${mode === 'ferry' ? 'Ferry terminal' : 'Departures'}</h2><p class="muted">${cityTitle(ctx.theme)}. ${mode === 'ferry' ? 'Cheaper than flying, and slower.' : 'Buy a ticket here, then show it with your visa at passport control and walk to the plane at Gate 1.'}</p><ul>${rows.join('') || '<li>No departures from here.</li>'}</ul>`;
     }
     this.panel.innerHTML = `<div class="travel-card-inner">${body}<p class="muted">Cash: ${formatMoney(cash, here)}</p><button class="close" data-close>Close (Esc)</button></div>`;
   }
@@ -394,6 +559,16 @@ export class Travel {
     if (b.dataset.go) {
       const to = b.dataset.go as CityId;
       const mode: TravelMode = this.desk === 'ferry' ? 'ferry' : 'flight';
+      if (mode === 'flight') {
+        const r = checkIn(this.term, this.state, ctx.theme.id, to, ctx.wanted.stars, ctx.player.money);
+        if (r.result === 'ok') {
+          ctx.player.money -= r.cost;
+          ctx.audio.pickup('cash');
+          ctx.hud.toast(`Ticket to ${CITIES[to].name}. Next: passport control (white beacon), then Gate 1 and the plane`, 'info');
+        } else if (r.result !== 'hasTicket') ctx.hud.toast(BOARD_MESSAGES[r.result], 'warn');
+        this.renderPanel('flight');
+        return;
+      }
       const res = canBoard(this.state, { from: ctx.theme.id, to, mode, stars: ctx.wanted.stars, money: ctx.player.money });
       if (res !== 'ok') {
         ctx.hud.toast(BOARD_MESSAGES[res], 'warn');
@@ -450,6 +625,11 @@ export class Travel {
     this.time += dt;
     for (let i = 0; i < this.markerMats.length; i += 2) this.markerMats[i].opacity = 0.22 + Math.sin(this.time * 3 + i) * 0.1;
     if (this.cardTimer > 0 && (this.cardTimer -= dt) <= 0) this.card.classList.remove('show');
+    if (this.barrierArm && this.barrierMat) {
+      const target = this.barrierOpen ? Math.PI / 2 : 0;
+      this.barrierArm.rotation.x += (target - this.barrierArm.rotation.x) * Math.min(1, dt * 6);
+      this.barrierMat.color.setHex(this.term.cleared ? 0x38ff8a : this.barrierOpen ? 0xffb02e : 0xff3b3b);
+    }
     const c = this.cine;
     if (!c) return;
     c.t += Math.min(dt, 0.05);
@@ -463,12 +643,13 @@ export class Travel {
       const s = t < tr ? 4.6 * t * t * 0.5 : 4.6 * tr * tr * 0.5 + 4.6 * tr * (t - tr) + 2 * (t - tr) * (t - tr);
       const climb = t < tr ? 0 : (t - tr) * (t - tr) * 2.2 + (t - tr) * 3;
       const pitch = t < tr ? 0 : Math.min(0.24, (t - tr) * 0.12);
-      this.plane.position.set(A.plane.x, climb, A.plane.z + s);
+      const rx = A.runway.x, rz = A.runway.z0 + 22;
+      this.plane.position.set(rx, climb, rz + s);
       this.plane.rotation.set(-pitch, A.plane.yaw, 0);
       const p = this.plane.position;
       if (t < 4.2) {
         // low, beside the runway near the terminal
-        cam.position.set(A.runway.x - 16, 2.2, A.plane.z + 55);
+        cam.position.set(rx - 24, 2.2, rz + 55);
         _look.set(p.x, p.y + 3, p.z);
       } else {
         // chase: behind, above and a little to the side
@@ -561,8 +742,33 @@ export class Travel {
   /** Debug: stand at the check-in desk. Fixed step only. */
   debugGotoAirport(): void {
     const A = this.airport;
-    if (!A || this.ctx.player.inVehicle) return;
-    this.ctx.player.teleport(A.arrival.x, A.arrival.z);
+    const p = this.ctx.player;
+    if (!A) return this.ctx.hud.toast('No airport in this city', 'info');
+    const v = p.inVehicle ? p.vehicle : null;
+    if (v) {
+      // drive up to the terminal: park on the ring road beside the forecourt, facing north
+      v.body.setTranslation({ x: A.canopyX - 5, y: 1.2, z: A.entrance.z + 6 }, true);
+      v.body.setRotation({ x: 0, y: 1, z: 0, w: 0 }, true);
+      v.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      v.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      return;
+    }
+    p.teleport(A.arrival.x, A.arrival.z);
+    p.yaw = A.arrival.yaw;
+  }
+
+  /** Debug: a ticket to the first destination + visas, standing at passport control. Fixed step only. */
+  debugTicket(): void {
+    const A = this.airport;
+    const r = routesFrom(this.ctx.theme.id, 'flight')[0];
+    if (!A || !r || this.ctx.player.inVehicle) return;
+    grantAllVisas(this.state);
+    this.term.ticket = { to: r.to, mode: 'flight' };
+    this.term.cleared = false;
+    this.term.refused = false;
+    this.term.lockdownUntil = 0;
+    this.ctx.player.teleport(A.security.x - 1.4, A.security.z);
+    this.ctx.hud.toast(`Debug: ticket to ${CITIES[r.to].name} + visas`, 'info');
   }
 
   dispose(): void {
@@ -571,6 +777,7 @@ export class Travel {
     const w = this.ctx.physics.world;
     for (const c of [...this.colliders, ...this.planeColliders, ...this.shipColliders]) w.removeCollider(c, false);
     for (const d of this.disposables) d.dispose();
+    for (const m of this.staffModels) m.dispose();
     this.panel.removeEventListener('click', this.onPanelClick);
     this.panel.remove();
     this.overlay.remove();
