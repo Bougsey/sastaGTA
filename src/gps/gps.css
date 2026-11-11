@@ -1,0 +1,6 @@
+.hud-gps { position: absolute; left: 228px; bottom: 150px; display: none; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; padding: 8px 14px 8px 10px; background: rgba(12, 8, 20, 0.72); border-left: 4px solid #c77dff; border-radius: 6px; color: #fff; pointer-events: none; }
+.hud-gps.show { display: grid; }
+.hud-gps i { grid-row: span 2; font-style: normal; font-size: 34px; line-height: 1; color: #c77dff; }
+.hud-gps b { font-size: 18px; white-space: nowrap; }
+.hud-gps span { font-size: 13px; opacity: 0.75; }
+@media (max-width: 800px) { .hud-gps { left: 160px; bottom: 110px; } }

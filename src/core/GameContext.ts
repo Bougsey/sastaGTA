@@ -25,6 +25,7 @@ import type { Emergency } from '../ai/Emergency';
 import type { StreetRaces } from '../missions/StreetRaces';
 import type { PhotoMode } from '../ui/PhotoMode';
 import type { MapView } from '../ui/MapView';
+import type { Gps } from '../gps/Gps';
 import type { WeaponWheel } from '../ui/WeaponWheel';
 import type { AudioSystem } from '../audio/AudioSystem';
 import type { HUD } from '../ui/HUD';
@@ -107,6 +108,8 @@ export interface GameContext {
   races: StreetRaces;
   photo: PhotoMode;
   map: MapView;
+  /** GPS line on the road + turn-by-turn HUD readout (follows ctx.map's waypoint) */
+  gps: Gps;
   weaponWheel: WeaponWheel;
   audio: AudioSystem;
   hud: HUD;
@@ -133,7 +136,7 @@ export interface GameContext {
   /** ped speech bubbles: `dialogue.say(pedIndex, situation)` / `dialogue.showBubble(pedIndex, text, seconds)` */
   dialogue?: Dialogue;
   /** extra minimap / map blips other systems can push (landmarks); label shows on the full map */
-  landmarkBlips?: { x: number; z: number; color: string; label?: string }[];
+  landmarkBlips?: { x: number; z: number; color: string; label?: string; kind?: string }[];
   /** stray dogs, cats, rats and cows (theme.animals) */
   animals: Animals;
   /** honks, temple bells, train horn, pothole jolts: only in Indian cities (else null) */
