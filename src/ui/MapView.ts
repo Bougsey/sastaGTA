@@ -1,6 +1,7 @@
 import type { GameContext } from '../core/GameContext';
 import type { DistrictId } from '../world/CityGen';
 import { cityTitle, districtName } from '../world/themeHelpers';
+import { DARAVI_NAME } from '../world/india/daravi';
 import { gpsRoute, routeLength } from '../world/routeLogic';
 
 /**
@@ -166,6 +167,8 @@ export class MapView {
       s[2]++;
     }
     for (const [d, s] of Object.entries(sums) as [DistrictId, [number, number, number]][]) g.fillText(districtName(ctx.theme, d).toUpperCase(), X(s[0] / s[2]), X(s[1] / s[2]));
+    const dv = ctx.city.india?.daravi;
+    if (dv) g.fillText(DARAVI_NAME.toUpperCase(), X((dv.land.minX + dv.land.maxX) / 2), X((dv.land.minZ + dv.land.maxZ) / 2));
     // route
     if (this.route.length > 1) {
       g.strokeStyle = '#c77dff';
