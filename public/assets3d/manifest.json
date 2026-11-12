@@ -59,11 +59,39 @@
       "assets3d/buildings/american/suburban/building-type-q.glb",
       "assets3d/buildings/american/suburban/building-type-j.glb",
       "assets3d/buildings/american/suburban/building-type-c.glb"
+    ],
+    "us-shop": [
+      "assets3d/buildings/american/commercial/building-a.glb",
+      "assets3d/buildings/american/commercial/building-b.glb",
+      "assets3d/buildings/american/commercial/building-c.glb",
+      "assets3d/buildings/american/commercial/building-d.glb",
+      "assets3d/buildings/american/commercial/building-e.glb",
+      "assets3d/buildings/american/commercial/building-h.glb"
+    ],
+    "us-warehouse": [
+      "assets3d/buildings/american/industrial/building-d.glb",
+      "assets3d/buildings/american/industrial/building-g.glb",
+      "assets3d/buildings/american/industrial/building-h.glb",
+      "assets3d/buildings/american/industrial/building-i.glb",
+      "assets3d/buildings/american/industrial/building-j.glb",
+      "assets3d/buildings/american/industrial/building-k.glb",
+      "assets3d/buildings/american/industrial/building-o.glb",
+      "assets3d/buildings/american/industrial/building-s.glb"
     ]
   },
   "kitCredits": {
     "us-house": {
       "source": "https://kenney.nl/assets/city-kit-suburban",
+      "author": "Kenney",
+      "licence": "CC0 1.0"
+    },
+    "us-shop": {
+      "source": "https://kenney.nl/assets/city-kit-commercial",
+      "author": "Kenney",
+      "licence": "CC0 1.0"
+    },
+    "us-warehouse": {
+      "source": "https://kenney.nl/assets/city-kit-industrial",
       "author": "Kenney",
       "licence": "CC0 1.0"
     }

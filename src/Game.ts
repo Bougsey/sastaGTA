@@ -172,7 +172,7 @@ export class Game {
     game.basePixelRatio = basePixelRatio;
 
     // ready-made building kits for this city (the US suburbs use real house models)
-    if (theme.country === 'usa' && opts.settings.quality !== 'low') await preloadKits(['us-house']);
+    if (theme.country === 'usa' && opts.settings.quality !== 'low') await preloadKits(['us-house', 'us-shop', 'us-warehouse']);
     progress(0.15, 'Laying roads');
     ctx.city = new City(ctx);
     ctx.effects = new Effects(ctx);

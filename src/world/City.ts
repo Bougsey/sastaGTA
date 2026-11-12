@@ -384,7 +384,7 @@ export class City {
     const byKind: Record<string, { m: THREE.Matrix4; color: number }[]> = { tower: [], shop: [], house: [], warehouse: [] };
     const roofs: THREE.Matrix4[] = [];
     const gables: { m: THREE.Matrix4; color: number }[] = [];
-    const houseModels: THREE.Matrix4[][] = [];
+    const kitInst: Record<string, THREE.Matrix4[][]> = {};
     const neon: { m: THREE.Matrix4; color: number }[] = [];
     const doors: THREE.Matrix4[] = [];
     const awnings: { m: THREE.Matrix4; color: number }[] = [];
@@ -413,13 +413,16 @@ export class City {
         } else {
         const color = palette[Math.floor(lot.seed * palette.length) % palette.length];
         // US suburbs: a real house model (Kenney suburban kit) stretched to the lot, facing its door
-        const hk = lot.kind === 'house' && !style ? kit('us-house') : null;
+        // (shops and warehouses use the commercial / industrial kits the same way)
+        const kitId = style || lot === skyPad ? '' : lot.kind === 'house' ? 'us-house' : lot.kind === 'shop' ? 'us-shop' : lot.kind === 'warehouse' ? 'us-warehouse' : '';
+        const hk = kitId ? kit(kitId) : null;
         if (hk) {
+          const houseModels = (kitInst[kitId] ??= []);
           const mi = Math.floor(lot.seed * 977) % hk.models.length;
           const hm = hk.models[mi];
           const alongX = !!lot.door && lot.door.nx !== 0; // front faces +-X: the model's width runs along Z
           _q.setFromAxisAngle(UP, lot.door ? Math.atan2(lot.door.nx, lot.door.nz) : 0);
-          _s.set((alongX ? lot.d : lot.w) / hm.w, (lot.h * 1.45) / hm.h, (alongX ? lot.w : lot.d) / hm.d);
+          _s.set((alongX ? lot.d : lot.w) / hm.w, (lot.h * (lot.kind === 'house' ? 1.45 : 1)) / hm.h, (alongX ? lot.w : lot.d) / hm.d);
           (houseModels[mi] ??= []).push(new THREE.Matrix4().compose(_p.set(lot.x, CURB_H, lot.z), _q, _s));
         } else byKind[lot.kind].push({ m: new THREE.Matrix4().compose(_p.set(lot.x, CURB_H, lot.z), _q.identity(), _s.set(lot.w, lot.h, lot.d)), color });
         world.createCollider(R.ColliderDesc.cuboid(lot.w / 2, lot.h / 2, lot.d / 2).setTranslation(lot.x, CURB_H + lot.h / 2, lot.z).setCollisionGroups(staticGroups));
@@ -463,7 +466,7 @@ export class City {
           // small garden trees
           if (rand() < 0.6) trees.push([lot.x + (rand() < 0.5 ? -1 : 1) * (lot.w / 2 + 2.5), lot.z + (rand() - 0.5) * lot.d]);
         }
-        if ((lot.kind === 'warehouse' || lot.kind === 'tower') && lot !== skyPad) {
+        if ((lot.kind === 'warehouse' || lot.kind === 'tower') && lot !== skyPad && !hk) {
           const n = lot.kind === 'warehouse' ? 3 : 2;
           for (let k = 0; k < n; k++) {
             const sx = 1.5 + rand() * 2.5, sy = 1 + rand() * 1.5, sz = 1.5 + rand() * 2.5;
@@ -522,10 +525,12 @@ export class City {
       this.disposables.push(roofMat, slabGeo);
       this.group.add(this.chunked(slabGeo, roofMat, roofs, true));
     }
-    const usHouses = kit('us-house');
-    if (usHouses) houseModels.forEach((mats, i) => {
-      if (mats && mats.length) this.group.add(this.chunked(usHouses.models[i].geo, usHouses.material, mats, true, true));
-    });
+    for (const [id, perModel] of Object.entries(kitInst)) {
+      const k = kit(id);
+      if (k) perModel.forEach((mats, i) => {
+        if (mats && mats.length) this.group.add(this.chunked(k.models[i].geo, k.material, mats, true, true));
+      });
+    }
     if (gables.length) {
       const gableMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
       const tri = new THREE.Shape([new THREE.Vector2(-0.5, 0), new THREE.Vector2(0.5, 0), new THREE.Vector2(0, 1)]);
