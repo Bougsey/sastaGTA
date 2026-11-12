@@ -5,3 +5,8 @@
 dist
 node_modules
 *.log
+
+# asset sources and the collected library are not part of the site
+assets-src
+assets-library
+.playwright-mcp
