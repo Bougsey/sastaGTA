@@ -313,3 +313,9 @@ Done and deployed: 463 CC0 Kenney models collected in `assets-library/kenney/` (
 Ready to wire next from the library (same kit loader): commercial buildings and skyscrapers for US downtown, industrial buildings + shipping containers, electricity poles / street lights / dumpsters / construction barriers, US taxi / police / ambulance / pickup bodies, food items on the stalls.
 Still to build in Blender (no free asset found): scooter, Indian city buses, hatchback, Indian police jeep, chawl / shopfront / slum kit, temple / mosque / church, chai / pani puri / coconut / momo stalls, saree / turban / burqa for the skinned humans, dog and cat.
 Still open (gameplay): clubs and pubs, eat/drink + hunger + clinics, road types and non-grid Indian layouts, rentals and riding as a passenger, walk-in places of worship, different coasts per city, more traffic, police pass.
+
+## Batch 25 (Nov 12, 2026)
+Done and deployed: US shops and warehouses use Kenney commercial / industrial models (6 + 8 types, same kit loader as the houses; seen on the live site). Towers stay procedural for now: the kit skyscrapers have no lit windows at night, so swapping them needs a night-glow material first.
+Notes for the next steps
+- Kenney cars are single meshes with the wheels baked in: to use them as drivable vehicles the wheels must be split off in Blender (spin, steer) and the body named `body` for dents. Not a drop-in.
+- The Indian stalls already have six detailed procedural types (chai, snack cart, pani puri, coconut, momo, fruit); replacing them with models is low value. Better Indian targets: building facades (largest screen area), then vehicles.
