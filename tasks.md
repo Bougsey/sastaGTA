@@ -323,3 +323,9 @@ Notes for the next steps
 ## Batch 26 (Nov 12, 2026): Indian facades
 Done and deployed: `makeBuildingMaterial({ detail: 'india', shopFront })` draws lived-in facades in the fragment shader for the chawl / deco / shop wall materials: window frames, mullions, grills, curtains, closed wooden shutters, AC units, laundry, damp streaks, drain pipes, floor lines; rolling shutters, open shops (warm glow at night) and coloured name bands at street level. Seen on the live Mumbai-like city, no shader errors.
 Next Indian targets: glass / office towers (still plain grids), vehicles in Blender (scooter, buses, police jeep), garments for the skinned humans.
+
+## Batch 27 (Nov 12, 2026)
+Done and deployed: Blender-made step-through scooter (`public/assets3d/vehicles/scooter.glb`, 4,144 tris, 80 KB) on the bike lean rig, procedural fallback kept; seen on the live Bangalore-like city.
+Decided: the procedural city buses already have window bands, pillars, local-script destination boards, operator decals and door recesses, so a Blender rebuild is low value; skipped for now.
+Remaining from the asset list: Indian police jeep, dog and cat in Blender; garments (saree, turban, burqa) for the skinned humans; Indian glass / office tower facades; US downtown towers (need a night-glow material); Kenney cars split into body + wheels.
+Remaining gameplay (owner asked repeatedly): eat/drink + hunger/energy + clinics; single-lane / dirt / broken roads and non-grid Indian layouts; rental scooters and riding as a passenger; walk-in temples / mosques / churches; clubs and pubs; different coasts per city; more traffic; police pass.
