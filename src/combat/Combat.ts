@@ -134,7 +134,7 @@ export class Combat {
     const driving = player.mode === 'driving' && !!player.vehicle;
     // (no drive-by from a tank or a plane: fire is the tank's main gun)
     const sealed = driving && (!!player.vehicle!.cfg.tank || !!player.vehicle!.cfg.plane);
-    if ((player.mode !== 'onFoot' && !driving) || sealed || ctx.paused || player.swimming) {
+    if ((player.mode !== 'onFoot' && !driving) || sealed || !!player.riding || ctx.paused || player.swimming) {
       player.firing = false;
       if (this.meleeState.phase !== 'idle') resetMelee(this.meleeState);
       this.meleeAnim.t = -1;

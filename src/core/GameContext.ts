@@ -16,6 +16,7 @@ import type { StreetProps } from '../world/StreetProps';
 import type { Garage } from '../world/Garage';
 import type { Properties } from '../world/Properties';
 import type { Food } from '../world/Food';
+import type { Rides } from '../world/Rides';
 import type { Cheats } from './Cheats';
 import type { SideJobs } from '../missions/SideJobs';
 import type { HarborSystem } from '../world/HarborSystem';
@@ -98,6 +99,8 @@ export interface GameContext {
   properties: Properties;
   /** street food, hunger and clinics */
   food: Food;
+  /** passenger rides in cabs / autos, rental stands */
+  rides: Rides;
   /** typed cheat codes + the pause menu's Cheats tab */
   cheats: Cheats;
   /** taxi / auto / app-cab fares and deliveries (J in the right vehicle) */

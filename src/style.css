@@ -380,3 +380,7 @@ body.photo-mode .hud-xp, body.photo-mode .hud-achievement, body.photo-mode .debu
 .mapview-quick { margin-bottom: 12px; font-size: 13px; }
 .mapview-quick b { display: block; margin-bottom: 3px; opacity: 0.8; }
 .mapview-side { max-height: 92vh; overflow-y: auto; }
+
+/* passenger ride: fade to black while the trip skips ahead (world/Rides) */
+.ride-fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.4s ease; z-index: 25; }
+.ride-fade.show { opacity: 1; }

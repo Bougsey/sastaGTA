@@ -90,7 +90,7 @@ export const CITIES: Record<CityId, CityTheme> = {
       waterfront: { name: 'Harborside', style: 'us-harbor' },
     },
     signs: ['en'],
-    traffic: { sedan: 4, sports: 1, truck: 1, muscle: 1, super: 0.5, bike: 0.7 },
+    traffic: { sedan: 4, cab: 1.2, sports: 1, truck: 1, muscle: 1, super: 0.5, bike: 0.7 },
     people: 'us', crowd: 1,
     animals: { dog: 2, cat: 1, rat: 1, cow: 0 },
     potholes: 0.02, garbage: 0, honk: 0.3,

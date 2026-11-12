@@ -288,6 +288,13 @@ VEHICLE_CONFIGS.auto = {
   drive: 'rear', toughness: 0.5,
   body: { color: 0x111111, cabinColor: 0xf2c200, cabinLength: 1.3, cabinHeight: 0.9, cabinOffsetZ: -0.2, style: 'auto' },
 };
+// Sasta City's yellow cab (a sedan in livery; hail it with G, see world/Rides)
+VEHICLE_CONFIGS.cab = {
+  ...VEHICLE_CONFIGS.sedan,
+  id: 'cab', name: 'Checker Cab',
+  maxSpeed: 40,
+  body: { ...VEHICLE_CONFIGS.sedan.body, color: 0xf2c200 },
+};
 VEHICLE_CONFIGS.taxi = {
   ...base,
   id: 'taxi', name: 'Kaali-Peeli Cab',

@@ -49,6 +49,7 @@ import { Helipads } from './world/Helipads';
 import { StreetProps } from './world/StreetProps';
 import { Garage } from './world/Garage';
 import { Food } from './world/Food';
+import { Rides } from './world/Rides';
 import { Properties } from './world/Properties';
 import { Cheats } from './core/Cheats';
 import { SideJobs } from './missions/SideJobs';
@@ -226,6 +227,7 @@ export class Game {
     ctx.cheats = new Cheats(ctx);
     ctx.sideJobs = new SideJobs(ctx, container);
     ctx.food = new Food(ctx);
+    ctx.rides = new Rides(ctx, container);
     ctx.harbor = new HarborSystem(ctx);
     ctx.stuntPark = new StuntPark(ctx);
     ctx.travel = new Travel(ctx);
@@ -683,6 +685,7 @@ export class Game {
     // property doors consume F before the player does
     ctx.properties.update(dt);
     ctx.food.update(dt);
+    ctx.rides.update(dt);
     ctx.cheats.update(dt);
     ctx.sideJobs.update(dt);
     ctx.player.update(dt);
@@ -781,6 +784,7 @@ export class Game {
     ctx.garage.render(rdt);
     ctx.properties.render(rdt);
     ctx.food.render(rdt);
+    ctx.rides.render(rdt);
     ctx.sideJobs.render(rdt);
     ctx.respray.render(rdt);
     ctx.police.render();
@@ -831,6 +835,7 @@ export class Game {
     c.garage.dispose();
     c.properties.dispose();
     c.food.dispose();
+    c.rides.dispose();
     c.cheats.dispose();
     c.sideJobs.dispose();
     c.harbor.dispose();

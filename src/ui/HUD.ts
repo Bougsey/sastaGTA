@@ -466,6 +466,7 @@ export class HUD {
     if (ctx.properties?.prompt) prompt = ctx.properties.prompt;
     if (ctx.sideJobs?.prompt && !prompt) prompt = ctx.sideJobs.prompt;
     if (ctx.food?.prompt && !prompt) prompt = ctx.food.prompt;
+    if (ctx.rides?.prompt && (!prompt || ctx.rides.trip)) prompt = ctx.rides.prompt;
     this.prompt.innerHTML = prompt;
     this.prompt.style.opacity = prompt ? '1' : '0';
 

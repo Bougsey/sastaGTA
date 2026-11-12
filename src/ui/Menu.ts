@@ -49,6 +49,7 @@ const CONTROLS: [string, string][] = [
   ['Horn', 'H'],
   ['Side job (in a taxi / auto / cab, or on a scooter / bike): start · stop', 'J'],
   ['Talk to someone nearby (on foot) · close the chat', 'T  ·  Esc'],
+  ['Ride a taxi / auto as a passenger (when one is stopped next to you)', 'G'],
   ['Radio station (in a car)', 'R'],
   ['Pause', 'Esc / P  ·  Start'],
   ['Debug overlay (dev)', 'F3 / `  ·  Select'],

@@ -73,6 +73,8 @@ export class Player {
   /** seconds of faster running left (after a drink) */
   refreshed = 0;
   private sprinting = false;
+  /** riding as a passenger (world/Rides): hidden, glued to this vehicle */
+  riding: Vehicle | null = null;
   /** body armour (0..100, see combat/armorLogic): soaks most of each hit until used up */
   armor = 0;
   vehicle: Vehicle | null = null;
@@ -169,6 +171,7 @@ export class Player {
   /** Interpolated feet position for rendering/camera. */
   renderPosition(out: THREE.Vector3): THREE.Vector3 {
     if (this.vehicle && this.state.mode === 'driving') return this.vehicle.parts.root.getWorldPosition(out);
+    if (this.riding) return this.riding.parts.root.getWorldPosition(out);
     return out.lerpVectors(this.prevPos, this.currPos, this.ctx.alpha);
   }
 
@@ -248,6 +251,19 @@ export class Player {
     this.collider.setEnabled(true);
     if (this.climb.active) {
       this.updateClimb(dt);
+      return;
+    }
+    if (this.riding) {
+      // passenger: sit in the back, out of sight; the cab drives (world/Rides ends the trip)
+      const v = this.riding;
+      this.collider.setEnabled(false);
+      this.currPos.copy(v.currPos);
+      this.yaw = v.yaw;
+      this.moveSpeed = 0;
+      this.velY = 0;
+      this.aiming = false;
+      this.interaction = null;
+      this.body.setNextKinematicTranslation({ x: this.currPos.x, y: this.currPos.y + FOOT_OFFSET, z: this.currPos.z });
       return;
     }
     const camYaw = ctx.cameraRig.yaw;
@@ -856,7 +872,7 @@ export class Player {
     const m = this.state.mode;
     const hidden = m === 'driving' || (m === 'entering' && this.state.progress > 0.85) || (m === 'exiting' && this.state.progress < 0.15);
     // first person: the body still animates (the muzzle comes from the gun), it just isn't drawn
-    this.model.root.visible = !hidden && !(this.ctx.cameraRig.firstPerson && m === 'onFoot');
+    this.model.root.visible = !hidden && !this.riding && !(this.ctx.cameraRig.firstPerson && m === 'onFoot');
     this.chuteMesh.visible = this.chute && !hidden;
     if (hidden) return;
     this.renderPosition(_v);

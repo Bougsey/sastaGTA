@@ -29,6 +29,8 @@ export function liveryFor(configId: string, cityId: string, r: number): number |
     case 'auto': return cityId === 'bengaluru' ? LIVERY.autoGreen : LIVERY.black;
     // the black-and-yellow cab: lower body black, roof yellow (added by the mesh)
     case 'taxi': return LIVERY.black;
+    // Sasta City's yellow cab
+    case 'cab': return 0xf2c200;
     // city buses: red in Mayanagri, blue-and-white in Udyana Nagara
     case 'bus': return cityId === 'bengaluru' ? LIVERY.busBlue : LIVERY.busRed;
     // Mayanagri's double-decker is red too; Udyana Nagara runs blue-and-white city buses, green
