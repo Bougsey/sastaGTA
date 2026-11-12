@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { hungerStep, regenFactor, REFRESH_SPEED, starveDamage } from '../world/foodLogic';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { GameContext } from '../core/GameContext';
 import { G, groups } from '../core/Physics';
@@ -67,6 +68,11 @@ export class Player {
   state: PlayerStateData = createPlayerState();
   health = 100;
   maxHealth = 100;
+  /** food meter 0..100 (world/foodLogic) */
+  hunger = 100;
+  /** seconds of faster running left (after a drink) */
+  refreshed = 0;
+  private sprinting = false;
   /** body armour (0..100, see combat/armorLogic): soaks most of each hit until used up */
   armor = 0;
   vehicle: Vehicle | null = null;
@@ -202,8 +208,15 @@ export class Player {
     if (prevMode !== this.state.mode) this.onModeChanged(prevMode);
 
     // Health regen after a while without damage
+    // hunger: an empty stomach slows, then stops regeneration, and starving drains (never kills)
+    if (this.state.mode !== 'dead' && !ctx.paused && !ctx.debug.godMode) {
+      const act = this.inVehicle ? 'drive' : this.swimming ? 'swim' : this.sprinting && this.moveSpeed > 3 ? 'sprint' : this.moveSpeed < 0.3 ? 'idle' : 'walk';
+      this.hunger = hungerStep(this.hunger, dt, act);
+      this.health += starveDamage(this.hunger, this.health, dt);
+    }
+    this.refreshed = Math.max(0, this.refreshed - dt);
     if (this.state.mode !== 'dead' && ctx.time - this.lastDamageTime > 6 && this.health < this.maxHealth) {
-      this.health = Math.min(this.maxHealth, this.health + dt * 4);
+      this.health = Math.min(this.maxHealth, this.health + dt * 4 * regenFactor(this.hunger));
     }
     input.consume('interact');
   }
@@ -249,8 +262,9 @@ export class Player {
     this.swimming = wet;
     this.aiming = input.isHeld('aim') && !ctx.paused && !wet;
     const sprint = input.isHeld('sprint') && !this.aiming;
+    this.sprinting = sprint;
     this.stagger = Math.max(0, this.stagger - dt);
-    const speed = (wet ? (sprint ? SWIM_FAST : SWIM) : this.aiming ? AIM_WALK : sprint ? RUN : WALK) * (this.stagger > 0 ? 0.2 : 1);
+    const speed = (wet ? (sprint ? SWIM_FAST : SWIM) : this.aiming ? AIM_WALK : sprint ? RUN * (this.refreshed > 0 ? REFRESH_SPEED : 1) : WALK) * (this.stagger > 0 ? 0.2 : 1);
     // camera-relative movement
     const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
     const rx = -fz, rz = fx;
@@ -830,6 +844,7 @@ export class Player {
   respawn(x: number, z: number): void {
     this.packChute();
     this.health = this.maxHealth;
+    this.hunger = Math.max(this.hunger, 60);
     this.vehicle = null;
     this.state = transition(this.state, { type: 'respawn' });
     this.teleport(x, z);

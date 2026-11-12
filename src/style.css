@@ -87,6 +87,11 @@ button:disabled { opacity: 0.5; cursor: default; }
 .hud-health .fill { background: #4ee07a; }
 .hud-armor { margin-top: 4px; height: 5px; }
 .hud-armor .fill { background: #5ab0ff; }
+.hud-food { margin-top: 4px; height: 5px; position: relative; }
+.hud-food .fill { background: #f5a524; }
+.hud-food.low .fill { background: #ff5a5a; animation: hudPulse 0.9s ease-in-out infinite alternate; }
+.hud-food.refreshed .fill { box-shadow: 0 0 6px #7cff4f; }
+@keyframes hudPulse { from { opacity: 1; } to { opacity: 0.45; } }
 
 .hud-br { position: absolute; right: 26px; bottom: 22px; text-align: right; display: flex; flex-direction: column; align-items: flex-end; }
 .hud-weapon { font-size: 18px; font-weight: 600; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); }

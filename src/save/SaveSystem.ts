@@ -7,6 +7,7 @@ import { CITIES, type CityId } from '../world/theme';
 import { validateTravel, type TravelState } from '../world/travelLogic';
 import { migrateLegacyGarage, validateProperties, type PropertiesState } from '../world/propertyLogic';
 
+import { validHunger } from '../world/foodLogic';
 export const SAVE_KEY = 'sastacity.save.v1';
 /** v2: properties (owned homes + stored vehicles per city) replace the single garage car; `cheated` */
 export const SAVE_VERSION = 2;
@@ -48,6 +49,8 @@ export interface SaveData {
   properties?: PropertiesState;
   /** a cheat code was used on this save */
   cheated?: boolean;
+  /** food meter 0..100 (optional: older saves start full) */
+  hunger?: number;
 }
 
 type KV = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -96,6 +99,7 @@ export function validateSave(obj: unknown): SaveData | null {
     garage: null,
     properties,
     cheated: o.cheated === true,
+    hunger: o.hunger === undefined ? undefined : validHunger(o.hunger),
     daily: o.daily ?? null,
     stuntJumps: o.stuntJumps === undefined ? undefined : validateStuntJumps(o.stuntJumps),
     city,

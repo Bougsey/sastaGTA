@@ -15,6 +15,7 @@ import type { Helipads } from '../world/Helipads';
 import type { StreetProps } from '../world/StreetProps';
 import type { Garage } from '../world/Garage';
 import type { Properties } from '../world/Properties';
+import type { Food } from '../world/Food';
 import type { Cheats } from './Cheats';
 import type { SideJobs } from '../missions/SideJobs';
 import type { HarborSystem } from '../world/HarborSystem';
@@ -95,6 +96,8 @@ export interface GameContext {
   garage: Garage;
   /** buyable homes: For Sale signs, save points, garages / helipads / docks */
   properties: Properties;
+  /** street food, hunger and clinics */
+  food: Food;
   /** typed cheat codes + the pause menu's Cheats tab */
   cheats: Cheats;
   /** taxi / auto / app-cab fares and deliveries (J in the right vehicle) */

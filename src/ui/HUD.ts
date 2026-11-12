@@ -40,6 +40,8 @@ export class HUD {
   private healthFill: HTMLDivElement;
   private armorBar: HTMLDivElement;
   private armorFill: HTMLDivElement;
+  private foodBar: HTMLDivElement;
+  private foodFill: HTMLDivElement;
   private weapon: HTMLDivElement;
   private ammo: HTMLDivElement;
   private speedo: HTMLCanvasElement;
@@ -115,6 +117,9 @@ export class HUD {
     this.healthFill = el('div', 'fill', this.health);
     this.armorBar = el('div', 'hud-bar hud-armor', bl);
     this.armorFill = el('div', 'fill', this.armorBar);
+    // food meter: shows once you're below 60% (world/Food)
+    this.foodBar = el('div', 'hud-bar hud-food', bl);
+    this.foodFill = el('div', 'fill', this.foodBar);
 
     const br = el('div', 'hud-br', this.root);
     this.weapon = el('div', 'hud-weapon', br);
@@ -351,6 +356,10 @@ export class HUD {
     // body armour (hidden without a vest)
     this.armorBar.style.display = player.armor > 0.5 ? '' : 'none';
     this.armorFill.style.width = `${Math.max(0, player.armor)}%`;
+    this.foodBar.style.display = player.hunger < 60 ? '' : 'none';
+    this.foodFill.style.width = `${Math.round(player.hunger)}%`;
+    this.foodBar.classList.toggle('low', player.hunger < 25);
+    this.foodBar.classList.toggle('refreshed', player.refreshed > 0);
     this.damageFlash = Math.max(0, this.damageFlash - dt * 1.2);
     const lowPulse = player.health < 30 && mode !== 'dead' ? 0.25 + Math.sin(performance.now() / 200) * 0.1 : 0;
     this.vignette.style.opacity = String(Math.min(1, this.damageFlash + lowPulse));
@@ -456,6 +465,7 @@ export class HUD {
     if (ctx.travel?.prompt) prompt = ctx.travel.prompt;
     if (ctx.properties?.prompt) prompt = ctx.properties.prompt;
     if (ctx.sideJobs?.prompt && !prompt) prompt = ctx.sideJobs.prompt;
+    if (ctx.food?.prompt && !prompt) prompt = ctx.food.prompt;
     this.prompt.innerHTML = prompt;
     this.prompt.style.opacity = prompt ? '1' : '0';
 

@@ -26,7 +26,9 @@ export type StatId =
   /** cars you were driving that sank in the harbor */
   | 'carsSunk'
   /** unique stunt jumps completed (the count, not a running total) */
-  | 'stuntJumps';
+  | 'stuntJumps'
+  /** street food bought */
+  | 'foodEaten';
 
 /** Stats that keep the best value rather than adding up. */
 export const MAX_STATS: ReadonlySet<StatId> = new Set<StatId>(['escapeStars', 'bestDrift', 'bestAir', 'fiveStarTime', 'partsLost', 'stuntJumps']);

@@ -48,6 +48,7 @@ export class Debug {
         <div class="debug-row">Pickups: <button data-pickup="cash">cash</button><button data-pickup="health">health</button><button data-pickup="ammo">ammo</button><button data-pickup="weapon">shotgun drop</button> Melee: <button data-knife>give knife</button><button data-fists>fists</button><button data-brawler>punch test (brawler)</button></div>
         <div class="debug-row">Car: <button data-repair>repair</button><button data-smash>smash front</button><button data-garage>go to respray</button> Progress: <button data-xp>+500 XP</button><button data-stash>go to a stash</button> Air: <button data-helipad>go to helipad</button><button data-map>open map</button><button data-garage2>go to garage</button> Sea: <button data-pier>go to pier</button><button data-island>go to island</button> 911: <button data-svc="fire">fire call</button><button data-svc="medical">medic call</button> <button data-skids>wipe skid marks</button></div>
         <div class="debug-row">US: <button data-gunshop>go to gun shop</button><button data-base>go to base</button><button data-armor>+armour</button> Talk: <button data-talk>talk test</button><label><input type="checkbox" data-barks checked> barks</label></div>
+        <div class="debug-row">Food: <button data-food-stall>go to stall</button><button data-food-clinic>go to clinic</button><button data-food-starve>hunger 10</button></div>
         <div class="debug-row">Travel: ${Object.values(CITIES).map((c) => `<button data-fly="${c.id}" ${c.id === ctx.theme.id ? 'disabled' : ''}>fly to ${c.name}</button>`).join('')}<button data-visa>give visa</button><button data-airport>go to airport</button><button data-gpsair>GPS: airport</button><button data-gpsline>GPS 3D line on/off</button><button data-worldmap>world map</button><button data-ticket>ticket+visa at passport control</button><button data-illegal>toggle no papers</button></div>
         <div class="debug-row">India kit: <button data-world="mumbai">preview Mayanagri</button><button data-world="bengaluru">preview Udyana Nagara</button><button data-world="sasta">back to Sasta City</button>
           Spawn: <button data-spawn="auto">auto</button><button data-spawn="taxi">taxi</button><button data-spawn="scooter">scooter</button><button data-spawn="hatch">hatch</button><button data-spawn="bus">bus</button>
@@ -214,6 +215,9 @@ export class Debug {
         ctx.peds.debugSpawnBrawler(p.x + Math.sin(yaw) * 3, p.z + Math.cos(yaw) * 3);
       });
       if (b.dataset.gunshop !== undefined) this.queue(() => (ctx.gunShop ? ctx.gunShop.debugGoto() : ctx.hud.toast('No gun shop in this city', 'info')));
+      if (b.dataset.foodStall !== undefined) this.queue(() => ctx.food.debugGoto('stall'));
+      if (b.dataset.foodClinic !== undefined) this.queue(() => ctx.food.debugGoto('clinic'));
+      if (b.dataset.foodStarve !== undefined) this.queue(() => { ctx.player.hunger = 10; ctx.player.health = 50; });
       if (b.dataset.base !== undefined) this.queue(() => (ctx.militaryBase ? ctx.militaryBase.debugGoto() : ctx.hud.toast('No military base in this city', 'info')));
       if (b.dataset.armor !== undefined) ctx.player.armor = 100;
       if (b.dataset.talk !== undefined) this.queue(() => ctx.dialogue?.debugTalk(this.talkN++));
