@@ -46,5 +46,26 @@
       "author": "Quaternius",
       "licence": "CC0 1.0"
     }
+  },
+  "kits": {
+    "us-house": [
+      "assets3d/buildings/american/suburban/building-type-h.glb",
+      "assets3d/buildings/american/suburban/building-type-i.glb",
+      "assets3d/buildings/american/suburban/building-type-r.glb",
+      "assets3d/buildings/american/suburban/building-type-k.glb",
+      "assets3d/buildings/american/suburban/building-type-g.glb",
+      "assets3d/buildings/american/suburban/building-type-m.glb",
+      "assets3d/buildings/american/suburban/building-type-a.glb",
+      "assets3d/buildings/american/suburban/building-type-q.glb",
+      "assets3d/buildings/american/suburban/building-type-j.glb",
+      "assets3d/buildings/american/suburban/building-type-c.glb"
+    ]
+  },
+  "kitCredits": {
+    "us-house": {
+      "source": "https://kenney.nl/assets/city-kit-suburban",
+      "author": "Kenney",
+      "licence": "CC0 1.0"
+    }
   }
 }

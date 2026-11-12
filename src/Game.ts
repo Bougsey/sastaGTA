@@ -36,6 +36,7 @@ import { explosionDamage } from './vehicles/damage';
 import type { Vehicle } from './vehicles/Vehicle';
 import { preloadCharacterModel } from './character/CharacterAssets';
 import { preloadVehicleModels } from './vehicles/vehicleModels';
+import { preloadKits } from './world/kitModels';
 import { MissionManager } from './missions/MissionManager';
 import { Pickups } from './world/Pickups';
 import { Ramps } from './world/Ramps';
@@ -170,6 +171,8 @@ export class Game {
     const game = new Game(container, opts, ctx);
     game.basePixelRatio = basePixelRatio;
 
+    // ready-made building kits for this city (the US suburbs use real house models)
+    if (theme.country === 'usa' && opts.settings.quality !== 'low') await preloadKits(['us-house']);
     progress(0.15, 'Laying roads');
     ctx.city = new City(ctx);
     ctx.effects = new Effects(ctx);

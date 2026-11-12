@@ -10,8 +10,22 @@ Every 3D asset in the game, with its licence checked at the source. Only CC0 or 
 | Animations: Idle, Walk, Run, Aim, Death, Sprint, Punch, Talk, Dance, Sit, Swim, Drive | inside `man.glb`, shared by all characters | Quaternius | https://quaternius.itch.io/universal-animation-library (free Standard pack) | CC0 1.0 | Yes | Yes | No | glTF animation | n/a |
 | Auto-rickshaw | `public/assets3d/vehicles/auto.glb` | Sasta City project (built in Blender) | `assets-src/auto.blend` | Project-owned | Yes | Yes | No | GLB | 4,436 |
 | Cow | `public/assets3d/animals/cow.glb` | Sasta City project (built in Blender) | `assets-src/cow.blend` | Project-owned | Yes | Yes | No | GLB, vertex colours | about 3,700 |
+| Suburban houses (10 types) | `public/assets3d/buildings/american/suburban/*.glb` | Kenney | https://kenney.nl/assets/city-kit-suburban | CC0 1.0 | Yes | Yes | No | GLB + one colour-map texture | about 1,200 each |
+
+## Asset library (collected, licence-checked, not all in the game yet)
+463 CC0 models from Kenney are filed in `assets-library/kenney/` with each kit's `License.txt`. The full list, with source and licence per file, is `assets-library/asset-manifest.json`.
+
+| Kit | Models | What is in it | Source |
+|---|---|---|---|
+| car-kit | 50 | Sedan, SUV, taxi, police car, ambulance, fire truck, delivery van, garbage truck, pickup truck, tractor, race cars, wheels and debris parts | https://kenney.nl/assets/car-kit |
+| city-kit-commercial | 41 | Shops, offices, 5 skyscrapers, awnings, parasols, low-detail versions for distance | https://kenney.nl/assets/city-kit-commercial |
+| city-kit-suburban | 40 | 21 houses, fences, driveways, paths, planters, trees | https://kenney.nl/assets/city-kit-suburban |
+| city-kit-industrial | 37 | Factories, warehouses, chimneys, tanks, shipping containers, water tower, solar panels | https://kenney.nl/assets/city-kit-industrial |
+| city-kit-roads | 95 | Road pieces, bridges, street lights, electricity poles and wires, construction barriers, dumpster, signs | https://kenney.nl/assets/city-kit-roads |
+| food-kit | 200 | Food and drink items, plates, crates, barrels (for stalls, shops, restaurants) | https://kenney.nl/assets/food-kit |
 
 How each licence was checked
+- Kenney kits: each asset page states CC0, and the `License.txt` inside each zip confirms it (Creative Commons Zero). Checked 12 Nov 2026.
 - Quaternius packs: the itch.io store page lists "Asset license: Creative Commons Zero v1.0 Universal", and the `License` text file inside each downloaded zip says the same. Checked 11-12 Nov 2026.
 - Clothes on the two characters were made in Blender for this project (the base bodies come in underwear): shirt, trousers, shoes and a longer kurta-style top are material zones on the original mesh.
 

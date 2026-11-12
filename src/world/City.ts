@@ -1,3 +1,4 @@
+import { kit } from './kitModels';
 import * as THREE from 'three';
 import type { GameContext } from '../core/GameContext';
 import { G, groups } from '../core/Physics';
@@ -383,6 +384,7 @@ export class City {
     const byKind: Record<string, { m: THREE.Matrix4; color: number }[]> = { tower: [], shop: [], house: [], warehouse: [] };
     const roofs: THREE.Matrix4[] = [];
     const gables: { m: THREE.Matrix4; color: number }[] = [];
+    const houseModels: THREE.Matrix4[][] = [];
     const neon: { m: THREE.Matrix4; color: number }[] = [];
     const doors: THREE.Matrix4[] = [];
     const awnings: { m: THREE.Matrix4; color: number }[] = [];
@@ -410,10 +412,19 @@ export class City {
           indiaPieces.push(...this.india.lotPieces(lot, style, CURB_H, lot === skyPad));
         } else {
         const color = palette[Math.floor(lot.seed * palette.length) % palette.length];
-        byKind[lot.kind].push({ m: new THREE.Matrix4().compose(_p.set(lot.x, CURB_H, lot.z), _q.identity(), _s.set(lot.w, lot.h, lot.d)), color });
+        // US suburbs: a real house model (Kenney suburban kit) stretched to the lot, facing its door
+        const hk = lot.kind === 'house' && !style ? kit('us-house') : null;
+        if (hk) {
+          const mi = Math.floor(lot.seed * 977) % hk.models.length;
+          const hm = hk.models[mi];
+          const alongX = !!lot.door && lot.door.nx !== 0; // front faces +-X: the model's width runs along Z
+          _q.setFromAxisAngle(UP, lot.door ? Math.atan2(lot.door.nx, lot.door.nz) : 0);
+          _s.set((alongX ? lot.d : lot.w) / hm.w, (lot.h * 1.45) / hm.h, (alongX ? lot.w : lot.d) / hm.d);
+          (houseModels[mi] ??= []).push(new THREE.Matrix4().compose(_p.set(lot.x, CURB_H, lot.z), _q, _s));
+        } else byKind[lot.kind].push({ m: new THREE.Matrix4().compose(_p.set(lot.x, CURB_H, lot.z), _q.identity(), _s.set(lot.w, lot.h, lot.d)), color });
         world.createCollider(R.ColliderDesc.cuboid(lot.w / 2, lot.h / 2, lot.d / 2).setTranslation(lot.x, CURB_H + lot.h / 2, lot.z).setCollisionGroups(staticGroups));
 
-        if (lot.kind === 'house') {
+        if (lot.kind === 'house' && !hk) {
           // Pitched (gable) roof: a solid triangular prism in the wall colour fills the gables,
           // and two slabs sit on its slopes with an overhang at the eaves.
           // (The old version tilted the slabs the wrong way, giving a V-shaped "butterfly" roof
@@ -511,6 +522,10 @@ export class City {
       this.disposables.push(roofMat, slabGeo);
       this.group.add(this.chunked(slabGeo, roofMat, roofs, true));
     }
+    const usHouses = kit('us-house');
+    if (usHouses) houseModels.forEach((mats, i) => {
+      if (mats && mats.length) this.group.add(this.chunked(usHouses.models[i].geo, usHouses.material, mats, true, true));
+    });
     if (gables.length) {
       const gableMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
       const tri = new THREE.Shape([new THREE.Vector2(-0.5, 0), new THREE.Vector2(0.5, 0), new THREE.Vector2(0, 1)]);
