@@ -7,15 +7,19 @@ import { WEAPONS, WEAPON_ORDER } from '../combat/weapons/configs';
 import { addAmmo, buyPrice } from '../combat/weapons/WeaponState';
 import { CharacterModel, makeGun, type Appearance } from '../character/CharacterRig';
 import { GUN_SHOP_NAME } from '../shop/gunShopLogic';
+import type { WorshipKind } from './india/buildingGen';
 
-type RoomId = 'shop' | 'safehouse' | 'gunshop';
-export type InteriorAction = 'exit' | 'ammo' | 'save' | 'heal' | 'buyShotgun' | 'gunCounter';
+export type RoomId = 'shop' | 'safehouse' | 'gunshop' | WorshipKind;
+export type InteriorAction = 'exit' | 'ammo' | 'save' | 'heal' | 'buyShotgun' | 'gunCounter' | 'worship';
 
-interface Room {
+export interface Room {
   id: RoomId;
   origin: THREE.Vector3;
   spawn: THREE.Vector3;
   spots: { pos: THREE.Vector3; action: InteriorAction; label: string }[];
+  /** ceiling height (default H) and the name shown on entry */
+  h?: number;
+  name?: string;
 }
 
 const ROOM_Y = -80;
@@ -46,6 +50,15 @@ export class Interiors {
     if (ctx.theme.landmarks.gunShop) this.rooms.gunshop = this.buildRoom('gunshop', new THREE.Vector3(120, ROOM_Y, 0));
     this.light = new THREE.PointLight(0xffe0b0, 0, 22, 1.2);
     ctx.scene.add(this.group, this.light);
+  }
+
+  /** Rooms built by other systems (world/Worship halls). */
+  addRoom(room: Room): void {
+    this.rooms[room.id] = room;
+  }
+
+  room(id: RoomId): Room | undefined {
+    return this.rooms[id];
   }
 
   private buildRoom(id: RoomId, o: THREE.Vector3): Room {
@@ -174,6 +187,8 @@ export class Interiors {
         ctx.hud.toast(`Bought the ${WEAPONS.shotgun.name}. Press 3 to equip it.`, 'info');
         ctx.audio.reload();
       }
+    } else if (action === 'worship') {
+      ctx.worship?.act();
     } else if (action === 'gunCounter') {
       ctx.gunShop?.openCounter();
     } else if (action === 'heal') {
@@ -209,9 +224,11 @@ export class Interiors {
       ctx.player.yaw = Math.PI;
       ctx.cameraRig.yaw = Math.PI;
       ctx.cameraRig.pitch = -0.1;
-      this.light.position.set(room.origin.x, room.origin.y + H - 0.6, room.origin.z);
-      this.light.intensity = 40;
-      ctx.hud.toast(room.id === 'shop' ? 'Corner Store' : room.id === 'gunshop' ? GUN_SHOP_NAME : 'Safehouse', 'district');
+      this.light.position.set(room.origin.x, room.origin.y + (room.h ?? H) - 0.6, room.origin.z);
+      this.light.intensity = room.h ? 70 : 40;
+      this.light.distance = room.h ? 30 : 22;
+      ctx.hud.toast(room.name ?? (room.id === 'shop' ? 'Corner Store' : room.id === 'gunshop' ? GUN_SHOP_NAME : 'Safehouse'), 'district');
+      if (room.name) ctx.worship?.onEnter(room.id as WorshipKind);
     } else {
       const d = this.returnDoor;
       this.inside = null;

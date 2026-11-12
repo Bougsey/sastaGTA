@@ -15,14 +15,14 @@ import { inBase, militaryBaseLayout } from './militaryBaseLogic';
 import { airportLayout, nearAirport } from './airportLogic';
 import { IndiaCity } from './india/IndiaCity';
 import { junctionControl, roadMarked } from './india/density';
-import type { Piece } from './india/buildingGen';
+import type { Piece, WorshipKind } from './india/buildingGen';
 
 export interface DoorInfo {
   position: THREE.Vector3;
   normal: THREE.Vector3;
   enterable: boolean;
   /** 'gunshop': the gun store (US cities, see world/GunShop) */
-  interior: 'shop' | 'safehouse' | 'gunshop';
+  interior: 'shop' | 'safehouse' | 'gunshop' | WorshipKind;
   lot: Lot;
 }
 
@@ -640,7 +640,7 @@ export class City {
     this.group.add(this.chunked(this.treeGeo.crown, this.treeGeo.crownMat, crowns.map((c) => c.m), true, true, 420, crowns.map((c) => c.color)));
   }
 
-  private addDoorMarker(info: DoorInfo): void {
+  addDoorMarker(info: DoorInfo): void {
     const geo = new THREE.TorusGeometry(0.55, 0.06, 6, 24).rotateX(Math.PI / 2);
     const ring = new THREE.Mesh(geo, this.doorGlowMat);
     ring.position.copy(info.position).y += 0.08;

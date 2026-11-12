@@ -49,6 +49,7 @@ import { Helipads } from './world/Helipads';
 import { StreetProps } from './world/StreetProps';
 import { Garage } from './world/Garage';
 import { Food } from './world/Food';
+import { Worship } from './world/Worship';
 import { Rides } from './world/Rides';
 import { Properties } from './world/Properties';
 import { Cheats } from './core/Cheats';
@@ -227,6 +228,7 @@ export class Game {
     ctx.cheats = new Cheats(ctx);
     ctx.sideJobs = new SideJobs(ctx, container);
     ctx.food = new Food(ctx);
+    ctx.worship = new Worship(ctx);
     ctx.rides = new Rides(ctx, container);
     ctx.harbor = new HarborSystem(ctx);
     ctx.stuntPark = new StuntPark(ctx);
@@ -835,6 +837,7 @@ export class Game {
     c.garage.dispose();
     c.properties.dispose();
     c.food.dispose();
+    c.worship.dispose();
     c.rides.dispose();
     c.cheats.dispose();
     c.sideJobs.dispose();

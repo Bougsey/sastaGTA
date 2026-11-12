@@ -630,15 +630,44 @@ export function buildWorship(kind: WorshipKind, lot: LotLike, baseY: number): Pi
  * slice of the lot's frontage and ordinary town buildings fill the rest, wall to wall.
  * Big lots sometimes keep the full-size version.
  */
-export function buildWorshipEmbedded(kind: WorshipKind, lot: LotLike, baseY: number, town: 'market' | 'old' | 'mixed' | 'chawl' | 'house' = 'mixed'): Piece[] {
+/** Where an embedded place of worship sits along its lot's frontage (shared by the builder and the entrance). */
+function embeddedSlice(lot: LotLike): { full: true; r: Rand } | { full: false; r: Rand; alongX: boolean; span: number; lo: number; a0: number; ww: number } {
   const r = mulberry(lot.seed * 0.618 + 0.17);
-  if (Math.min(lot.w, lot.d) >= 20 && r() < 0.35) return buildWorship(kind, lot, baseY);
+  if (Math.min(lot.w, lot.d) >= 20 && r() < 0.35) return { full: true, r };
   const fr = front(lot);
   const alongX = fr.nz !== 0;
   const span = alongX ? lot.w : lot.d;
   const ww = Math.min(span, 10 + r() * 6);
   const lo = (alongX ? lot.x : lot.z) - span / 2;
   const a0 = lo + (span - ww) * (0.2 + r() * 0.6);
+  return { full: false, r, alongX, span, lo, a0, ww };
+}
+
+/**
+ * The street entrance of a place of worship (on the lot's front edge, facing the street),
+ * matching what buildWorship / buildWorshipEmbedded put there. `packed`: embedded variant.
+ */
+export function worshipEntrance(lot: LotLike, packed: boolean): { x: number; z: number; nx: number; nz: number } {
+  const fr = front(lot);
+  let x = lot.x, z = lot.z;
+  if (packed) {
+    const s = embeddedSlice(lot);
+    if (!s.full) {
+      const mid = s.a0 + s.ww / 2;
+      if (s.alongX) x = mid;
+      else z = mid;
+    }
+  }
+  if (fr.nz !== 0) z = lot.z + fr.nz * lot.d / 2;
+  else x = lot.x + fr.nx * lot.w / 2;
+  return { x, z, nx: fr.nx, nz: fr.nz };
+}
+
+export function buildWorshipEmbedded(kind: WorshipKind, lot: LotLike, baseY: number, town: 'market' | 'old' | 'mixed' | 'chawl' | 'house' = 'mixed'): Piece[] {
+  const sl = embeddedSlice(lot);
+  if (sl.full) return buildWorship(kind, lot, baseY);
+  const { r, alongX, span, lo, a0, ww } = sl;
+  const fr = front(lot);
   const rect = (s0: number, s1: number) => (alongX
     ? { x: (s0 + s1) / 2, z: lot.z, w: s1 - s0, d: lot.d }
     : { x: lot.x, z: (s0 + s1) / 2, w: lot.w, d: s1 - s0 });

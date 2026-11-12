@@ -1,4 +1,5 @@
 import { GUN_SHOP_NAME } from '../shop/gunShopLogic';
+import { WORSHIP } from '../world/worshipLogic';
 import type { GameContext } from '../core/GameContext';
 import { districtAt, type DistrictId } from '../world/CityGen';
 import { cityFeatures, districtName } from '../world/themeHelpers';
@@ -454,7 +455,7 @@ export class HUD {
     const it = player.interaction;
     if (mode === 'onFoot' && it) {
       if (it.kind === 'vehicle') prompt = `<kbd>F</kbd> ${it.vehicle.driver === 'traffic' || it.vehicle.driver === 'service' || it.vehicle.driver === 'racer' ? 'Steal' : 'Enter'} ${it.vehicle.cfg.name}`;
-      else if (it.kind === 'door') prompt = `<kbd>F</kbd> Enter ${it.door.interior === 'gunshop' ? GUN_SHOP_NAME : it.door.interior === 'shop' ? 'store' : 'safehouse'}`;
+      else if (it.kind === 'door') prompt = `<kbd>F</kbd> Enter ${it.door.interior === 'gunshop' ? GUN_SHOP_NAME : it.door.interior === 'shop' ? 'store' : it.door.interior === 'safehouse' ? 'safehouse' : WORSHIP[it.door.interior].name}`;
       else prompt = `<kbd>F</kbd> ${it.label}`;
     } else if (mode === 'onFoot' && player.swimming) {
       prompt = player.climbOut ? '<kbd>Space</kbd> Climb out' : 'Swimming: head for a pier, the island or the seawall';

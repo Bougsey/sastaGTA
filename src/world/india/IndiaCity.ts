@@ -12,7 +12,7 @@ import { garageLayout, nearGarage } from '../resprayLogic';
 import { helipadLayout, nearHelipad } from '../helipadLogic';
 import { inStuntPark, stuntParkLayout } from '../stuntParkLogic';
 import { SignAtlas } from '../signs/SignAtlas';
-import { buildIndianLot, buildWorship, buildWorshipEmbedded, type Mat, type Piece, type PieceLayer, type Shape, type WorshipKind } from './buildingGen';
+import { buildIndianLot, buildWorship, buildWorshipEmbedded, worshipEntrance, type Mat, type Piece, type PieceLayer, type Shape, type WorshipKind } from './buildingGen';
 import { PACKED_STYLES } from './density';
 import { streetLife, type StreetSpot } from './streetLife';
 import { streetPropLayout, PROP_RADIUS } from '../propLayout';
@@ -89,7 +89,7 @@ export class IndiaCity {
   /** lot id → place of worship (theme.landmarks counts) */
   readonly worship: Map<number, WorshipKind>;
   /** worship lots built so far (for the ambience: temple bells) */
-  readonly worshipSpots: { kind: WorshipKind; x: number; z: number }[] = [];
+  readonly worshipSpots: { kind: WorshipKind; x: number; z: number; lot: Lot; entry: { x: number; z: number; nx: number; nz: number } }[] = [];
   readonly potholes: Pothole[] = [];
   readonly hills: Hill[] = [];
   /** ledges cats sit on (tops of awnings, balconies, stall roofs) */
@@ -215,7 +215,7 @@ export class IndiaCity {
   lotPieces(lot: Lot, style: DistrictStyle, baseY: number, keepHeight: boolean): Piece[] {
     const w = this.worship.get(lot.id);
     if (w && !keepHeight) {
-      this.worshipSpots.push({ kind: w, x: lot.x, z: lot.z });
+      this.worshipSpots.push({ kind: w, x: lot.x, z: lot.z, lot, entry: worshipEntrance(lot, PACKED_STYLES.includes(style)) });
       // in packed districts it is squeezed into the street fabric between ordinary buildings
       if (PACKED_STYLES.includes(style)) return buildWorshipEmbedded(w, lot, baseY, style === 'in-market' ? 'market' : style === 'in-oldcity' || style === 'in-seaface' ? 'old' : style === 'in-chawl' ? 'chawl' : 'mixed');
       return buildWorship(w, lot, baseY);
