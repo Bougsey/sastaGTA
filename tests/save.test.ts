@@ -175,3 +175,12 @@ describe('asset tier', () => {
     expect(assetTier('medium', { saveData: false, effectiveType: null }).textures).toBe('full');
   });
 });
+
+describe('integrated graphics', () => {
+  it('plain Intel UHD gets the light settings (Iris Xe stays medium)', () => {
+    const d = { memoryGB: 8, cores: 8, mobile: false };
+    expect(detectQuality({ ...d, gpu: 'ANGLE (Intel, Intel(R) UHD Graphics (0x000046A3) Direct3D11 vs_5_0 ps_5_0, D3D11)' })).toBe('low');
+    expect(detectQuality({ ...d, gpu: 'ANGLE (Intel(R) Iris(R) Xe Graphics)' })).toBe('medium');
+    expect(detectQuality({ ...d, gpu: 'ANGLE (NVIDIA, NVIDIA GeForce GTX 1650 Direct3D11)' })).toBe('high');
+  });
+});

@@ -198,7 +198,8 @@ export class Game {
     ctx.streetProps = new StreetProps(ctx);
     ctx.breakables = new Breakables(ctx);
     progress(0.82, 'Loading characters');
-    await preloadCharacterModel(opts.settings.quality !== 'low');
+    // detailed skinned humans only on High (each one is its own animated mesh); Medium / Low keep the instanced ones
+    await preloadCharacterModel(opts.settings.quality === 'high');
     await preloadVehicleModels();
     progress(0.85, 'Spawning citizens');
     ctx.cameraRig = new CameraRig(ctx);

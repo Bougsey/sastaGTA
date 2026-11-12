@@ -23,6 +23,8 @@ export function detectQuality(d: DeviceInfo): Quality {
   if (mem <= 2 || cores <= 2) return 'low';
   if (d.mobile) return mem >= 6 && cores >= 8 && !WEAK_GPU.test(d.gpu) ? 'medium' : 'low';
   if (WEAK_GPU.test(d.gpu)) return 'low';
+  // plain Intel UHD / HD integrated graphics (the angle string reads "Intel(R) UHD Graphics (0x...)"): light settings
+  if (/intel[^,]*(uhd|hd) graphics/i.test(d.gpu) && !/iris|arc/i.test(d.gpu)) return 'low';
   if (mem >= 8 && cores >= 8 && STRONG_GPU.test(d.gpu)) return 'high';
   return 'medium';
 }
