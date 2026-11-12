@@ -887,7 +887,7 @@ export class Player {
     // dead, or flat on the ground for a moment after being thrown
     const lying = m === 'dead' ? Math.min(1, this.deadTime * 3) : Math.min(1, this.downed * 2);
     const aimPitch = this.ctx.cameraRig.pitch;
-    this.model.gunVisible = (m === 'onFoot' || m === 'dead') && this.tumbleRate === 0 && this.downed <= 0;
+    this.model.gunVisible = (m === 'onFoot' || m === 'dead') && this.tumbleRate === 0 && this.downed <= 0 && !this.ctx.worship?.inHall;
     // tumble about the hips (not the feet): shift the base so the hip stays put
     const t = this.tumble;
     if (t !== 0) {

@@ -165,7 +165,7 @@ export class Worship {
         for (let row = 0; row < 6; row++) for (const side of [-1, 1]) {
           const z = -3 + row * 1.4;
           B(pewW, side * 2.45, 0.42, z, 3.1, 0.08, 0.5, true); // seat
-          B(pewW, side * 2.45, 0.7, z + 0.42, 3.1, 0.9, 0.08); // back of the pew in front of the next row
+          B(pewW, side * 2.45, 0.66, z + 0.42, 3.1, 0.5, 0.08); // backrest (low, so the people in the pews show)
         }
         const glass = [0xc0392b, 0x2e86c1, 0xf1c40f, 0x27ae60, 0x8e44ad];
         let gi = 0;

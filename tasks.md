@@ -336,3 +336,10 @@ Remaining gameplay (owner asked repeatedly): eat/drink + hunger/energy + clinics
 ## Batch 29: passenger rides + rentals
 - Done (verified live): `world/rideLogic.ts` (tested, `tests/rides.test.ts`) + `world/Rides.ts`. G next to a slow taxi / auto / yellow cab in traffic: ride along (camera behind the cab), Space or 5 s skips, fade, dropped at the kerb by your waypoint (or across town), meter fare. New Sasta City `cab` (yellow sedan) in traffic. 4 rental stands per city (yellow blips): F rents a scooter (India) / motorbike (US), flat fee, no crime, old rental returned. Debug: Rides row.
 - Next: walk-in temples / mosques / churches with people inside; clubs and pubs; road variety (single-lane, dirt, broken); coasts per city.
+
+## Batch 30: walk-in places of worship (done)
+- Every temple / mosque / church / gurdwara in Mayanagri and Udyana Nagara has a street entrance (door marker + coloured map blip) at the building's real frontage (`worshipEntrance`, shared with the builder).
+- Halls under the city (`world/Worship.ts`, registered with `Interiors.addRoom`): temple (sanctum, lamps, rangoli, bell rings on entry), mosque (mihrab, minbar, carpet rows), church (altar, cross, pews, stained glass, candle stand), gurdwara (palki, langar mats and pots).
+- Congregations are four shared instanced meshes: standing, sitting cross-legged, in pews; head coverings in the gurdwara / mosque.
+- Kindness per hall (`worshipLogic.ts`, tested): prasad, rest, a candle (₹80), free langar; 3 min cooldown. No weapons drawn or fired inside.
+- Next: clubs and pubs; road variety; coasts per city; Sasta City churches (theme counts exist but the US kit builds none).
