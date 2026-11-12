@@ -319,3 +319,7 @@ Done and deployed: US shops and warehouses use Kenney commercial / industrial mo
 Notes for the next steps
 - Kenney cars are single meshes with the wheels baked in: to use them as drivable vehicles the wheels must be split off in Blender (spin, steer) and the body named `body` for dents. Not a drop-in.
 - The Indian stalls already have six detailed procedural types (chai, snack cart, pani puri, coconut, momo, fruit); replacing them with models is low value. Better Indian targets: building facades (largest screen area), then vehicles.
+
+## Batch 26 (Nov 12, 2026): Indian facades
+Done and deployed: `makeBuildingMaterial({ detail: 'india', shopFront })` draws lived-in facades in the fragment shader for the chawl / deco / shop wall materials: window frames, mullions, grills, curtains, closed wooden shutters, AC units, laundry, damp streaks, drain pipes, floor lines; rolling shutters, open shops (warm glow at night) and coloured name bands at street level. Seen on the live Mumbai-like city, no shader errors.
+Next Indian targets: glass / office towers (still plain grids), vehicles in Blender (scooter, buses, police jeep), garments for the skinned humans.
