@@ -332,3 +332,7 @@ Remaining gameplay (owner asked repeatedly): eat/drink + hunger/energy + clinics
 
 ## Batch 28: street food, hunger, clinics
 - Done: `world/foodLogic.ts` (pure, tested in `tests/food.test.ts`) + `world/Food.ts`. Food meter (HUD bar shows under 60%), empties in ~25 min (faster sprinting/swimming, slower driving). Hungry = half regen, starving = no regen and a slow drain to 25 HP (never kills). Every Indian stall/cart sells city food (Mumbai: vada pav, pani puri, cutting chai, sugarcane juice, coconut; Bengaluru: dosa, idli vada, filter coffee, momos, juice); Sasta City gets hot dog / pretzel / taco / smoothie carts on corners. Drinks give 'refreshed' (faster running for 60-90 s). 3 clinics per city (green cross, map blip) heal to full for a fee. Saved in `hunger`. Debug: Food row (go to stall / clinic / hunger 10).
+
+## Batch 29: passenger rides + rentals
+- Done (verified live): `world/rideLogic.ts` (tested, `tests/rides.test.ts`) + `world/Rides.ts`. G next to a slow taxi / auto / yellow cab in traffic: ride along (camera behind the cab), Space or 5 s skips, fade, dropped at the kerb by your waypoint (or across town), meter fare. New Sasta City `cab` (yellow sedan) in traffic. 4 rental stands per city (yellow blips): F rents a scooter (India) / motorbike (US), flat fee, no crime, old rental returned. Debug: Rides row.
+- Next: walk-in temples / mosques / churches with people inside; clubs and pubs; road variety (single-lane, dirt, broken); coasts per city.
