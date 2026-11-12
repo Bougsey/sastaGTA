@@ -301,7 +301,61 @@ export function buildAutoMesh(cfg: VehicleConfig, color: number): VehicleMeshPar
  * Step-through scooter on the bike lean rig: rounded rear cowl (the dentable body), flat
  * floorboard, leg shield, handlebar headset with the lamp, a long seat and an upright rider.
  */
+/** The scooter from its Blender model (public/assets3d/vehicles/scooter.glb), on the bike lean rig. */
+function buildScooterFromModel(cfg: VehicleConfig, color: number, model: VehicleModel): VehicleMeshParts {
+  const s = vehicleShared();
+  const root = new THREE.Group();
+  root.name = `vehicle-${cfg.id}`;
+  const ride = cfg.suspensionRest + cfg.wheelRadius - cfg.wheelY;
+  const lean = new THREE.Group();
+  lean.position.y = -ride;
+  root.add(lean);
+  const W = new THREE.Group();
+  W.position.y = ride;
+  lean.add(W);
+  const L = new THREE.Group(); // ground level: the model's origin
+  lean.add(L);
+  const add = adder(L);
+  const lodMid: THREE.Object3D[] = [];
+  const lodFar: THREE.Object3D[] = [];
+  const key = `${cfg.id}-glb`;
+  let bodyGeo = s.bodyGeos.get(key);
+  if (!bodyGeo) {
+    bodyGeo = model.get('body')!.clone();
+    s.bodyGeos.set(key, bodyGeo);
+  }
+  const geo = bodyGeo.clone();
+  const bodyMat = new THREE.MeshPhysicalMaterial({ color, roughness: 0.3, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.08 });
+  const body = add(geo, bodyMat, 0, 0, 0);
+  const tailMat = new THREE.MeshStandardMaterial({ color: 0x550000, emissive: 0xff1a1a, emissiveIntensity: 0.3 });
+  const mats: Record<string, THREE.Material> = { trim: s.trim, chrome: s.chrome, seat: flat(0x2a1c18, 0.8, 0), head: s.head, tail: tailMat, glass: s.glass };
+  let cabin: THREE.Mesh = body;
+  for (const [name, g] of model) {
+    if (name === 'body' || !mats[name]) continue;
+    const m = add(g, mats[name], 0, 0, 0);
+    if (name === 'seat') cabin = m;
+    if (name === 'chrome' || name === 'glass') lodMid.push(m);
+  }
+  const wheels: THREE.Group[] = [];
+  const wheelSpin: THREE.Object3D[] = [];
+  for (const z of [cfg.wheelFrontZ, cfg.wheelRearZ]) {
+    const w = makeWheel(cfg, 0, z, lodMid, lodFar);
+    W.add(w.pivot);
+    wheels.push(w.pivot);
+    wheelSpin.push(w.spin);
+  }
+  const rider = seatedFigure(L, 0.68, -0.28, 0.99, 0.5, 0.33, 0.18, true);
+  const door = new THREE.Group();
+  L.add(door);
+  const detachables = {} as Record<PartId, THREE.Group>;
+  for (const id of PART_LIST) detachables[id] = id === 'door' ? door : new THREE.Group();
+  const basePositions = new Float32Array((geo.attributes.position as THREE.BufferAttribute).array);
+  return { root, body, bodyMat, cabin, wheels, wheelSpin, door, tailMat, lightBar: null, basePositions, detachables, lodMid, lodFar, lean, rider, wheelMap: [0, 2] };
+}
+
 export function buildScooterMesh(cfg: VehicleConfig, color: number): VehicleMeshParts {
+  const model = vehicleModel(cfg.id);
+  if (model && model.has('body')) return buildScooterFromModel(cfg, color, model);
   const s = vehicleShared();
   const root = new THREE.Group();
   root.name = `vehicle-${cfg.id}`;

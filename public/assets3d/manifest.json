@@ -6,6 +6,13 @@
       "source": "Original model, built in Blender for this game (assets-src/auto.blend)",
       "author": "Sasta City project",
       "licence": "Project-owned"
+    },
+    "scooter": {
+      "file": "assets3d/vehicles/scooter.glb",
+      "triangles": 4144,
+      "source": "Original step-through scooter, built in Blender for this game (assets-src/scooter.blend)",
+      "author": "Sasta City project",
+      "licence": "Project-owned"
     }
   },
   "animals": {
