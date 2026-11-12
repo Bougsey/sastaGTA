@@ -131,11 +131,11 @@ export class IndiaCity {
     const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ color: 0xffffff, ...o });
     switch (m) {
       // weathered walls: procedural grime (streaks, patchy plaster, damp) in world metres
-      case 'chawl': mat = makeBuildingMaterial({ winW: 3.0, winH: 3.1, litChance: 0.5, minY: 3.0, wall: { map: grimeTexture(), metres: 7, strength: 0.85 } }); break;
-      case 'deco': mat = makeBuildingMaterial({ winW: 2.4, winH: 3.3, litChance: 0.45, minY: 3.3, wall: { map: grimeTexture(), metres: 9, strength: 0.7 } }); break;
+      case 'chawl': mat = makeBuildingMaterial({ detail: 'india', shopFront: true, winW: 3.0, winH: 3.1, litChance: 0.5, minY: 3.0, wall: { map: grimeTexture(), metres: 7, strength: 0.85 } }); break;
+      case 'deco': mat = makeBuildingMaterial({ detail: 'india', winW: 2.4, winH: 3.3, litChance: 0.45, minY: 3.3, wall: { map: grimeTexture(), metres: 9, strength: 0.7 } }); break;
       case 'glass': mat = makeBuildingMaterial({ winW: 1.6, winH: 3.4, litChance: 0.5, minY: 2.0, roughness: 0.25 }); break;
       case 'office': mat = makeBuildingMaterial({ winW: 1.8, winH: 3.6, litChance: 0.6, minY: 1.0, roughness: 0.3 }); break;
-      case 'shop': mat = makeBuildingMaterial({ winW: 2.8, winH: 3.2, litChance: 0.55, minY: 3.2, wall: { map: grimeTexture(), metres: 6, strength: 0.8 } }); break;
+      case 'shop': mat = makeBuildingMaterial({ detail: 'india', shopFront: true, winW: 2.8, winH: 3.2, litChance: 0.55, minY: 3.2, wall: { map: grimeTexture(), metres: 6, strength: 0.8 } }); break;
       // window-less walls (windows start far above any roof): grime only
       case 'plaster': mat = makeBuildingMaterial({ winW: 3, winH: 3, litChance: 0, minY: 9999, roughness: 0.92, wall: { map: grimeTexture(), metres: 5, strength: 0.75 } }); break;
       case 'concrete': case 'stone': mat = std({ roughness: 0.9 }); break;

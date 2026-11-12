@@ -15,6 +15,13 @@ export interface BuildingMaterialOpts {
   roughness?: number;
   /** optional photo texture on the walls between windows (brick, concrete), tiled every `metres` */
   wall?: { map: THREE.Texture; metres: number; strength: number };
+  /**
+   * 'india': lived-in facades drawn in the shader (no extra geometry): window frames, grills,
+   * curtains, closed wooden shutters, AC units, laundry, damp streaks under the sills, drain
+   * pipes and floor lines. `shopFront` adds rolling shutters / open shops at street level.
+   */
+  detail?: 'india';
+  shopFront?: boolean;
 }
 
 /**
@@ -54,6 +61,7 @@ export function makeBuildingMaterial(opts: BuildingMaterialOpts): THREE.MeshStan
         float bHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float bWin;
         float bLit;
+        float bShop;
         ${opts.wall ? 'uniform sampler2D uWallMap;' : ''}`,
       )
       .replace(
@@ -68,6 +76,7 @@ export function makeBuildingMaterial(opts: BuildingMaterialOpts): THREE.MeshStan
           bWin = wall * step(0.16, f.x) * step(f.x, 0.84) * step(0.22, f.y) * step(f.y, 0.82) * step(${opts.minY.toFixed(2)}, vBWorld.y);
           float h = bHash(id + floor(vBWorld.xz * 0.01));
           bLit = bWin * step(1.0 - ${opts.litChance.toFixed(2)}, h);
+          bShop = 0.0;
           float roof = step(0.5, vBNormal.y);
           diffuseColor.rgb *= mix(1.0, 0.55, roof);
           ${opts.wall ? `{
@@ -75,7 +84,59 @@ export function makeBuildingMaterial(opts: BuildingMaterialOpts): THREE.MeshStan
             vec3 wt = texture2D(uWallMap, vec2(horiz, vBWorld.y) / ${opts.wall.metres.toFixed(2)}).rgb;
             diffuseColor.rgb *= mix(vec3(1.0), wt * 1.9, wall * (1.0 - bWin) * ${opts.wall.strength.toFixed(2)});
           }` : ''}
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.07, 0.1) + 0.05 * h, bWin);
+          ${opts.detail === 'india' ? `{
+            float y0 = step(${opts.minY.toFixed(2)}, vBWorld.y);
+            float hw = bHash(id + 1.7);
+            float shut = step(hw, 0.16);                                           // closed wooden shutters
+            // frame around the opening, damp streak under the sill
+            float frame = wall * y0 * step(0.12, f.x) * step(f.x, 0.88) * step(0.18, f.y) * step(f.y, 0.86);
+            float streak = wall * y0 * step(0.2, f.x) * step(f.x, 0.8) * smoothstep(0.2, 0.0, f.y) * step(0.5, bHash(id + 5.3));
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.55, frame * (1.0 - bWin));
+            diffuseColor.rgb *= 1.0 - 0.32 * streak;
+            // what is in the window: dark glass, side curtains, or a closed shutter; a grill over some
+            vec3 glass = vec3(0.05, 0.07, 0.1) + 0.05 * h;
+            vec3 curtain = (0.25 + 0.5 * vec3(bHash(id + 2.1), bHash(id + 4.2), bHash(id + 6.3))) * 0.6;
+            float side = abs(f.x - 0.5) / 0.34;
+            float cur = step(0.45, hw) * step(0.5 - 0.3 * bHash(id + 9.1), side);
+            vec3 shutCol = mix(vec3(0.3, 0.19, 0.1), vec3(0.1, 0.28, 0.3), step(0.5, bHash(id + 3.3))) * (0.78 + 0.22 * step(0.5, fract(f.y * 14.0)));
+            float bars = max(step(0.86, fract(f.x * 7.0)), step(0.88, fract(f.y * 6.0))) * step(0.35, bHash(id + 7.7));
+            vec3 win = mix(glass, curtain, cur);
+            win = mix(win, vec3(0.13), bars * 0.75);
+            win = mix(win, shutCol, shut);
+            win = mix(win, diffuseColor.rgb * 0.5, step(abs(f.x - 0.5), 0.012) * (1.0 - shut));   // centre mullion
+            diffuseColor.rgb = mix(diffuseColor.rgb, win, bWin);
+            bLit *= 1.0 - shut;
+            // an AC unit under some windows
+            float ac = wall * y0 * step(0.8, bHash(id + 11.0)) * step(0.3, f.x) * step(f.x, 0.7) * step(0.03, f.y) * step(f.y, 0.15);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.76, 0.76, 0.72) * (0.78 + 0.22 * step(0.5, fract(f.x * 28.0))), ac);
+            // washing hung out under the floor above
+            float lh = bHash(id + 13.0);
+            float lc = floor(f.x * 6.0 + lh * 3.0);
+            float cloth = wall * y0 * step(0.68, lh) * step(0.87, f.y) * step(f.y, 0.985) * step(0.14, f.x) * step(f.x, 0.86) * step(0.32, fract(f.x * 6.0 + lh * 3.0));
+            vec3 clothCol = 0.3 + 0.7 * vec3(bHash(vec2(lc, id.x) + 1.0), bHash(vec2(lc, id.y) + 2.0), bHash(vec2(lc, id.x) + 3.0));
+            diffuseColor.rgb = mix(diffuseColor.rgb, clothCol, cloth);
+            // floor slab line and the odd drain pipe
+            diffuseColor.rgb *= 1.0 - 0.28 * wall * y0 * step(f.y, 0.035);
+            float pipe = wall * step(0.55, bHash(vec2(floor(cell.x), 3.0))) * step(f.x, 0.04) * step(0.3, vBWorld.y);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.2, 0.22), pipe);
+            ${opts.shopFront ? `{
+              // street level: rolling shutters (some up, showing a dim shop), a painted name band above
+              float gy = vBWorld.y;
+              float gf = wall * step(gy, ${opts.minY.toFixed(2)}) * step(0.3, gy);
+              float sxf = fract(horiz / 3.4);
+              float sid = floor(horiz / 3.4) + floor(vBNormal.x * 3.0 + 7.0) * 17.0;
+              float bay = gf * step(0.07, sxf) * step(sxf, 0.93);
+              float band = bay * step(${(opts.minY - 0.7).toFixed(2)}, gy);
+              float door = bay * (1.0 - step(${(opts.minY - 0.7).toFixed(2)}, gy));
+              float open = step(0.45, bHash(vec2(sid, 1.0)));
+              vec3 roll = mix(vec3(0.52, 0.54, 0.57), vec3(0.28, 0.4, 0.52), step(0.6, bHash(vec2(sid, 2.0)))) * (0.72 + 0.28 * step(0.5, fract(gy * 9.0)));
+              vec3 inside = vec3(0.07, 0.055, 0.05) + vec3(0.35, 0.24, 0.1) * (0.25 + uNight) * step(gy, 2.2) * 0.4;
+              diffuseColor.rgb = mix(diffuseColor.rgb, mix(roll, inside, open), door);
+              vec3 sign = 0.25 + 0.6 * vec3(bHash(vec2(sid, 4.0)), bHash(vec2(sid, 5.0)), bHash(vec2(sid, 6.0)));
+              diffuseColor.rgb = mix(diffuseColor.rgb, sign, band * 0.85);
+              bShop = door * open;
+            }` : ''}
+          }` : 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.07, 0.1) + 0.05 * h, bWin);'}
           // subtle vertical grime gradient near the ground
           diffuseColor.rgb *= mix(0.8, 1.0, clamp(vBWorld.y / 6.0, 0.0, 1.0));
         }`,
@@ -93,10 +154,11 @@ export function makeBuildingMaterial(opts: BuildingMaterialOpts): THREE.MeshStan
           float hc = bHash(floor(vBWorld.xy * 0.37) + 3.1);
           vec3 warm = mix(vec3(1.0, 0.78, 0.45), vec3(0.7, 0.85, 1.0), step(0.7, hc));
           totalEmissiveRadiance += bLit * warm * (0.06 + uNight * 0.75);
+          totalEmissiveRadiance += bShop * vec3(1.0, 0.8, 0.5) * uNight * 0.35;
         }`,
       );
   };
-  mat.customProgramCacheKey = () => `bld-${opts.winW}-${opts.winH}-${opts.litChance}-${opts.minY}-${opts.wall ? opts.wall.metres : 0}`;
+  mat.customProgramCacheKey = () => `bld-${opts.winW}-${opts.winH}-${opts.litChance}-${opts.minY}-${opts.wall ? opts.wall.metres : 0}-${opts.detail ?? ''}-${opts.shopFront ? 1 : 0}`;
   return mat;
 }
 
