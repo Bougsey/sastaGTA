@@ -16,3 +16,4 @@ dist/
 
 # helper-agent worktrees (local only)
 .claude/worktrees/
+assets-src/_downloads/

@@ -1,3 +1,4 @@
 {
-  "character": false
+  "character": false,
+  "characters": ["models/characters/man.glb", "models/characters/woman.glb"]
 }

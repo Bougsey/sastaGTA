@@ -198,7 +198,7 @@ export class Game {
     ctx.streetProps = new StreetProps(ctx);
     ctx.breakables = new Breakables(ctx);
     progress(0.82, 'Loading characters');
-    await preloadCharacterModel();
+    await preloadCharacterModel(opts.settings.quality !== 'low');
     await preloadVehicleModels();
     progress(0.85, 'Spawning citizens');
     ctx.cameraRig = new CameraRig(ctx);

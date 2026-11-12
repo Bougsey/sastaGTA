@@ -20,54 +20,73 @@ import type { MeleeAnim } from '../combat/meleeLogic';
 export const CHARACTER_URL = 'models/character.glb';
 const TARGET_HEIGHT = 1.78;
 
-let template: { gltf: GLTF; scale: number; yOffset: number } | null = null;
 let SkeletonClone: ((o: THREE.Object3D) => THREE.Object3D) | null = null;
 
-/** Loads the model if the file exists. Resolves to true when a model is available. */
-export async function preloadCharacterModel(url = CHARACTER_URL): Promise<boolean> {
+interface Template {
+  gltf: GLTF;
+  scale: number;
+  yOffset: number;
+  /** long-haired / female body (picked for NPCs with long hair) */
+  female: boolean;
+}
+const templates: Template[] = [];
+/** animation clips shared by every model on the same skeleton (taken from the first file that has any) */
+let sharedClips: THREE.AnimationClip[] = [];
+
+/**
+ * Loads the character models listed in `models/manifest.json`:
+ * `{ "characters": ["models/characters/man.glb", ...] }` (or the single legacy
+ * `"character": true` + `models/character.glb`). Resolves to true when at least one loaded.
+ * `enabled = false` (low quality) keeps the cheap instanced humans.
+ */
+export async function preloadCharacterModel(enabled = true): Promise<boolean> {
+  if (templates.length) return true;
+  if (!enabled) return false;
+  let urls: string[] = [];
   try {
-    // models/manifest.json says whether a model is installed, so a game without one never
-    // requests a missing file (a 404 in the console on the live site)
     const man = await fetch('models/manifest.json', { cache: 'no-cache' });
-    const list = man.ok ? ((await man.json()) as { character?: boolean }) : {};
-    if (!list.character) return false;
-    const head = await fetch(url, { method: 'HEAD' });
-    const type = head.headers.get('content-type') ?? '';
-    // dev servers may answer missing files with index.html, so require a binary/gltf type
-    if (!head.ok || type.includes('text/html')) return false;
+    const list = man.ok ? ((await man.json()) as { character?: boolean; characters?: string[] }) : {};
+    if (Array.isArray(list.characters)) urls = list.characters.filter((u) => typeof u === 'string');
+    else if (list.character) urls = [CHARACTER_URL];
   } catch {
     return false;
   }
+  if (!urls.length) return false;
   try {
     const [{ GLTFLoader }, SkeletonUtils] = await Promise.all([
       import('three/examples/jsm/loaders/GLTFLoader.js'),
       import('three/examples/jsm/utils/SkeletonUtils.js'),
     ]);
     SkeletonClone = SkeletonUtils.clone;
-    const gltf = await new GLTFLoader().loadAsync(url);
-    gltf.scene.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(gltf.scene);
-    const h = Math.max(0.01, box.max.y - box.min.y);
-    const scale = TARGET_HEIGHT / h;
-    template = { gltf, scale, yOffset: -box.min.y * scale };
-    console.info(`[character] loaded ${url}: ${gltf.animations.length} clips (${gltf.animations.map((a) => a.name).join(', ')})`);
-    return true;
+    const loader = new GLTFLoader();
+    const loaded = await Promise.all(urls.map((u) => loader.loadAsync(u).catch(() => null)));
+    loaded.forEach((gltf, i) => {
+      if (!gltf) return;
+      gltf.scene.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(gltf.scene);
+      const h = Math.max(0.01, box.max.y - box.min.y);
+      const scale = TARGET_HEIGHT / h;
+      templates.push({ gltf, scale, yOffset: -box.min.y * scale, female: /woman|female/i.test(urls[i]) });
+      if (!sharedClips.length && gltf.animations.length) sharedClips = gltf.animations;
+    });
+    if (templates.length) console.info(`[character] ${templates.length} model(s), ${sharedClips.length} clips (${sharedClips.map((c) => c.name).join(', ')})`);
+    return templates.length > 0;
   } catch (err) {
-    console.warn('[character] failed to load model, using procedural humans', err);
+    console.warn('[character] failed to load models, using procedural humans', err);
     return false;
   }
 }
 
 export function hasCharacterModel(): boolean {
-  return template !== null;
+  return templates.length > 0;
 }
 
 export function createPlayerVisual(): CharacterVisual | null {
-  return template ? new SkinnedCharacter(null) : null;
+  return templates.length ? new SkinnedCharacter(null) : null;
 }
 
 export function createNpcVisual(app: Appearance): CharacterVisual | null {
-  return template ? new SkinnedCharacter(app) : null;
+  return templates.length ? new SkinnedCharacter(app) : null;
 }
 
 type ClipKey = 'idle' | 'walk' | 'run' | 'aim' | 'death';
@@ -87,6 +106,7 @@ const FALLBACK: Record<ClipKey, ClipKey[]> = {
 };
 
 const _v = new THREE.Vector3();
+const _white = new THREE.Color(0xffffff);
 
 class SkinnedCharacter implements CharacterVisual {
   readonly root = new THREE.Group();
@@ -101,9 +121,12 @@ class SkinnedCharacter implements CharacterVisual {
   gunVisible = true;
 
   constructor(app: Appearance | null) {
-    const t = template!;
+    // the player is the first model; NPCs with long hair get a female body when there is one
+    const wantFemale = !!app && app.hairStyle === 1;
+    const pool = templates.filter((x) => x.female === wantFemale);
+    const t = !app ? templates[0] : pool.length ? pool[(app.shirt + app.pants) % pool.length] : templates[(app.shirt + app.pants) % templates.length];
     this.model = SkeletonClone!(t.gltf.scene);
-    this.model.scale.setScalar(t.scale);
+    this.model.scale.setScalar(t.scale * (app ? app.height : 1));
     this.model.position.y = t.yOffset;
     this.root.add(this.model);
     this.model.traverse((o) => {
@@ -116,7 +139,13 @@ class SkinnedCharacter implements CharacterVisual {
           const tint = (mat: THREE.Material) => {
             const c = mat.clone() as THREE.MeshStandardMaterial;
             const name = `${mat.name} ${m.name}`.toLowerCase();
-            if (c.color) {
+            const exact = mat.name.toLowerCase();
+            if (c.color && exact === 'shirt') c.color.set(app.shirt);
+            else if (c.color && exact === 'pants') c.color.set(app.pants);
+            else if (c.color && exact === 'shoes') c.color.set(app.shoes);
+            else if (c.color && exact === 'hair') c.color.set(app.hair);
+            else if (c.color && exact === 'skin') c.color.set(app.skin).lerp(_white, 0.35);
+            else if (c.color) {
               if (/shirt|top|jacket|torso|body|cloth|hoodie/.test(name)) c.color.lerp(new THREE.Color(app.shirt), 0.55);
               else if (/pant|trouser|jean|leg|bottom/.test(name)) c.color.lerp(new THREE.Color(app.pants), 0.55);
               else if (/hair/.test(name)) c.color.lerp(new THREE.Color(app.hair), 0.6);
@@ -125,13 +154,24 @@ class SkinnedCharacter implements CharacterVisual {
             return c;
           };
           m.material = Array.isArray(m.material) ? m.material.map(tint) : tint(m.material);
+        } else {
+          // the player: dark top and jeans (as before), on their own material copies
+          const dress = (mat: THREE.Material) => {
+            const n = mat.name.toLowerCase();
+            if (n !== 'shirt' && n !== 'pants') return mat;
+            const c = mat.clone() as THREE.MeshStandardMaterial;
+            c.color.set(n === 'shirt' ? 0x1d2026 : 0x26406a);
+            this.materials.push(c);
+            return c;
+          };
+          m.material = Array.isArray(m.material) ? m.material.map(dress) : dress(m.material);
         }
       }
       if (!this.hand && /right.?hand$|hand.?r$|hand_r$|righthand/i.test(o.name)) this.hand = o;
     });
 
     this.mixer = new THREE.AnimationMixer(this.model);
-    const clips = t.gltf.animations;
+    const clips = t.gltf.animations.length ? t.gltf.animations : sharedClips;
     for (const key of Object.keys(PATTERNS) as ClipKey[]) {
       const clip = clips.find((c) => PATTERNS[key].test(c.name));
       if (clip) this.actions[key] = this.mixer.clipAction(clip);
