@@ -301,3 +301,9 @@ First asset batch (model in Blender via MCP, original designs)
 Still open from earlier requests
 - Clubs, pubs, house parties; eat/drink + hunger/energy + clinics; single-lane/dirt/broken roads; non-grid Indian layouts; rental scooters and riding as a passenger; enterable places of worship; different coasts/islands per city; more traffic; police pass.
 - Interrupted agent branches to resume after Nov 15: `worktree-agent-ad73350d738f7e24c` (India round 3). The plane work from `worktree-agent-a21ef57d30c5c3924` is superseded (done in main), its base/club items are not.
+
+## Batch 23 (Nov 12, 2026): real human models
+Done and deployed: rigged CC0 man and woman (Quaternius) dressed in Blender, 12 shared animation clips, multi-model character loader (`public/models/manifest.json` -> `characters`), per-NPC shirt/trouser/shoe/hair/skin tints, player uses the man. High quality only; Intel UHD/HD now defaults to Low. Docs: `docs/ASSET_LICENSES.md`, `docs/ASSET_SOURCES.md`.
+Not verified: pedestrians with the new bodies on the NVIDIA card (the test browser fell back to Intel graphics; only the player was seen). Frame rate with ~90 skinned pedestrians in the Indian cities is unmeasured.
+Next for humans: Indian garments for the skinned models (saree, turban, burqa: the instanced people have them, the new ones don't yet), use the Punch / Drive / Sit / Swim / Talk clips in game, more body types, ambient crowd still uses the simple instanced people.
+Owner asked for 50+ collected assets: 4 models + 12 animations so far. Next sources: Poly Haven props, Kenney and Quaternius kits, then Blender-built Indian assets.

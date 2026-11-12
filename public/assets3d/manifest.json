@@ -16,5 +16,35 @@
       "author": "Sasta City project",
       "licence": "Project-owned"
     }
+  },
+  "characters": {
+    "man": {
+      "file": "models/characters/man.glb",
+      "triangles": 6500,
+      "source": "https://quaternius.itch.io/universal-base-characters",
+      "author": "Quaternius",
+      "licence": "CC0 1.0",
+      "clips": [
+        "Idle",
+        "Walk",
+        "Run",
+        "Aim",
+        "Death",
+        "Sprint",
+        "Punch",
+        "Talk",
+        "Dance",
+        "Sit",
+        "Swim",
+        "Drive"
+      ]
+    },
+    "woman": {
+      "file": "models/characters/woman.glb",
+      "triangles": 7500,
+      "source": "https://quaternius.itch.io/universal-base-characters",
+      "author": "Quaternius",
+      "licence": "CC0 1.0"
+    }
   }
 }
