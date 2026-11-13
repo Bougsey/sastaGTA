@@ -197,12 +197,12 @@ export function renderDashboard(panel: HTMLElement, opts: DashboardOpts): void {
   const drawLook = (body: HTMLElement) => {
     const L = profile.look;
     const sw = (key: keyof Look, list: number[]) => `<div class="pd-row"><span class="pd-lbl">${key === 'pants' ? 'trousers' : key}</span>${list.map((c) => `<button class="pd-sw${L[key] === c ? ' on' : ''}" data-k="${key}" data-c="${c}" style="background:${hex(c)}" aria-label="${key}"></button>`).join('')}</div>`;
-    const hairLen = L.hairStyle === 2 ? 0 : L.hairStyle === 1 || L.body === 'woman' ? 22 : 8;
-    body.innerHTML = `
+        body.innerHTML = `
       <div class="pd-look">
         <div class="pd-fig" aria-hidden="true">
-          <i style="top:0;left:31px;width:30px;height:${hairLen + 10}px;background:${hex(L.hair)};border-radius:14px 14px 6px 6px;${L.hairStyle === 2 ? 'opacity:0' : ''}"></i>
+          ${L.hairStyle === 1 || (L.body === 'woman' && L.hairStyle === 0) ? `<i style="top:3px;left:28px;width:36px;height:46px;background:${hex(L.hair)};border-radius:16px 16px 8px 8px;outline:1px solid rgba(255,255,255,.15)"></i>` : ''}
           <i style="top:6px;left:33px;width:26px;height:30px;background:${hex(L.skin)};border-radius:12px"></i>
+          ${L.hairStyle === 2 ? '' : `<i style="top:3px;left:31px;width:30px;height:12px;background:${hex(L.hair)};border-radius:14px 14px 4px 4px;outline:1px solid rgba(255,255,255,.15)"></i>`}
           <i style="top:38px;left:${L.body === 'woman' ? 25 : 20}px;width:${L.body === 'woman' ? 42 : 52}px;height:56px;background:${hex(L.shirt)};border-radius:10px 10px 6px 6px"></i>
           <i style="top:40px;left:${L.body === 'woman' ? 13 : 8}px;width:12px;height:52px;background:${hex(L.longSleeves ? L.shirt : L.skin)};border-radius:6px"></i>
           <i style="top:40px;left:${L.body === 'woman' ? 67 : 72}px;width:12px;height:52px;background:${hex(L.longSleeves ? L.shirt : L.skin)};border-radius:6px"></i>
@@ -214,7 +214,7 @@ export function renderDashboard(panel: HTMLElement, opts: DashboardOpts): void {
         <div style="flex:1;min-width:220px">
           <div class="pd-row"><span class="pd-lbl">body</span><button class="pd-btn${L.body === 'man' ? ' on' : ''}" data-body="man">Man</button><button class="pd-btn${L.body === 'woman' ? ' on' : ''}" data-body="woman">Woman</button></div>
           ${sw('skin', LOOK_SKINS)}${sw('hair', LOOK_HAIRS)}
-          <div class="pd-row"><span class="pd-lbl">hair</span>${(['Short', 'Long', 'Shaved'] as const).map((n, i) => `<button class="pd-btn${L.hairStyle === i ? ' on' : ''}" data-hs="${i}">${n}</button>`).join('')}</div>
+          <div class="pd-row"><span class="pd-lbl">style</span>${(['Short', 'Long', 'Shaved'] as const).map((n, i) => `<button class="pd-btn${L.hairStyle === i ? ' on' : ''}" data-hs="${i}">${n}</button>`).join('')}</div>
           ${sw('shirt', LOOK_SHIRTS)}
           <div class="pd-row"><span class="pd-lbl">sleeves</span><button class="pd-btn${!L.longSleeves ? ' on' : ''}" data-sl="0">Short</button><button class="pd-btn${L.longSleeves ? ' on' : ''}" data-sl="1">Long</button></div>
           ${sw('pants', LOOK_PANTS)}${sw('shoes', LOOK_SHOES)}
