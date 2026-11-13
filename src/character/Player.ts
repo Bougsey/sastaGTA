@@ -120,6 +120,7 @@ export class Player {
   private downed = 0;
   /** seconds left of a street dance emote (see emote()) */
   emoteT = 0;
+  private baraatDance = false;
   /** parachute open (falling from height: Space pulls the cord) */
   chute = false;
   private chuteMesh: THREE.Group;
@@ -973,7 +974,8 @@ export class Player {
     const ctx = this.ctx;
     if (ctx.input.consume('emote') && this.emoteT <= 0 && !wet && this.grounded && !ctx.interiors.inside && !ctx.paused) {
       this.emoteT = EMOTE_TIME;
-      ctx.hud.toast('Busting a move… (people may tip)', 'info');
+      this.baraatDance = !!ctx.roadEvents?.baraatNear(this.currPos.x, this.currPos.z, 14);
+      ctx.hud.toast(this.baraatDance ? 'You join the baraat, dancing with the band!' : 'Busting a move… (people may tip)', 'info');
     }
     if (this.emoteT <= 0) return;
     const stop = this.moveSpeed > 0.5 || this.aiming || this.firing || wet || this.mode !== 'onFoot';
@@ -983,6 +985,13 @@ export class Player {
       const peak = ctx.peds.endPerformance();
       if (peak > 0) ctx.bus.emit('xp', { amount: danceXp(peak), label: `Street dance (${peak} watching)` });
       if (peak >= 4) ctx.news?.report('dance', peak);
+      // danced with a passing wedding procession: they pull you in, someone hands you a sweet
+      if (this.baraatDance) {
+        ctx.bus.emit('xp', { amount: 60, label: 'Danced in a baraat' });
+        this.health = Math.min(this.maxHealth, this.health + 15);
+        ctx.hud.toast('The baraat cheers you on! Someone pushes a laddoo into your hand (+health).', 'info');
+      }
+      this.baraatDance = false;
     }
   }
 

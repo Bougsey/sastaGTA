@@ -151,6 +151,11 @@ export class RoadEvents {
     this.active.splice(i, 1);
   }
 
+  /** a wedding procession (baraat) within `r` of (x, z)? */
+  baraatNear(x: number, z: number, r: number): boolean {
+    return this.active.some((a) => a.kind === 'baraat' && (a.site.x - x) ** 2 + (a.site.z - z) ** 2 < r * r);
+  }
+
   /**
    * An active street cricket match whose batting crease is within `reach` of (x, z): the crease
    * (where the batter stands), the bowler's end, and the direction the ball comes from.
