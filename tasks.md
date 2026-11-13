@@ -386,3 +386,6 @@ Remaining gameplay (owner asked repeatedly): eat/drink + hunger/energy + clinics
 - [x] Thunderstorms (lightning + delayed thunder in heavy rain); dog saved with the game; baraat dance bonus; offline download progress
 - [x] Blender bird (assets-src/bird.blend) for the crows/pigeons
 - [x] Service worker: network-first for non-hashed files (deploys no longer serve stale manifests/models on first load)
+- [x] Sasta City car meets (orange blip, row of loud fast cars) (`world/carMeetLogic.ts`, `world/CarMeet.ts`)
+- [x] Blender rat (assets-src/rat.blend)
+- [x] Touch controls for phones/tablets: floating stick, drag-look, action buttons, utility row; "Tap to play" (`ui/TouchControls.ts`, `ui/touchLogic.ts`). Verified walking, firing and driving in an emulated Android phone
