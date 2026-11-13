@@ -104,10 +104,10 @@ export class TouchControls {
     this.btn('FIRE', 'fire', 'big', { right: 18, bottom: 150 }, true);
     this.btn('JUMP', 'jump', 'mid', { right: 108, bottom: 96 }, true);
     this.btn('AIM', 'aim', 'mid', { right: 108, bottom: 196 }, true);
-    this.btn('ENTER', 'interact', 'mid', { right: 26, bottom: 246 });
+    this.btn('ENTER', 'interact', 'mid', { right: 186, bottom: 222 });
     this.btn('RUN', 'sprint', 'mid', { right: 186, bottom: 136 }, true);
-    this.btn('R', 'reload', 'sm', { right: 192, bottom: 220 });
-    this.btn('⇄', 'nextWeapon', 'sm', { right: 244, bottom: 220 });
+    this.btn('R', 'reload', 'sm', { right: 262, bottom: 236 });
+    this.btn('⇄', 'nextWeapon', 'sm', { right: 314, bottom: 236 });
     // small ones along the top-left (the top-right is money / wanted stars)
     this.btn('☰', 'pause', 'sm', { left: 12, top: 12 });
     this.btn('MAP', 'map', 'sm', { left: 62, top: 12 });
