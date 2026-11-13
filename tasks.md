@@ -370,3 +370,11 @@ Remaining gameplay (owner asked repeatedly): eat/drink + hunger/energy + clinics
 - [x] B = street dance anywhere: nearby people stop and watch, half dance along, tips (max 5) + XP; procedural dance pose for box-rig humans
 - [x] Blender-made street dog + cat (assets-src/dog.blend, cat.blend) replace the box animals
 - [ ] Next: Indian police jeep model; garments; cops shooting tyres; road variety
+
+## Batch 34 (fun pass, overnight)
+- [x] Shoot out tyres (wheel hit zone → puncture); police go for your tyres at 3+ stars (`combat/tyreLogic.ts`)
+- [x] Bribe the cops at 1-2 stars: F next to an officer or a stopped police car (India mostly yes, Sasta rarely; refusal = +1 star); Chai-Paani achievement (`ai/bribeLogic.ts`, `ai/Bribe.ts`)
+- [x] "Stop, thief!" event every few minutes: bag snatcher with a red marker + minimap blip; grab / knock down for a reward; hitting a thief is no crime; Neighbourhood Watch achievement (`ai/thiefLogic.ts`, `ai/Thief.ts`)
+- [x] Night fireworks (India evenings, everywhere at midnight) with whistle + boom (`fx/fireworkLogic.ts`, `fx/Fireworks.ts`)
+- [x] Gully cricket: bat an over at a street match (timing minigame), Gully Legend achievement (`world/cricketLogic.ts`, `world/GullyCricket.ts`)
+- [x] Parked two-wheelers: real scooter/motorbike shapes; tinted curtain-wall glass on towers
