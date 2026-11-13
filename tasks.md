@@ -391,3 +391,4 @@ Remaining gameplay (owner asked repeatedly): eat/drink + hunger/energy + clinics
 - [x] Touch controls for phones/tablets: floating stick, drag-look, action buttons, utility row; "Tap to play" (`ui/TouchControls.ts`, `ui/touchLogic.ts`). Verified walking, firing and driving in an emulated Android phone
 - [x] Phones: fullscreen + landscape lock, rotate hint; daily play streak (coins, profile KPI); India view distances scale with the preset (Low Mumbai 805 → 735 calls, 1.2M → 0.93M tris)
 - [ ] Perf idea: merge per-cell India piece buckets by material (fewer draw calls on phones)
+- [x] Crowd cap follows the preset; Share-my-stats card (share sheet on phones, PNG on PC); What's new panel on the title screen (NEWS_ID in `ui/whatsNew.ts`: bump it with each batch of notes)
