@@ -140,7 +140,7 @@ export function makeBuildingMaterial(opts: BuildingMaterialOpts): THREE.MeshStan
             // curtain-wall glass: tinted (blue-green / bronze / grey per building block), each pane a
             // touch different, thin mullions; slightly metallic so sky reflections take the tint
             float tb = bHash(floor(vBWorld.xz * 0.02) + 9.0);
-            vec3 tint = tb < 0.5 ? vec3(0.13, 0.22, 0.27) : tb < 0.8 ? vec3(0.2, 0.17, 0.12) : vec3(0.16, 0.17, 0.19);
+            vec3 tint = tb < 0.5 ? vec3(0.22, 0.42, 0.52) : tb < 0.8 ? vec3(0.42, 0.33, 0.2) : vec3(0.3, 0.36, 0.42);
             vec3 pane = tint * (0.8 + 0.4 * h);
             float mull = step(abs(f.x - 0.5), 0.015);
             diffuseColor.rgb = mix(diffuseColor.rgb, mix(pane, diffuseColor.rgb * 0.6, mull), bWin);
@@ -158,7 +158,7 @@ export function makeBuildingMaterial(opts: BuildingMaterialOpts): THREE.MeshStan
       .replace(
         '#include <metalnessmap_fragment>',
         `#include <metalnessmap_fragment>
-        ${opts.detail === 'india' ? '' : 'metalnessFactor = mix(metalnessFactor, 0.6, bWin);'}`,
+        ${opts.detail === 'india' ? '' : 'metalnessFactor = mix(metalnessFactor, 0.9, bWin);'}`,
       )
       .replace(
         '#include <emissivemap_fragment>',
