@@ -71,3 +71,14 @@ export function canRent(r: Rental, money: number, wantedStars: number): 'ok' | '
   if (wantedStars > 0) return 'wanted';
   return money < r.price ? 'money' : 'ok';
 }
+
+// ------------------------------------------------------------------ haggling (autos)
+export type HaggleResult = { kind: 'discount'; fare: number; line: string } | { kind: 'meter'; line: string } | { kind: 'refuse'; line: string };
+
+/** H at an auto: usually a discount, sometimes "meter only", sometimes he won't go at all */
+export function haggle(meterFare: number, r: number, r2: number): HaggleResult {
+  const pick = (l: string[]) => l[Math.floor(r2 * l.length) % l.length];
+  if (r < 0.55) return { kind: 'discount', fare: Math.max(1, Math.round(meterFare * 0.7)), line: pick(['"Achha theek hai, aapke liye kam kar deta hoon."', '"Chalo, last price. Baitho."']) };
+  if (r < 0.8) return { kind: 'meter', line: pick(['"Meter se hi chalega, boss."', '"Fixed rate nahi, meter dekho."']) };
+  return { kind: 'refuse', line: pick(['"Nahi jaana udhar." (he looks away)', '"Wahan? Traffic hai. Nahi."']) };
+}

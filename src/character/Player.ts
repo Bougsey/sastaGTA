@@ -306,6 +306,8 @@ export class Player {
     if (len > 0.01) _move.normalize().multiplyScalar(speed * len);
     this.moveSpeed = _move.length();
     this.updateEmote(dt, wet);
+    // H on foot is only for haggling (world/Rides runs first); drop any leftover press
+    ctx.input.consume('horn');
 
     // facing
     let targetYaw = this.yaw;

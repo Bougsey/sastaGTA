@@ -3,7 +3,7 @@ import type { GameContext } from '../core/GameContext';
 import type { Vehicle } from '../vehicles/Vehicle';
 import { insideBuilding, nearestNode } from './CityGen';
 import { formatMoney } from './travelLogic';
-import { canHail, canRent, fare, HAIL_RADIUS, HAIL_SPEED, isHailable, pickDestination, rentalFor, RIDE_SHOW, type HailKind, type Rental } from './rideLogic';
+import { canHail, canRent, fare, haggle, HAIL_RADIUS, HAIL_SPEED, isHailable, pickDestination, rentalFor, RIDE_SHOW, type HailKind, type Rental } from './rideLogic';
 
 const CURB = 0.18;
 const STANDS = 4;
@@ -32,6 +32,8 @@ export class Rides {
   private disposables: { dispose(): void }[] = [];
   private fade: HTMLDivElement;
   private cooldown = 0;
+  /** autos you've haggled with: the agreed fare, or -1 = he refused */
+  private haggled = new Map<Vehicle, number>();
 
   constructor(private ctx: GameContext, container: HTMLElement) {
     this.rental = rentalFor(ctx.theme.id);
@@ -128,14 +130,27 @@ export class Rides {
     const to = this.destination();
     const dist = Math.hypot(to.x - p.position.x, to.z - p.position.z);
     const where = ctx.map.waypoint ? 'to your waypoint' : 'across town (set a waypoint with M)';
-    this.prompt = `<kbd>G</kbd> Ride the ${v.cfg.name} ${where} &middot; ${this.money(fare(kind, dist))}`;
+    const deal = this.haggled.get(v);
+    const price = deal !== undefined && deal > 0 ? deal : fare(kind, dist);
+    if (deal === -1) {
+      this.prompt = 'This auto bhaiya won’t go there. Try another.';
+      ctx.input.consume('ride');
+      return;
+    }
+    this.prompt = `<kbd>G</kbd> Ride the ${v.cfg.name} ${where} &middot; ${this.money(price)}${kind === 'auto' && deal === undefined ? ' &middot; <kbd>H</kbd> haggle' : ''}`;
+    if (kind === 'auto' && deal === undefined && ctx.input.consume('horn')) {
+      const h = haggle(fare(kind, dist), Math.random(), Math.random());
+      this.haggled.set(v, h.kind === 'discount' ? h.fare : h.kind === 'refuse' ? -1 : fare(kind, dist));
+      ctx.hud.toast(h.kind === 'discount' ? `${h.line} ${this.money(h.fare)}` : h.line, h.kind === 'refuse' ? 'warn' : 'info');
+      return;
+    }
     if (ctx.input.consume('ride')) {
       const r = canHail(kind, dist, p.money);
-      if (!r.ok) {
-        ctx.hud.toast(r.reason === 'money' ? `Driver: "Cash first, boss." You need ${this.money(fare(kind, dist))}` : 'Driver: "Walk it, it\'s right there!"', 'warn');
+      if (!r.ok && !(r.reason === 'money' && p.money >= price)) {
+        ctx.hud.toast(r.reason === 'money' ? `Driver: "Cash first, boss." You need ${this.money(price)}` : 'Driver: "Walk it, it’s right there!"', 'warn');
         return;
       }
-      this.trip = { v, kind, to, fare: r.fare, t: 0, phase: 'ride', fadeT: 0, view: ctx.cameraRig.footView };
+      this.trip = { v, kind, to, fare: price, t: 0, phase: 'ride', fadeT: 0, view: ctx.cameraRig.footView };
       p.riding = v;
       v.doorTarget = 1;
       ctx.audio.door(v.position);
