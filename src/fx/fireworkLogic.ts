@@ -30,10 +30,10 @@ export interface ShellSpec { stars: number; speed: number; life: number; gravity
 
 export function shellSpec(kind: ShellKind): ShellSpec {
   switch (kind) {
-    case 'peony': return { stars: 90, speed: 16, life: 1.6, gravity: 3, drag: 1.1, size: 2.2 };
-    case 'ring': return { stars: 60, speed: 18, life: 1.4, gravity: 2, drag: 1.2, size: 2.2 };
-    case 'willow': return { stars: 70, speed: 11, life: 3.2, gravity: 4, drag: 0.8, size: 1.8 };
-    case 'crackle': return { stars: 50, speed: 13, life: 1.1, gravity: 3, drag: 1.4, size: 1.6 };
+    case 'peony': return { stars: 90, speed: 16, life: 1.6, gravity: 3, drag: 1.1, size: 0.75 };
+    case 'ring': return { stars: 60, speed: 18, life: 1.4, gravity: 2, drag: 1.2, size: 0.75 };
+    case 'willow': return { stars: 70, speed: 11, life: 3.2, gravity: 4, drag: 0.8, size: 0.6 };
+    case 'crackle': return { stars: 50, speed: 13, life: 1.1, gravity: 3, drag: 1.4, size: 0.55 };
   }
 }
 

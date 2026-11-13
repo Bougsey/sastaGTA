@@ -58,10 +58,10 @@ export class Fireworks {
       const col = r.kind === 'willow' ? GOLD : PALETTE[i % 2 ? r.c1 : r.c2];
       const sp = spec.speed * (0.85 + Math.random() * 0.3);
       const life = spec.life * (0.8 + Math.random() * 0.4);
-      this.pool.emit(r.x, r.y, r.z, _dir[0] * sp, _dir[1] * sp, _dir[2] * sp, col[0], col[1], col[2], spec.size, life, r.kind === 'crackle' ? -0.8 : -0.4, spec.gravity, spec.drag, 1);
+      this.pool.emit(r.x, r.y, r.z, _dir[0] * sp, _dir[1] * sp, _dir[2] * sp, col[0], col[1], col[2], spec.size, life, r.kind === 'crackle' ? -0.3 : -0.12, spec.gravity, spec.drag, 1);
     }
     // a bright core flash
-    this.pool.emit(r.x, r.y, r.z, 0, 0, 0, 1, 0.95, 0.8, 9, 0.18, 30, 0, 0, 1);
+    this.pool.emit(r.x, r.y, r.z, 0, 0, 0, 1, 0.9, 0.7, 2.5, 0.15, 8, 0, 0, 0.8);
     this.ctx.audio.firework(_p.set(r.x, r.y, r.z), true);
   }
 
@@ -85,7 +85,7 @@ export class Fireworks {
       r.y += r.vy * dt;
       r.z += r.vz * dt;
       // the rising trail
-      this.pool.emit(r.x, r.y, r.z, (Math.random() - 0.5) * 0.6, -2, (Math.random() - 0.5) * 0.6, 1, 0.7, 0.35, 0.9, 0.45, -0.6, 1, 0.5, 0.8);
+      this.pool.emit(r.x, r.y, r.z, (Math.random() - 0.5) * 0.6, -2, (Math.random() - 0.5) * 0.6, 1, 0.7, 0.35, 0.35, 0.4, -0.3, 1, 0.5, 0.7);
       if (r.fuse <= 0) {
         r.active = false;
         this.burst(r);
