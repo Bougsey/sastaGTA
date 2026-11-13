@@ -35,7 +35,24 @@ export async function cacheEverything(onProgress?: (done: number, total: number)
   });
 }
 
+/** a small status line on the title screen while the offline copy downloads */
+function offlineStatus(title: HTMLElement): (done: number, total: number) => void {
+  let el: HTMLDivElement | null = null;
+  return (done, total) => {
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'title-offline';
+      el.style.cssText = 'position:absolute;right:18px;top:62px;font-size:13px;opacity:.8';
+      title.appendChild(el);
+    }
+    const pct = Math.round((done / Math.max(1, total)) * 100);
+    el.textContent = pct >= 100 ? '✓ Ready to play offline' : `Downloading for offline play… ${pct}%`;
+    if (pct >= 100) setTimeout(() => el?.remove(), 6000);
+  };
+}
+
 export function setupPwa(title: HTMLElement): void {
+  const progress = offlineStatus(title);
   const register = () => {
     navigator.serviceWorker.register('./sw.js').then(() => {
       // installed app: make sure everything is on disk for offline play
@@ -45,7 +62,7 @@ export function setupPwa(title: HTMLElement): void {
       } catch {
         /* ignore */
       }
-      if (standalone() && !full) void cacheEverything();
+      if (standalone() && !full) void cacheEverything(progress);
     }).catch((e) => console.warn('[pwa] service worker', e));
   };
   // this module loads lazily, often after the page's load event
@@ -72,10 +89,10 @@ export function setupPwa(title: HTMLElement): void {
     const choice = await deferred.userChoice.catch(() => ({ outcome: 'dismissed' }));
     deferred = null;
     btn.hidden = true;
-    if (choice.outcome === 'accepted') void cacheEverything();
+    if (choice.outcome === 'accepted') void cacheEverything(progress);
   });
   window.addEventListener('appinstalled', () => {
     btn.hidden = true;
-    void cacheEverything();
+    void cacheEverything(progress);
   });
 }
