@@ -83,6 +83,11 @@ gfxBtn.addEventListener('click', (e) => {
   void import('./ui/TitleGraphics').then((m) => m.openTitleGraphics());
 });
 title.appendChild(gfxBtn);
+// phones: touch controls, not keyboard ones
+if (matchMedia('(pointer: coarse)').matches) {
+  const hint = title.querySelector('.hint');
+  if (hint) hint.textContent = 'Left thumb: move / steer · drag right side: look · on-screen buttons: fire, jump, enter cars · play in landscape';
+}
 // What's new: a button, and the panel once after each update (not for scripted / autostart runs)
 const newsBtn = document.createElement('button');
 newsBtn.className = 'title-news';
