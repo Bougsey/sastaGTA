@@ -360,3 +360,13 @@ Remaining gameplay (owner asked repeatedly): eat/drink + hunger/energy + clinics
 - Shooting into cars (`combat/windowLogic.ts`, tested): cabin hits shatter glass (shards + sound) and hurt the driver; a dead driver leaves the car rolling to a stop, horn blaring; the body comes out when you take it. Bike/scooter/auto riders are exposed.
 - AI bikes rammed hard: rider launched with momentum, cartwheels, may die; the bike goes down.
 - Next: per-car glass that actually breaks visually; cops shooting out tyres; road variety; coasts.
+
+## Batch 33 (profile, graphics, offline, humans, animals)
+- [x] Profile dashboard (title 👤 button + pause-menu Profile tab): local name/avatar, rank + play style, level bar, KPIs, career stats (time, distances, top speed, jacks, kills, accuracy, headshots, deaths, longest chase...), achievements with progress bars, Account & data tab (Firebase sign-in when configured; save download / restore-from-file). `progress/careerLogic.ts`, `ui/ProfileDashboard.ts`
+- [x] 6 new achievements (Road Trip, Marathon, Aviator, Grand Theft Sasta, Deadeye, Speed Demon)
+- [x] Advanced graphics: render resolution, FPS cap, shadows/bloom override, crowd density, view distance; device line (browser · GPU · cores) + recommended preset; title-screen ⚙ Graphics picker (`ui/TitleGraphics.ts`)
+- [x] Installable offline PWA: manifest, icons, generated `sw.js` (core precache, runtime cache, cache-all for installed app), ⬇ Install button. Verified a full offline load on the live site
+- [x] Realistic skinned player from Medium up (crowds skinned on High only); skinned clips now used: Sprint, Punch (melee/brawls), Swim, Dance, Talk
+- [x] B = street dance anywhere: nearby people stop and watch, half dance along, tips (max 5) + XP; procedural dance pose for box-rig humans
+- [x] Blender-made street dog + cat (assets-src/dog.blend, cat.blend) replace the box animals
+- [ ] Next: Indian police jeep model; garments; cops shooting tyres; road variety
