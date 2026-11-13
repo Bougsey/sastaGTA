@@ -101,18 +101,19 @@ export class TouchControls {
     this.root.addEventListener('touchcancel', end);
 
     // buttons (bottom-right cluster, top row of small ones)
-    this.btn('FIRE', 'fire', 'big', { right: 24, bottom: 120 }, true);
-    this.btn('AIM', 'aim', 'mid', { right: 110, bottom: 190 }, true);
-    this.btn('JUMP', 'jump', 'mid', { right: 110, bottom: 104 }, true);
-    this.btn('ENTER', 'interact', 'mid', { right: 30, bottom: 214 });
-    this.btn('RUN', 'sprint', 'mid', { right: 180, bottom: 130 }, true);
-    this.btn('R', 'reload', 'sm', { right: 196, bottom: 214 });
-    this.btn('⇄', 'nextWeapon', 'sm', { right: 250, bottom: 214 });
-    this.btn('☰', 'pause', 'sm', { right: 16, top: 70 });
-    this.btn('MAP', 'map', 'sm', { right: 70, top: 70 });
-    this.btn('💃', 'emote', 'sm', { right: 124, top: 70 });
-    this.btn('JOB', 'job', 'sm', { right: 178, top: 70 });
-    this.btn('📷', 'camera', 'sm', { right: 232, top: 70 });
+    this.btn('FIRE', 'fire', 'big', { right: 18, bottom: 150 }, true);
+    this.btn('JUMP', 'jump', 'mid', { right: 108, bottom: 96 }, true);
+    this.btn('AIM', 'aim', 'mid', { right: 108, bottom: 196 }, true);
+    this.btn('ENTER', 'interact', 'mid', { right: 26, bottom: 246 });
+    this.btn('RUN', 'sprint', 'mid', { right: 186, bottom: 136 }, true);
+    this.btn('R', 'reload', 'sm', { right: 192, bottom: 220 });
+    this.btn('⇄', 'nextWeapon', 'sm', { right: 244, bottom: 220 });
+    // small ones along the top-left (the top-right is money / wanted stars)
+    this.btn('☰', 'pause', 'sm', { left: 12, top: 12 });
+    this.btn('MAP', 'map', 'sm', { left: 62, top: 12 });
+    this.btn('💃', 'emote', 'sm', { left: 112, top: 12 });
+    this.btn('JOB', 'job', 'sm', { left: 162, top: 12 });
+    this.btn('📷', 'camera', 'sm', { left: 212, top: 12 });
   }
 
   private zone(from: number, to: number): HTMLDivElement {
