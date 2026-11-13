@@ -7,6 +7,7 @@ import { Fireworks } from './fx/Fireworks';
 import { GullyCricket } from './world/GullyCricket';
 import { NewsFlash } from './news/NewsFlash';
 import { Vigilante } from './missions/Vigilante';
+import { CarMeet } from './world/CarMeet';
 import { renderDashboard } from './ui/ProfileDashboard';
 import type { GameContext } from './core/GameContext';
 import { EventBus } from './core/EventBus';
@@ -244,6 +245,7 @@ export class Game {
     ctx.cricket = new GullyCricket(ctx, container);
     ctx.news = new NewsFlash(ctx, container);
     ctx.vigilante = new Vigilante(ctx);
+    ctx.carMeet = ctx.theme.country === 'india' ? null : new CarMeet(ctx);
     ctx.food = new Food(ctx);
     ctx.worship = new Worship(ctx);
     ctx.nightlife = new Nightlife(ctx);
@@ -742,6 +744,7 @@ export class Game {
     ctx.sideJobs.update(dt);
     ctx.thief.update(dt);
     ctx.news.update(dt);
+    ctx.carMeet?.update(dt);
     ctx.player.update(dt);
     ctx.combat.update(dt);
     ctx.traffic.update(dt);
@@ -904,6 +907,7 @@ export class Game {
     c.cricket.dispose();
     c.news.dispose();
     c.vigilante.dispose();
+    c.carMeet?.dispose();
     c.harbor.dispose();
     c.stuntPark.dispose();
     c.travel.dispose();

@@ -684,7 +684,7 @@ export class HUD {
         this.blip(g, dx, dz, zoom, tb.color, 6);
       }
       // a fleeing bag snatcher (clamped to the edge)
-      for (const thb of [ctx.thief?.blip, ctx.vigilante?.blip]) {
+      for (const thb of [ctx.thief?.blip, ctx.vigilante?.blip, ctx.carMeet?.blip]) {
         if (!thb?.active) continue;
         let dx = thb.x - p.x, dz = thb.z - p.z;
         const maxR = (half - 10) / zoom;
