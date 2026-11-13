@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { soberStep } from '../world/nightlifeLogic';
 import { hungerStep, regenFactor, REFRESH_SPEED, starveDamage } from '../world/foodLogic';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { GameContext } from '../core/GameContext';
@@ -70,6 +71,8 @@ export class Player {
   maxHealth = 100;
   /** food meter 0..100 (world/foodLogic) */
   hunger = 100;
+  /** 0..1 from drinks at a bar (camera sway); wears off */
+  tipsy = 0;
   /** seconds of faster running left (after a drink) */
   refreshed = 0;
   private sprinting = false;
@@ -215,6 +218,7 @@ export class Player {
     if (this.state.mode !== 'dead' && !ctx.paused && !ctx.debug.godMode) {
       const act = this.inVehicle ? 'drive' : this.swimming ? 'swim' : this.sprinting && this.moveSpeed > 3 ? 'sprint' : this.moveSpeed < 0.3 ? 'idle' : 'walk';
       this.hunger = hungerStep(this.hunger, dt, act);
+      if (this.tipsy > 0) this.tipsy = soberStep(this.tipsy, dt);
       this.health += starveDamage(this.hunger, this.health, dt);
     }
     this.refreshed = Math.max(0, this.refreshed - dt);
@@ -861,6 +865,7 @@ export class Player {
     this.packChute();
     this.health = this.maxHealth;
     this.hunger = Math.max(this.hunger, 60);
+    this.tipsy = 0;
     this.vehicle = null;
     this.state = transition(this.state, { type: 'respawn' });
     this.teleport(x, z);

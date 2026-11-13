@@ -309,6 +309,14 @@ export class CameraRig {
       this.trauma = Math.max(0, this.trauma - dt * 1.6);
     }
 
+    // tipsy from the bar: a slow sway and lean
+    const tipsy = ctx.player?.tipsy ?? 0;
+    if (tipsy > 0) {
+      cam.position.x += Math.sin(this.time * 0.7) * 0.18 * tipsy;
+      cam.position.y += Math.sin(this.time * 1.1 + 1) * 0.06 * tipsy;
+      cam.rotation.z += Math.sin(this.time * 0.9) * 0.07 * tipsy;
+    }
+
     if (Math.abs(cam.fov - fov) > 0.01) {
       // vehicles: ease the zoom so braking doesn't snap the view
       cam.fov += (fov - cam.fov) * Math.min(1, dt * (this.mode === 'vehicle' ? 2.5 : 10));

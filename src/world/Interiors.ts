@@ -9,8 +9,8 @@ import { CharacterModel, makeGun, type Appearance } from '../character/Character
 import { GUN_SHOP_NAME } from '../shop/gunShopLogic';
 import type { WorshipKind } from './india/buildingGen';
 
-export type RoomId = 'shop' | 'safehouse' | 'gunshop' | WorshipKind;
-export type InteriorAction = 'exit' | 'ammo' | 'save' | 'heal' | 'buyShotgun' | 'gunCounter' | 'worship';
+export type RoomId = 'shop' | 'safehouse' | 'gunshop' | WorshipKind | 'club' | 'pub';
+export type InteriorAction = 'exit' | 'ammo' | 'save' | 'heal' | 'buyShotgun' | 'gunCounter' | 'worship' | 'bar' | 'dance';
 
 export interface Room {
   id: RoomId;
@@ -154,8 +154,14 @@ export class Interiors {
   }
 
   /** Begin the fade + teleport into the interior behind a door. */
+  /** the door you came in by (null outside) */
+  get door(): DoorInfo | null {
+    return this.inside ? this.returnDoor : null;
+  }
+
   enter(door: DoorInfo): void {
     if (this.pending) return;
+    if ((door.interior === 'club' || door.interior === 'pub') && !this.ctx.nightlife?.admit(door)) return;
     this.pending = { kind: 'enter', door };
     this.pendingTimer = 0.35;
     this.ctx.hud.fade(0.35, 0.4);
@@ -187,6 +193,10 @@ export class Interiors {
         ctx.hud.toast(`Bought the ${WEAPONS.shotgun.name}. Press 3 to equip it.`, 'info');
         ctx.audio.reload();
       }
+    } else if (action === 'bar') {
+      ctx.nightlife?.bar();
+    } else if (action === 'dance') {
+      ctx.nightlife?.dance();
     } else if (action === 'worship') {
       ctx.worship?.act();
     } else if (action === 'gunCounter') {
@@ -227,8 +237,9 @@ export class Interiors {
       this.light.position.set(room.origin.x, room.origin.y + (room.h ?? H) - 0.6, room.origin.z);
       this.light.intensity = room.h ? 70 : 40;
       this.light.distance = room.h ? 30 : 22;
-      ctx.hud.toast(room.name ?? (room.id === 'shop' ? 'Corner Store' : room.id === 'gunshop' ? GUN_SHOP_NAME : 'Safehouse'), 'district');
-      if (room.name) ctx.worship?.onEnter(room.id as WorshipKind);
+      ctx.hud.toast(p.door.name ?? room.name ?? (room.id === 'shop' ? 'Corner Store' : room.id === 'gunshop' ? GUN_SHOP_NAME : 'Safehouse'), 'district');
+      if (room.id === 'club' || room.id === 'pub') ctx.nightlife?.onEnter();
+      else if (room.name) ctx.worship?.onEnter(room.id as WorshipKind);
     } else {
       const d = this.returnDoor;
       this.inside = null;

@@ -50,6 +50,7 @@ import { StreetProps } from './world/StreetProps';
 import { Garage } from './world/Garage';
 import { Food } from './world/Food';
 import { Worship } from './world/Worship';
+import { Nightlife } from './world/Nightlife';
 import { Rides } from './world/Rides';
 import { Properties } from './world/Properties';
 import { Cheats } from './core/Cheats';
@@ -229,6 +230,7 @@ export class Game {
     ctx.sideJobs = new SideJobs(ctx, container);
     ctx.food = new Food(ctx);
     ctx.worship = new Worship(ctx);
+    ctx.nightlife = new Nightlife(ctx);
     ctx.rides = new Rides(ctx, container);
     ctx.harbor = new HarborSystem(ctx);
     ctx.stuntPark = new StuntPark(ctx);
@@ -687,6 +689,7 @@ export class Game {
     // property doors consume F before the player does
     ctx.properties.update(dt);
     ctx.food.update(dt);
+    ctx.nightlife.update(dt);
     ctx.rides.update(dt);
     ctx.cheats.update(dt);
     ctx.sideJobs.update(dt);
@@ -786,6 +789,7 @@ export class Game {
     ctx.garage.render(rdt);
     ctx.properties.render(rdt);
     ctx.food.render(rdt);
+    ctx.nightlife.render(rdt);
     ctx.rides.render(rdt);
     ctx.sideJobs.render(rdt);
     ctx.respray.render(rdt);
@@ -838,6 +842,7 @@ export class Game {
     c.properties.dispose();
     c.food.dispose();
     c.worship.dispose();
+    c.nightlife.dispose();
     c.rides.dispose();
     c.cheats.dispose();
     c.sideJobs.dispose();

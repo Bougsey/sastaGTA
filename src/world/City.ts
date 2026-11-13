@@ -22,7 +22,9 @@ export interface DoorInfo {
   normal: THREE.Vector3;
   enterable: boolean;
   /** 'gunshop': the gun store (US cities, see world/GunShop) */
-  interior: 'shop' | 'safehouse' | 'gunshop' | WorshipKind;
+  interior: 'shop' | 'safehouse' | 'gunshop' | WorshipKind | 'club' | 'pub';
+  /** display name (clubs / pubs) */
+  name?: string;
   lot: Lot;
 }
 

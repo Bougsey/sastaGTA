@@ -56,6 +56,8 @@ export class AudioSystem {
   private wasDriving = false;
   /** the player picked a station (or off) themselves: don't auto-tune any more */
   private radioChosen = false;
+  /** the car station to restore after leaving a club / pub */
+  private carStation: number | null = null;
   private _v = new THREE.Vector3();
   private _r = new THREE.Vector3();
 
@@ -566,7 +568,19 @@ export class AudioSystem {
 
     // radio: tune to a random station the first time you get in a car (until you pick one)
     const driving = ctx.player.mode === 'driving';
-    if (this.radio) {
+    // inside a club / pub the venue's music plays (the car's station comes back after)
+    const venue = ctx.nightlife?.musicStation ?? -1;
+    if (this.radio && venue >= 0) {
+      if (this.radio.station !== venue) {
+        if (this.carStation === null) this.carStation = this.radio.station;
+        this.radio.setStation(venue);
+      }
+      this.radio.update(!ctx.paused);
+    } else if (this.radio) {
+      if (this.carStation !== null) {
+        this.radio.setStation(this.carStation);
+        this.carStation = null;
+      }
       if (driving && !this.wasDriving) {
         if (!this.radioChosen && this.radio.station < 0) this.radio.setStation(Math.floor(Math.random() * STATIONS.length));
         if (this.radio.station >= 0) ctx.bus.emit('toast', { text: `Radio: ${this.radio.name}  (R to change)`, kind: 'info' });

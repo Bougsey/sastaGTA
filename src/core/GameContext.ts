@@ -17,6 +17,7 @@ import type { Garage } from '../world/Garage';
 import type { Properties } from '../world/Properties';
 import type { Food } from '../world/Food';
 import type { Worship } from '../world/Worship';
+import type { Nightlife } from '../world/Nightlife';
 import type { Rides } from '../world/Rides';
 import type { Cheats } from './Cheats';
 import type { SideJobs } from '../missions/SideJobs';
@@ -102,6 +103,8 @@ export interface GameContext {
   food: Food;
   /** walk-in temples / mosques / churches / gurdwaras (Indian cities) */
   worship: Worship;
+  /** clubs and pubs: opening hours, cover, bar, dance floor */
+  nightlife: Nightlife;
   /** passenger rides in cabs / autos, rental stands */
   rides: Rides;
   /** typed cheat codes + the pause menu's Cheats tab */
