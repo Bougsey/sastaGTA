@@ -26,7 +26,8 @@ export interface PetMove { tx: number; tz: number; speed: number; sit: boolean }
 export function petMove(dx: number, dz: number, playerSpeed: number, threat: { x: number; z: number } | null, px: number, pz: number): PetMove {
   if (threat) return { tx: threat.x, tz: threat.z, speed: 7, sit: false };
   const d = Math.hypot(dx, dz); // dog → player
-  if (d < HEEL) return { tx: px, tz: pz, speed: 0, sit: playerSpeed < 0.3 };
+  // a little slack past heel distance, or it shuffles forever trying to land exactly on it
+  if (d < HEEL + 0.35) return { tx: px, tz: pz, speed: 0, sit: playerSpeed < 0.3 };
   // close the gap: walk when near, sprint when you run off
   const speed = d > 8 ? 7.5 : Math.max(1.4, Math.min(7.5, playerSpeed + (d - HEEL) * 1.2));
   return { tx: px - (dx / d) * HEEL, tz: pz - (dz / d) * HEEL, speed, sit: false };

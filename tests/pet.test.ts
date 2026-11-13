@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { HEEL, petMove, petName } from '../src/ai/petLogic';
 
 describe('your dog', () => {
+  it('settles right at heel distance (no endless shuffling)', () => {
+    expect(petMove(HEEL + 0.01, 0, 0, null, 0, 0).speed).toBe(0);
+  });
   it('sits at heel when you stand still', () => {
     const m = petMove(1, 0, 0, null, 0, 0);
     expect(m.speed).toBe(0);
