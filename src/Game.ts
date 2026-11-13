@@ -3,6 +3,7 @@ import { Bribe } from './ai/Bribe';
 import { Thief } from './ai/Thief';
 import { Fireworks } from './fx/Fireworks';
 import { GullyCricket } from './world/GullyCricket';
+import { NewsFlash } from './news/NewsFlash';
 import { renderDashboard } from './ui/ProfileDashboard';
 import type { GameContext } from './core/GameContext';
 import { EventBus } from './core/EventBus';
@@ -238,6 +239,7 @@ export class Game {
     ctx.thief = new Thief(ctx);
     ctx.fireworks = new Fireworks(ctx);
     ctx.cricket = new GullyCricket(ctx, container);
+    ctx.news = new NewsFlash(ctx, container);
     ctx.food = new Food(ctx);
     ctx.worship = new Worship(ctx);
     ctx.nightlife = new Nightlife(ctx);
@@ -726,6 +728,7 @@ export class Game {
     ctx.cheats.update(dt);
     ctx.sideJobs.update(dt);
     ctx.thief.update(dt);
+    ctx.news.update(dt);
     ctx.player.update(dt);
     ctx.combat.update(dt);
     ctx.traffic.update(dt);
@@ -886,6 +889,7 @@ export class Game {
     c.thief.dispose();
     c.fireworks.dispose();
     c.cricket.dispose();
+    c.news.dispose();
     c.harbor.dispose();
     c.stuntPark.dispose();
     c.travel.dispose();

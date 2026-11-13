@@ -3,6 +3,7 @@ import type { Bribe } from '../ai/Bribe';
 import type { Thief } from '../ai/Thief';
 import type { Fireworks } from '../fx/Fireworks';
 import type { GullyCricket } from '../world/GullyCricket';
+import type { NewsFlash } from '../news/NewsFlash';
 import type { Physics } from './Physics';
 import type { EventBus } from './EventBus';
 import type { Input } from './Input';
@@ -119,6 +120,7 @@ export interface GameContext {
   thief: Thief;
   fireworks: Fireworks;
   cricket: GullyCricket;
+  news: NewsFlash;
   harbor: HarborSystem;
   /** stunt park (west strip) + unique stunt jumps */
   stuntPark: StuntPark;

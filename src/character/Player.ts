@@ -976,6 +976,7 @@ export class Player {
     else {
       const peak = ctx.peds.endPerformance();
       if (peak > 0) ctx.bus.emit('xp', { amount: danceXp(peak), label: `Street dance (${peak} watching)` });
+      if (peak >= 4) ctx.news?.report('dance', peak);
     }
   }
 
