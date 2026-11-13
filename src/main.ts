@@ -195,7 +195,10 @@ async function launch(useSave: boolean, trip?: { save: SaveData; how: ArrivalKin
     loader.classList.remove('show');
     const cta = document.getElementById('click-to-play')!;
     const h2 = cta.querySelector('h2')!;
-    h2.textContent = trip ? `Welcome to ${CITIES[trip.save.city ?? 'sasta'].name}` : 'Click to play';
+    const touch = matchMedia('(pointer: coarse)').matches;
+    h2.textContent = trip ? `Welcome to ${CITIES[trip.save.city ?? 'sasta'].name}` : touch ? 'Tap to play' : 'Click to play';
+    const sub = cta.querySelector('p');
+    if (sub && touch) sub.textContent = 'Left thumb: move / steer · right side: look · buttons: fire, jump, enter cars. Landscape works best.';
     cta.classList.add('show');
     const go = () => {
       document.getElementById('click-to-play')!.classList.remove('show');

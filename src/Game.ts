@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TouchControls } from './ui/TouchControls';
 import { applyLookToAppearance, recolorModel } from './progress/lookApply';
 import { PLAYER_APPEARANCE } from './character/CharacterRig';
 import { Bribe } from './ai/Bribe';
@@ -122,6 +123,8 @@ export class Game {
   private bloomPass: { threshold: number; strength: number } | null = null;
   private composer: { render(dt?: number): void; setSize(w: number, h: number): void; setPixelRatio?(r: number): void; dispose?(): void } | null = null;
   readonly dynRes = new DynamicRes();
+  /** on-screen controls on phones / tablets (null on desktop) */
+  private touch: TouchControls | null = null;
   private basePixelRatio = 1;
   private menu!: Menu;
   private debugUI!: Debug;
@@ -184,6 +187,7 @@ export class Game {
     } as unknown as GameContext;
     const game = new Game(container, opts, ctx);
     game.basePixelRatio = basePixelRatio;
+    if (TouchControls.wanted()) game.touch = new TouchControls(ctx.input, container);
 
     // ready-made building kits for this city (the US suburbs use real house models)
     if (theme.country === 'usa' && opts.settings.quality !== 'low') await preloadKits(['us-house', 'us-shop', 'us-warehouse']);
@@ -710,6 +714,7 @@ export class Game {
     ctx.paused = p;
     this.lastPauseChange = performance.now();
     this.menu.setOpen(p);
+    if (this.touch) this.touch.visible = !p;
     ctx.input.enabled = !p;
     ctx.audio.suspend(p);
     if (p) {
@@ -881,6 +886,7 @@ export class Game {
     cancelAnimationFrame(this.raf);
     window.removeEventListener('resize', this.onResize);
     document.removeEventListener('pointerlockchange', this.onPointerLock);
+    this.touch?.dispose();
     window.removeEventListener('beforeunload', this.onBeforeUnload);
     document.removeEventListener('visibilitychange', this.onVisibility);
     for (const o of this.offs) o();

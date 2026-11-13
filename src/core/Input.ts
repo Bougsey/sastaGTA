@@ -50,6 +50,8 @@ export class Input {
   /** analog values from gamepad, merged with keyboard in the getters */
   private pad = { moveX: 0, moveY: 0, lookX: 0, lookY: 0, throttle: 0, brake: 0, fire: false, aim: false, handbrake: false, sprint: false };
   gamepadConnected = false;
+  /** on-screen touch controls (ui/TouchControls): analog stick, merged like the gamepad */
+  private touch = { moveX: 0, moveY: 0 };
   /** every fresh key press while input is enabled, mapped or not (the cheat-code buffer) */
   onRawKey: ((code: string) => void) | null = null;
   pointerLocked = false;
@@ -89,11 +91,31 @@ export class Input {
   }
 
   /** Movement on foot: x = strafe right, y = forward. */
-  get moveX(): number { return clamp1((this.held.has('right') || this.simulated.has('right') ? 1 : 0) - (this.held.has('left') || this.simulated.has('left') ? 1 : 0) + this.pad.moveX); }
-  get moveY(): number { return clamp1((this.held.has('forward') || this.simulated.has('forward') ? 1 : 0) - (this.held.has('back') || this.simulated.has('back') ? 1 : 0) + this.pad.moveY); }
+  get moveX(): number { return clamp1((this.held.has('right') || this.simulated.has('right') ? 1 : 0) - (this.held.has('left') || this.simulated.has('left') ? 1 : 0) + this.pad.moveX + this.touch.moveX); }
+  get moveY(): number { return clamp1((this.held.has('forward') || this.simulated.has('forward') ? 1 : 0) - (this.held.has('back') || this.simulated.has('back') ? 1 : 0) + this.pad.moveY + this.touch.moveY); }
   get steer(): number { return this.moveX; }
-  get throttle(): number { return Math.max(this.isHeld('forward') ? 1 : 0, this.pad.throttle); }
-  get brake(): number { return Math.max(this.isHeld('back') ? 1 : 0, this.pad.brake); }
+  get throttle(): number { return Math.max(this.isHeld('forward') ? 1 : 0, this.pad.throttle, this.touch.moveY > 0.2 ? Math.min(1, this.touch.moveY * 1.25) : 0); }
+  get brake(): number { return Math.max(this.isHeld('back') ? 1 : 0, this.pad.brake, this.touch.moveY < -0.2 ? Math.min(1, -this.touch.moveY * 1.25) : 0); }
+
+  // ---------- touch (ui/TouchControls) ----------
+  setTouchMove(x: number, y: number): void {
+    this.touch.moveX = x;
+    this.touch.moveY = y;
+  }
+  /** drag-to-look, in screen pixels (same units as mouse movement) */
+  touchLook(dx: number, dy: number): void {
+    if (!this.enabled) return;
+    this.lookDX += dx;
+    this.lookDY += dy;
+  }
+  touchDown(a: Action): void {
+    if (!this.enabled && a !== 'pause') return;
+    this.held.add(a);
+    this.latched.add(a);
+  }
+  touchUp(a: Action): void {
+    this.held.delete(a);
+  }
   get padLookX(): number { return this.pad.lookX; }
   get padLookY(): number { return this.pad.lookY; }
 
