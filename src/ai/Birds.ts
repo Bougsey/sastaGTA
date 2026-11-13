@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { animalModel } from '../vehicles/vehicleModels';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameContext } from '../core/GameContext';
 import { birdStep, makeBird, type Bird, type BirdThreat } from './birdLogic';
@@ -36,12 +37,16 @@ export class Birds {
     const india = ctx.city.india;
     // cables first (crows love wires), then ledges / awnings high enough to be out of reach
     this.perches = [...(india?.wirePoints ?? []), ...(india?.perches ?? []).filter((p) => p.y > 3.5)];
-    const bodyGeo = mergeGeometries([
+    // the Blender-made bird (assets3d/animals/bird.glb) when it has loaded, else boxes
+    const model = animalModel('bird');
+    const bodyGeo = model?.get('body') && model.get('wing') ? model.get('body')! : mergeGeometries([
       new THREE.BoxGeometry(0.12, 0.12, 0.3).toNonIndexed(),
       new THREE.BoxGeometry(0.08, 0.08, 0.09).translate(0, 0.05, 0.18).toNonIndexed(),
       new THREE.BoxGeometry(0.1, 0.02, 0.14).translate(0, 0, -0.2).toNonIndexed(),
     ])!.translate(0, 0.08, 0);
-    const wingGeo = new THREE.PlaneGeometry(0.62, 0.16).rotateX(-Math.PI / 2).translate(0, 0.1, 0);
+    // the model's painted shading (pale belly, dark head, beak and wing tips) under the instance colour
+    if (model?.get('body') && model.get('wing')) this.material.vertexColors = true;
+    const wingGeo = model?.get('body') && model.get('wing') ? model.get('wing')! : new THREE.PlaneGeometry(0.62, 0.16).rotateX(-Math.PI / 2).translate(0, 0.1, 0);
     const mk = (geo: THREE.BufferGeometry) => {
       const mesh = new THREE.InstancedMesh(geo, this.material, MAX);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

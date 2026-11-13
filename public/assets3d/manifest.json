@@ -36,6 +36,13 @@
       "source": "Original striped street cat, built in Blender for this game (assets-src/cat.blend)",
       "author": "Sasta City project",
       "licence": "Project-owned"
+    },
+    "bird": {
+      "file": "assets3d/animals/bird.glb",
+      "triangles": 268,
+      "source": "Original crow / pigeon, built in Blender for this game (assets-src/bird.blend)",
+      "author": "Sasta City project",
+      "licence": "Project-owned"
     }
   },
   "characters": {
