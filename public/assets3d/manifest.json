@@ -43,6 +43,13 @@
       "source": "Original crow / pigeon, built in Blender for this game (assets-src/bird.blend)",
       "author": "Sasta City project",
       "licence": "Project-owned"
+    },
+    "rat": {
+      "file": "assets3d/animals/rat.glb",
+      "triangles": 300,
+      "source": "Original street rat, built in Blender for this game (assets-src/rat.blend)",
+      "author": "Sasta City project",
+      "licence": "Project-owned"
     }
   },
   "characters": {

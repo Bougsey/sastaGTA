@@ -89,6 +89,12 @@ function bodyDefs(kind: Species): PartDef[] {
   if (kind === 'dog') {
     const d = modelParts('dog', [0, 0.66, 0.38], [[0.09, 0.22], [-0.09, 0.22], [0.09, -0.22], [-0.09, -0.22]], 0.43, 0.5, [0, 0.6, -0.32]);
     if (d) return d;
+  } else if (kind === 'rat') {
+    const m = animalModel('rat');
+    if (m?.get('body') && m.get('tail')) return [
+      { geo: m.get('body')!, x: 0, y: 0.05, z: 0 },
+      { geo: m.get('tail')!, x: 0, y: 0.04, z: -0.08, tail: true },
+    ];
   } else if (kind === 'cat') {
     const c = modelParts('cat', [0, 0.35, 0.25], [[0.05, 0.13], [-0.05, 0.13], [0.05, -0.13], [-0.05, -0.13]], 0.22, 0.27, [0, 0.3, -0.19]);
     if (c) return c;
