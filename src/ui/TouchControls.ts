@@ -120,6 +120,8 @@ export class TouchControls {
     this.btn('💃', 'emote', 'sm', { left: 112, top: 12 });
     this.btn('JOB', 'job', 'sm', { left: 162, top: 12 });
     this.btn('📷', 'camera', 'sm', { left: 212, top: 12 });
+    this.btn('TALK', 'talk', 'sm', { left: 262, top: 12 });
+    this.btn('📯', 'horn', 'sm', { left: 312, top: 12 });
   }
 
   private zone(from: number, to: number): HTMLDivElement {
