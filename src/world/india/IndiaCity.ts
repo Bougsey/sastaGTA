@@ -190,7 +190,9 @@ export class IndiaCity {
     for (const b of buckets.values()) {
       const lod = b.lod ? LOD[b.lod] : null;
       const cast = b.shape !== 'sign' && b.mat !== 'lawn' && b.mat !== 'cloth' && b.mat !== 'wire' && (lod ? lod.shadow : true);
-      const ch = new ChunkedInstances(this.geometry(b.shape, b.sign), this.material(b.mat), b.m, { cell: lod ? lod.cell : CHUNK_CELL, maxDist: lod ? lod.far : far, castShadow: cast, receiveShadow: b.mat !== 'wire', colors: b.c });
+      // view distances follow the graphics preset (medium = as designed; low draws less, high more)
+      const vd = Math.min(1.4, Math.max(0.6, (this.ctx.quality?.drawDistance ?? 380) / 380));
+      const ch = new ChunkedInstances(this.geometry(b.shape, b.sign), this.material(b.mat), b.m, { cell: lod ? lod.cell : CHUNK_CELL, maxDist: (lod ? lod.far : far) * vd, castShadow: cast, receiveShadow: b.mat !== 'wire', colors: b.c });
       this.chunkSets.push(ch);
       (b.layer ? this.layers[b.layer] : this.group).add(ch.group);
     }
