@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Bribe } from './ai/Bribe';
 import { Thief } from './ai/Thief';
 import { Fireworks } from './fx/Fireworks';
+import { GullyCricket } from './world/GullyCricket';
 import { renderDashboard } from './ui/ProfileDashboard';
 import type { GameContext } from './core/GameContext';
 import { EventBus } from './core/EventBus';
@@ -236,6 +237,7 @@ export class Game {
     ctx.bribe = new Bribe(ctx);
     ctx.thief = new Thief(ctx);
     ctx.fireworks = new Fireworks(ctx);
+    ctx.cricket = new GullyCricket(ctx, container);
     ctx.food = new Food(ctx);
     ctx.worship = new Worship(ctx);
     ctx.nightlife = new Nightlife(ctx);
@@ -717,6 +719,7 @@ export class Game {
     // property doors consume F before the player does
     ctx.properties.update(dt);
     ctx.bribe.update(dt);
+    ctx.cricket.update(dt);
     ctx.food.update(dt);
     ctx.nightlife.update(dt);
     ctx.rides.update(dt);
@@ -824,6 +827,7 @@ export class Game {
     ctx.sideJobs.render(rdt);
     ctx.thief.render();
     ctx.fireworks.render(rdt);
+    ctx.cricket.render();
     ctx.respray.render(rdt);
     ctx.police.render();
     ctx.shop.render(rdt);
@@ -881,6 +885,7 @@ export class Game {
     c.bribe.dispose();
     c.thief.dispose();
     c.fireworks.dispose();
+    c.cricket.dispose();
     c.harbor.dispose();
     c.stuntPark.dispose();
     c.travel.dispose();

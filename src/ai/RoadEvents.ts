@@ -151,6 +151,21 @@ export class RoadEvents {
     this.active.splice(i, 1);
   }
 
+  /**
+   * An active street cricket match whose batting crease is within `reach` of (x, z): the crease
+   * (where the batter stands), the bowler's end, and the direction the ball comes from.
+   */
+  cricketNear(x: number, z: number, reach: number): { cx: number; cz: number; bx: number; bz: number; yaw: number; t: number } | null {
+    for (const a of this.active) {
+      if (a.kind !== 'cricket' || a.t < 10) continue;
+      const { site } = a;
+      const cx = site.x - site.ax * 8, cz = site.z - site.az * 8;
+      if ((cx - x) ** 2 + (cz - z) ** 2 > reach * reach) continue;
+      return { cx, cz, bx: site.x + site.ax * 8, bz: site.z + site.az * 8, yaw: site.yaw, t: a.t };
+    }
+    return null;
+  }
+
   get count(): number {
     return this.active.length;
   }
