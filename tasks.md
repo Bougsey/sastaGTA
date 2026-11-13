@@ -382,3 +382,4 @@ Remaining gameplay (owner asked repeatedly): eat/drink + hunger/energy + clinics
 - [x] Vigilante (J in a police car): chase down fleeing criminals, levels, Long Arm of the Law (`missions/vigilanteLogic.ts`, `missions/Vigilante.ts`)
 - [x] Character creator: Look tab (body, skin, hair, style, shirt, sleeves, trousers, shoes, random) applied to both player models (`progress/lookLogic.ts`, `progress/lookApply.ts`, `progress/profileStore.ts`)
 - [x] Bouncers: gunfire inside a club/pub = thrown out + barred for the night
+- [x] Adopt a street dog (F): follows at heel, sprints to keep up, finds you after drives, bites people picking a fight, barks at cops (`ai/petLogic.ts`, Animals.updatePet)
