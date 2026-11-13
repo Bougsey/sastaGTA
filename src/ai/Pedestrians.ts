@@ -691,8 +691,15 @@ export class Pedestrians {
       this.dragT = dragStep(this.dragT, pv.speed, this.dragNear ? 0 : 99, dt);
       if (this.dragT >= DRAG_OUT_DELAY && this.dragBy) {
         this.dragT = 0;
+        const car = pv;
         ctx.player.dragOut(this.dragBy.x, this.dragBy.z);
-        ctx.hud.toast(this.dragBy.role === 'cop' ? 'Dragged out of the car by the cops!' : 'Pulled out of the car!', 'warn');
+        if (this.dragBy.role === 'cop') ctx.hud.toast('Dragged out of the car by the cops!', 'warn');
+        else {
+          // the owner takes their car back and drives off
+          this.dragBy.active = false;
+          ctx.traffic.reclaim(car);
+          ctx.hud.toast('The owner took their car back!', 'warn');
+        }
       }
     } else this.dragT = 0;
     this.dragNear = false;

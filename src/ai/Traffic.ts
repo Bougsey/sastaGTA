@@ -120,6 +120,30 @@ export class Traffic {
     return v;
   }
 
+  /**
+   * The owner got their car back (dragged you out): they jump in and drive off in a hurry
+   * along the road the car is facing.
+   */
+  reclaim(v: Vehicle): void {
+    const L = this.ctx.layout;
+    let from = 0, bd = Infinity;
+    L.nodes.forEach((n, k) => {
+      const d = (n.x - v.currPos.x) ** 2 + (n.z - v.currPos.z) ** 2;
+      if (d < bd) { bd = d; from = k; }
+    });
+    const fw = v.forward(_v);
+    let to = L.nodes[from].neighbors[0], best = -Infinity;
+    for (const n of L.nodes[from].neighbors) {
+      const dx = L.nodes[n].x - L.nodes[from].x, dz = L.nodes[n].z - L.nodes[from].z;
+      const dot = (dx * fw.x + dz * fw.z) / (Math.hypot(dx, dz) || 1);
+      if (dot > best) { best = dot; to = n; }
+    }
+    if (to === undefined) return;
+    v.driver = 'traffic';
+    v.ai = { from, to, next: this.pickNext(from, to), cruise: 11, stuck: 0, reverse: 0, panic: 10, obstacle: Infinity, scanTimer: 0, india: null };
+    this.cars.push(v);
+  }
+
   /** Player is stealing this car: AI off, it stops; the driver is pulled out by Player (Pedestrians.spawnJacked). */
   seize(v: Vehicle): void {
     const i = this.cars.indexOf(v);

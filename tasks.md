@@ -351,3 +351,12 @@ Remaining gameplay (owner asked repeatedly): eat/drink + hunger/energy + clinics
 - Dance floor: F to dance 8 s → +40 XP once a visit. Closing time shows you out.
 - CameraRig sways when tipsy. Debug: Night row (go to club/pub, set 22:00, tipsy).
 - Next: bar fights / bouncer reacting to guns; road variety (narrow, dirt, broken); coasts per city.
+
+## Batch 32: car crime feel + controls (done)
+- Controls: default on-foot pace 3.4 → 4.6 m/s (Shift sprints), stumble slowdown 0.2 → 0.45, faster turning; pointer-lock mouse spikes dropped (`mouseDeltaOk`, tested); car camera recentres after 2 s, gentler.
+- Helicopter: rotor takes ~4 s to wind up (`rotorStep`, `liftFactor`), gentle first climb, "Rotor spinning up" hint.
+- Hydrants: a burst fountain douses a burning car and lifts whatever's over it (`fountainLift`); on foot it shoves you back.
+- Carjacking (`ai/jackLogic.ts`, tested): the owner is yanked out once the door opens (thrown, rolls), then flees for the pavement or fights (fists; some US owners pull a pistol). A fighter or a cop at your door while you're stopped drags you out after ~1.4 s; owners take the car back and drive off.
+- Shooting into cars (`combat/windowLogic.ts`, tested): cabin hits shatter glass (shards + sound) and hurt the driver; a dead driver leaves the car rolling to a stop, horn blaring; the body comes out when you take it. Bike/scooter/auto riders are exposed.
+- AI bikes rammed hard: rider launched with momentum, cartwheels, may die; the bike goes down.
+- Next: per-car glass that actually breaks visually; cops shooting out tyres; road variety; coasts.
