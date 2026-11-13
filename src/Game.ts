@@ -189,7 +189,10 @@ export class Game {
     } as unknown as GameContext;
     const game = new Game(container, opts, ctx);
     game.basePixelRatio = basePixelRatio;
-    if (TouchControls.wanted()) game.touch = new TouchControls(ctx.input, container);
+    if (TouchControls.wanted()) {
+      game.touch = new TouchControls(ctx.input, container);
+      game.touch.setScale(opts.settings.touchScale);
+    }
 
     // ready-made building kits for this city (the US suburbs use real house models)
     if (theme.country === 'usa' && opts.settings.quality !== 'low') await preloadKits(['us-house', 'us-shop', 'us-warehouse']);
@@ -367,6 +370,7 @@ export class Game {
       settingsChanged: (s) => {
         saveSettings(s);
         ctx.audio.setVolume(s.volume);
+        this.touch?.setScale(s.touchScale);
         // render resolution applies live
         const pr = Math.min(window.devicePixelRatio, effectiveProfile(s).pixelRatio);
         if (Math.abs(pr - this.basePixelRatio) > 0.01) {

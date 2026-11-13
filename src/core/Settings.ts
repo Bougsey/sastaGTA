@@ -32,6 +32,8 @@ export interface Settings {
   viewDistance: number;
   /** 0 = match the display */
   fpsCap: 0 | 30 | 60;
+  /** on-screen touch button size (phones / tablets) */
+  touchScale: number;
 }
 
 export type Toggle = 'auto' | 'on' | 'off';
@@ -55,6 +57,7 @@ export const DEFAULT_SETTINGS: Settings = {
   crowd: 1,
   viewDistance: 1,
   fpsCap: 0,
+  touchScale: 1,
 };
 
 export interface QualityProfile {
@@ -117,6 +120,7 @@ export function sanitizeSettings(s: Settings): Settings {
     crowd: clamp(s.crowd, 0.5, 1.5, 1),
     viewDistance: clamp(s.viewDistance, 0.7, 1.6, 1),
     fpsCap: s.fpsCap === 30 || s.fpsCap === 60 ? s.fpsCap : 0,
+    touchScale: clamp(s.touchScale, 0.7, 1.5, 1),
   };
 }
 

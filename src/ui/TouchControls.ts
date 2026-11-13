@@ -35,8 +35,8 @@ export class TouchControls {
 .tc-zone{position:absolute;top:0;bottom:0}
 .tc-base{position:absolute;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(0,0,0,.18);display:none;pointer-events:none}
 .tc-knob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(255,255,255,.45)}
-.tc-btn{position:absolute;border-radius:50%;background:rgba(10,14,20,.55);border:2px solid rgba(255,255,255,.35);color:#fff;font:700 13px/1 system-ui,sans-serif;display:grid;place-items:center;text-align:center;letter-spacing:.04em}
-.tc-btn.on{background:rgba(62,240,200,.45);border-color:#3ef0c8}
+.tc-btn{position:absolute;transform:scale(var(--tcs,1));transform-origin:center;border-radius:50%;background:rgba(10,14,20,.55);border:2px solid rgba(255,255,255,.35);color:#fff;font:700 13px/1 system-ui,sans-serif;display:grid;place-items:center;text-align:center;letter-spacing:.04em}
+.tc-btn.on{transform:scale(calc(var(--tcs,1) * 0.94));background:rgba(62,240,200,.45);border-color:#3ef0c8}
 .tc-btn.big{width:76px;height:76px;font-size:15px}
 .tc-btn.mid{width:58px;height:58px}
 .tc-btn.sm{width:44px;height:44px;font-size:11px;border-radius:10px}
@@ -157,6 +157,11 @@ export class TouchControls {
     b.addEventListener('touchend', up);
     b.addEventListener('touchcancel', up);
     this.root.appendChild(b);
+  }
+
+  /** button size from Settings (0.7 .. 1.5) */
+  setScale(k: number): void {
+    this.root.style.setProperty('--tcs', String(k));
   }
 
   set visible(v: boolean) {

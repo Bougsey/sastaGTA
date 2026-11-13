@@ -267,6 +267,7 @@ export class Menu {
             </select>
           </label>
           <label class="check"><input type="checkbox" name="npcVoices"> People speak aloud (voices)</label>
+          <label data-touch-only>Touch button size <span data-o="touchScale"></span><input type="range" name="touchScale" min="0.7" max="1.5" step="0.05"></label>
           <label class="check"><input type="checkbox" name="showFps"> Show FPS</label>
           <p class="hint">Quality changes apply after a reload of the city (the game restarts from your last save point).</p>
         </form>`;
@@ -284,6 +285,8 @@ export class Menu {
       (q('npcVoices') as HTMLInputElement).checked = s.npcVoices;
       q('drivingStyle').value = s.drivingStyle;
       q('renderScale').value = String(s.renderScale);
+      q('touchScale').value = String(s.touchScale);
+      if (!matchMedia('(pointer: coarse)').matches) form.querySelector<HTMLElement>('[data-touch-only]')!.style.display = 'none';
       q('fpsCap').value = String(s.fpsCap);
       q('shadowsMode').value = s.shadowsMode;
       q('bloomMode').value = s.bloomMode;
@@ -295,6 +298,7 @@ export class Menu {
       }
       const label = () => {
         form.querySelector('[data-o="renderScale"]')!.textContent = `${Math.round(s.renderScale * 100)}%`;
+        form.querySelector('[data-o="touchScale"]')!.textContent = `${Math.round(s.touchScale * 100)}%`;
         form.querySelector('[data-o="crowd"]')!.textContent = `${Math.round(s.crowd * 100)}%`;
         form.querySelector('[data-o="viewDistance"]')!.textContent = `${Math.round(s.viewDistance * 100)}%`;
         form.querySelector('[data-o="fov"]')!.textContent = `${s.fov}°`;
@@ -318,6 +322,7 @@ export class Menu {
         s.drivingStyle = q('drivingStyle').value === 'drift' ? 'drift' : 'grip';
         const prevAdv = `${s.shadowsMode}${s.bloomMode}${s.crowd}${s.viewDistance}`;
         s.renderScale = Number(q('renderScale').value);
+        s.touchScale = Number(q('touchScale').value);
         const cap = Number(q('fpsCap').value);
         s.fpsCap = cap === 30 || cap === 60 ? cap : 0;
         s.shadowsMode = q('shadowsMode').value as Settings['shadowsMode'];
