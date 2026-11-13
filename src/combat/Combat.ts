@@ -12,6 +12,7 @@ export const SLOT_ORDER: Slot[] = ['fists', 'pistol', 'rifle', 'shotgun', 'smg',
 export const isMelee = (s: Slot): s is MeleeId => (MELEE_ORDER as string[]).includes(s);
 
 import { cabinZone, occupantDamage } from './windowLogic';
+import { copTyreChance, hitsWheel } from './tyreLogic';
 /** shot-out car glass: frosted, crazed, half see-through */
 const SMASHED = new THREE.MeshStandardMaterial({ color: 0x9fb2bd, roughness: 0.55, metalness: 0.2, transparent: true, opacity: 0.45, depthWrite: false });
 const _cabin = new THREE.Vector3();
@@ -339,6 +340,11 @@ export class Combat {
     _cabin.copy(point).sub(v.currPos).applyQuaternion(_cq.copy(v.currQuat).invert());
     const b = v.cfg.body;
     const open = !!v.cfg.bike || b.style === 'auto' || b.style === 'scooter';
+    // low on the flank over a wheel: the tyre bursts
+    if (!v.cfg.bike && !v.flat && hitsWheel(v.cfg, _cabin.x, _cabin.y, _cabin.z)) {
+      v.puncture();
+      return;
+    }
     const zone = cabinZone({ halfExtents: v.cfg.halfExtents, cabinLength: b.cabinLength, cabinOffsetZ: b.cabinOffsetZ, open }, _cabin.x, _cabin.y, _cabin.z);
     if (zone === 'body') return;
     if (zone === 'window' && v.glassBroken < 4) {
@@ -453,6 +459,12 @@ export class Combat {
       if (player.inVehicle) {
         // (the ray usually hits the car body first; don't count the same bullet twice)
         if (!carAlreadyHit) player.vehicle?.applyDamage(damage * VEHICLE_BULLET_SCALE, false);
+        // a serious chase: they go for your tyres
+        const pv = player.vehicle;
+        if (pv && !pv.flat && Math.random() < copTyreChance(ctx.wanted.stars)) {
+          pv.puncture();
+          if (pv.flat) ctx.hud.toast('They shot out your tyres! Get them fixed at a Spray & Go', 'warn');
+        }
         if (Math.random() < 0.35) player.damage(damage * 0.5);
       } else {
         player.damage(damage);
