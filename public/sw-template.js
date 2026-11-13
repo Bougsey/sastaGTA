@@ -2,7 +2,7 @@
  * - core files are cached on install, so the title screen and game code open offline
  * - every other same-origin file (textures, models) is cached the first time it loads
  * - an installed app posts {type:'cache-all'} to fetch the rest for fully offline play
- * - pages: network first (updates arrive), cache when offline; hashed assets: cache first
+ * - hashed build files: cache first; pages and every other file: network first, cache when offline
  * - /api/ (online features) is never cached
  */
 const VERSION = '__VERSION__';
@@ -63,16 +63,22 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
+  const store = (res) => {
+    if (res.ok || res.type === 'opaque') {
+      const copy = res.clone();
+      caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+    }
+    return res;
+  };
+  // hashed build files never change: cache first. Everything else (manifests, models,
+  // textures) can change between deploys: network first (the browser's HTTP cache still
+  // makes that cheap), the cached copy when offline.
+  const hashed = fonts || (sameOrigin && /\/assets\/.+-[A-Za-z0-9_-]{8}\.(js|css)$/.test(url.pathname));
+  if (hashed) {
+    e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then(store)));
+    return;
+  }
   e.respondWith(
-    caches.match(req, { ignoreSearch: sameOrigin }).then((hit) => {
-      if (hit) return hit;
-      return fetch(req).then((res) => {
-        if (res.ok || res.type === 'opaque') {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
-        }
-        return res;
-      });
-    }),
+    fetch(req).then(store).catch(async () => (await caches.match(req, { ignoreSearch: true })) || Response.error()),
   );
 });
