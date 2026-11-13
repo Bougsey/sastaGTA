@@ -61,7 +61,7 @@ export async function shareCard(d: CardData): Promise<'shared' | 'downloaded' | 
   const file = new File([blob], 'sasta-city-profile.png', { type: 'image/png' });
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
   try {
-    if (nav.share && nav.canShare?.({ files: [file] })) {
+    if (matchMedia('(pointer: coarse)').matches && nav.share && nav.canShare?.({ files: [file] })) {
       await nav.share({ files: [file], title: 'My Sasta City profile', text: `Level ${d.progress.level} ${rankTitle(d.progress.level)} in Sasta City` });
       return 'shared';
     }
