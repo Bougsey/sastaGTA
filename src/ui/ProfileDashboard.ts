@@ -183,7 +183,14 @@ export function renderDashboard(panel: HTMLElement, opts: DashboardOpts): void {
         <div class="pd-sec"><h4>Closest achievements</h4>
           <div class="pd-ach">${next.map((x) => `<div><b>${esc(x.a.name)}</b><small>${esc(x.progress > 0 ? x.a.desc : x.a.hint)}</small><div class="pd-bar"><i style="width:${x.progress * 100}%"></i></div></div>`).join('') || '<p class="pd-note">All unlocked. Legend.</p>'}</div>
         </div>
+        <div class="pd-row"><button class="pd-btn" data-a="share">📤 Share my stats</button></div>
         ${d.savedAt ? `<p class="pd-note">Last saved ${new Date(d.savedAt).toLocaleString()}${d.cheated ? ' · cheats used on this save' : ''}</p>` : ''}`;
+      body.querySelector<HTMLButtonElement>('[data-a="share"]')!.onclick = () => {
+        void import('./shareCard').then((m) => m.shareCard({
+          name: shownName(), color: shownColor(), progress: p, city: CITIES[d.city].name, streak: profile.streak.count,
+          achievements: `${ach.filter((x) => x.got).length}/${ach.length}`,
+        }));
+      };
     } else if (tab === 'stats') {
       body.innerHTML = careerSections(p).map((s) => `<div class="pd-sec"><h4>${s.title}</h4><div class="pd-grid">${s.rows.map((r) => `<div><span>${r.label}</span><b>${esc(r.value)}</b></div>`).join('')}</div></div>`).join('')
         + '<p class="pd-note">Travel, combat and time stats count from this update on.</p>';
