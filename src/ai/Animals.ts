@@ -731,10 +731,13 @@ export class Animals {
         let dyaw = a.yaw - a.pyaw;
         dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
         const down = a.mode === 'down' && a.vy === 0 ? 1 : 0;
-        _e.set(a.tumble, a.pyaw + dyaw * alpha, down * Math.PI / 2, 'YXZ');
+        // your dog sits when you stop: nose up, hind legs folded under, tail going
+        const isPet = this.pet >= 0 && a === this.list[this.pet];
+        const sit = isPet && a.speed === 0 && !down ? 1 : 0;
+        _e.set(a.tumble - sit * 0.5, a.pyaw + dyaw * alpha, down * Math.PI / 2, 'YXZ');
         _q.setFromEuler(_e);
         const lie = a.lounge && !down ? LIE_DROP[k] : 0;
-        _base.compose(_p.set(x, y + down * 0.15 - lie, z), _q, _one);
+        _base.compose(_p.set(x, y + down * 0.15 - lie - sit * 0.06, z), _q, _one);
         const swing = Math.sin(a.phase) * Math.min(0.7, a.speed * 0.25 + (a.speed > 0 ? 0.25 : 0));
         let legIdx = 0;
         for (let pi = 0; pi < body.parts.length; pi++) {
@@ -742,10 +745,11 @@ export class Animals {
           let rx = 0;
           if (p.leg) {
             // diagonal pairs move together (trot)
-            rx = lie ? (legIdx < 2 ? -1.35 : 1.35) : (legIdx === 0 || legIdx === 3 ? 1 : -1) * swing; // lying: legs folded fore and aft
+            rx = sit ? (legIdx < 2 ? 0.5 : -0.85) // sitting: front legs straight (undo the tilt), hind legs tucked forward
+              : lie ? (legIdx < 2 ? -1.35 : 1.35) : (legIdx === 0 || legIdx === 3 ? 1 : -1) * swing; // lying: legs folded fore and aft
             legIdx++;
           } else if (p.tail) {
-            rx = k === 'cow' ? Math.sin(this.time * 2 + a.phase) * 0.2 : -0.6 + Math.sin(this.time * (a.mode === 'chase' ? 14 : 4) + a.phase) * 0.25;
+            rx = k === 'cow' ? Math.sin(this.time * 2 + a.phase) * 0.2 : -0.6 + Math.sin(this.time * (a.mode === 'chase' || isPet ? 14 : 4) + a.phase) * 0.25;
           } else if (pi === 1 && a.speed === 0) {
             rx = Math.sin(this.time * 0.7 + a.phase) * 0.12; // head bobs while standing
           }
