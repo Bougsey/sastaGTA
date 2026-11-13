@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { loadProfile } from '../progress/profileStore';
+import { applyLookToAppearance } from '../progress/lookApply';
+import { safeStorage } from '../core/Settings';
 import { danceXp, EMOTE_TIME } from '../world/buskLogic';
 import { soberStep } from '../world/nightlifeLogic';
 import { JACK_YANK_AT, jackReaction } from '../ai/jackLogic';
@@ -7,7 +10,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import type { GameContext } from '../core/GameContext';
 import { G, groups } from '../core/Physics';
 import { createPlayerState, isInVehicle, transition, type PlayerStateData } from './PlayerState';
-import { CharacterModel, type CharacterVisual } from './CharacterRig';
+import { CharacterModel, PLAYER_APPEARANCE, type CharacterVisual } from './CharacterRig';
 import { createPlayerVisual } from './CharacterAssets';
 import type { Vehicle } from '../vehicles/Vehicle';
 import { CAR_HIT_COOLDOWN, carHitDamage } from '../vehicles/damage';
@@ -157,7 +160,10 @@ export class Player {
     this.controller.setMaxSlopeClimbAngle((50 * Math.PI) / 180);
     this.controller.setApplyImpulsesToDynamicBodies(true);
     this.controller.setCharacterMass(80);
-    this.model = createPlayerVisual() ?? new CharacterModel();
+    // the character creator's look (local profile): procedural model colours + the skinned body
+    const look = loadProfile(safeStorage()).look;
+    applyLookToAppearance(PLAYER_APPEARANCE, look);
+    this.model = createPlayerVisual(look) ?? new CharacterModel();
     ctx.scene.add(this.model.root);
     this.yaw = yaw;
     this.syncPos();

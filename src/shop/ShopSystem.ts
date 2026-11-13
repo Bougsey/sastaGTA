@@ -59,6 +59,11 @@ export class ShopSystem {
     }
   }
 
+  /** re-dress the player with the equipped outfit (after the character creator changed colours) */
+  reapplyOutfit(): void {
+    this.outfitApplied = 'unset';
+  }
+
   /** Render: underglow follows the player's car on the ground. */
   render(dt: number): void {
     this.time += dt;

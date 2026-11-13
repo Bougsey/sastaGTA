@@ -5,9 +5,11 @@
  * menu's Profile tab.
  */
 import { xpToNext, type ProgressState } from '../progress/progressLogic';
+import { loadProfile, saveProfile } from '../progress/profileStore';
+import { hex, LOOK_HAIRS, LOOK_PANTS, LOOK_SHIRTS, LOOK_SHOES, LOOK_SKINS, randomLook, validateLook, type Look } from '../progress/lookLogic';
 import {
-  achievementViews, backupFileName, careerSections, defaultProfile, fmtDuration, playStyle, PROFILE_KEY, rankTitle,
-  unwrapBackup, validateProfile, wrapBackup, type LocalProfile,
+  achievementViews, backupFileName, careerSections, fmtDuration, playStyle, rankTitle,
+  unwrapBackup, validateProfile, wrapBackup,
 } from '../progress/careerLogic';
 import { AVATAR_COLORS, cleanDisplayName, initials, isAvatarColor } from '../online/cloudSaveLogic';
 import { CITIES, type CityId } from '../world/theme';
@@ -43,27 +45,11 @@ export interface DashboardOpts {
   /** title screen only: restoring a backup replaces the save */
   allowImport: boolean;
   onImported?: () => void;
+  /** in game: apply a character-creator change to the player right away */
+  onLook?: (look: Look) => void;
 }
 
-export function loadProfile(storage: KV | null): LocalProfile {
-  let raw: unknown = null;
-  try {
-    raw = JSON.parse(storage?.getItem(PROFILE_KEY) ?? 'null');
-  } catch {
-    raw = null;
-  }
-  const p = validateProfile(raw, defaultProfile(Date.now()));
-  if (!raw) saveProfile(storage, p);
-  return p;
-}
-
-export function saveProfile(storage: KV | null, p: LocalProfile): void {
-  try {
-    storage?.setItem(PROFILE_KEY, JSON.stringify(p));
-  } catch {
-    /* storage blocked */
-  }
-}
+export { loadProfile, saveProfile };
 
 const CSS = `
 .pd{color:var(--text,#fff)}
@@ -99,6 +85,11 @@ const CSS = `
 .pd input{padding:8px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:inherit;font:inherit;font-size:16px}
 .pd .pd-btn{padding:8px 14px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:inherit;font:inherit;font-size:14px;cursor:pointer}
 .pd .pd-msg{min-height:1.2em;color:var(--warn,#ffb020);font-size:13px}
+.pd-look{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+.pd-fig{position:relative;width:92px;height:162px;flex:none;margin:6px 8px}
+.pd-fig i{position:absolute;display:block}
+.pd-lbl{display:inline-block;width:62px;color:var(--muted,#9aa);font-size:12px;text-transform:uppercase;letter-spacing:.08em}
+.pd .pd-btn.on{border-color:var(--accent,#3ef0c8);color:var(--accent,#3ef0c8)}
 .pd-note{color:var(--muted,#9aa);font-size:13px;line-height:1.45}
 .pd-modal{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:rgba(0,0,0,.62)}
 .pd-card{width:min(640px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;background:var(--panel,#0b0f15);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:22px;position:relative}
@@ -115,7 +106,7 @@ function injectCss(): void {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-type Tab = 'overview' | 'stats' | 'achievements' | 'account';
+type Tab = 'overview' | 'stats' | 'achievements' | 'look' | 'account';
 
 export function renderDashboard(panel: HTMLElement, opts: DashboardOpts): void {
   injectCss();
@@ -159,7 +150,7 @@ export function renderDashboard(panel: HTMLElement, opts: DashboardOpts): void {
         </div>
       </div>
       <div class="pd-lvl"><b>Level ${level}</b><div class="pd-bar"><i style="width:${xpPct}%"></i></div><b>${p ? `${p.xp} / ${xpToNext(level)} XP` : ''}</b></div>
-      <div class="pd-tabs">${(['overview', 'stats', 'achievements', 'account'] as Tab[]).map((t) => `<button data-t="${t}" class="${t === tab ? 'on' : ''}">${t === 'account' ? 'Account & data' : t}</button>`).join('')}</div>
+      <div class="pd-tabs">${(['overview', 'stats', 'achievements', 'look', 'account'] as Tab[]).map((t) => `<button data-t="${t}" class="${t === tab ? 'on' : ''}">${t === 'account' ? 'Account & data' : t}</button>`).join('')}</div>
       <div class="pd-body"></div>`;
     root.querySelectorAll<HTMLButtonElement>('[data-t]').forEach((b) => {
       b.onclick = () => {
@@ -170,6 +161,7 @@ export function renderDashboard(panel: HTMLElement, opts: DashboardOpts): void {
     });
     const body = root.querySelector<HTMLElement>('.pd-body')!;
     if (tab === 'account') return drawAccount(body);
+    if (tab === 'look') return drawLook(body);
     if (!d || !p) {
       body.innerHTML = '<p class="pd-note">No save yet. Play a little (the game autosaves) and your career shows up here.</p>';
       return;
@@ -200,6 +192,47 @@ export function renderDashboard(panel: HTMLElement, opts: DashboardOpts): void {
         <small>${esc(x.got ? x.a.desc : x.progress > 0 ? x.a.desc : x.a.hint)}${x.a.coins ? ` · ${x.a.coins} coins` : ''}</small>
         <div class="pd-bar"><i style="width:${x.progress * 100}%"></i></div></div>`).join('')}</div>`;
     }
+  };
+
+  const drawLook = (body: HTMLElement) => {
+    const L = profile.look;
+    const sw = (key: keyof Look, list: number[]) => `<div class="pd-row"><span class="pd-lbl">${key === 'pants' ? 'trousers' : key}</span>${list.map((c) => `<button class="pd-sw${L[key] === c ? ' on' : ''}" data-k="${key}" data-c="${c}" style="background:${hex(c)}" aria-label="${key}"></button>`).join('')}</div>`;
+    const hairLen = L.hairStyle === 2 ? 0 : L.hairStyle === 1 || L.body === 'woman' ? 22 : 8;
+    body.innerHTML = `
+      <div class="pd-look">
+        <div class="pd-fig" aria-hidden="true">
+          <i style="top:0;left:31px;width:30px;height:${hairLen + 10}px;background:${hex(L.hair)};border-radius:14px 14px 6px 6px;${L.hairStyle === 2 ? 'opacity:0' : ''}"></i>
+          <i style="top:6px;left:33px;width:26px;height:30px;background:${hex(L.skin)};border-radius:12px"></i>
+          <i style="top:38px;left:${L.body === 'woman' ? 25 : 20}px;width:${L.body === 'woman' ? 42 : 52}px;height:56px;background:${hex(L.shirt)};border-radius:10px 10px 6px 6px"></i>
+          <i style="top:40px;left:${L.body === 'woman' ? 13 : 8}px;width:12px;height:52px;background:${hex(L.longSleeves ? L.shirt : L.skin)};border-radius:6px"></i>
+          <i style="top:40px;left:${L.body === 'woman' ? 67 : 72}px;width:12px;height:52px;background:${hex(L.longSleeves ? L.shirt : L.skin)};border-radius:6px"></i>
+          <i style="top:92px;left:27px;width:17px;height:60px;background:${hex(L.pants)};border-radius:4px"></i>
+          <i style="top:92px;left:48px;width:17px;height:60px;background:${hex(L.pants)};border-radius:4px"></i>
+          <i style="top:150px;left:23px;width:22px;height:9px;background:${hex(L.shoes)};border-radius:4px"></i>
+          <i style="top:150px;left:47px;width:22px;height:9px;background:${hex(L.shoes)};border-radius:4px"></i>
+        </div>
+        <div style="flex:1;min-width:220px">
+          <div class="pd-row"><span class="pd-lbl">body</span><button class="pd-btn${L.body === 'man' ? ' on' : ''}" data-body="man">Man</button><button class="pd-btn${L.body === 'woman' ? ' on' : ''}" data-body="woman">Woman</button></div>
+          ${sw('skin', LOOK_SKINS)}${sw('hair', LOOK_HAIRS)}
+          <div class="pd-row"><span class="pd-lbl">hair</span>${(['Short', 'Long', 'Shaved'] as const).map((n, i) => `<button class="pd-btn${L.hairStyle === i ? ' on' : ''}" data-hs="${i}">${n}</button>`).join('')}</div>
+          ${sw('shirt', LOOK_SHIRTS)}
+          <div class="pd-row"><span class="pd-lbl">sleeves</span><button class="pd-btn${!L.longSleeves ? ' on' : ''}" data-sl="0">Short</button><button class="pd-btn${L.longSleeves ? ' on' : ''}" data-sl="1">Long</button></div>
+          ${sw('pants', LOOK_PANTS)}${sw('shoes', LOOK_SHOES)}
+          <div class="pd-row"><button class="pd-btn" data-rand="1">🎲 Random</button></div>
+        </div>
+      </div>
+      <p class="pd-note">${opts.onLook ? 'Colours change right away; body type and hair style apply the next time the city loads.' : 'Applied the next time you play.'} Shop outfits still cover your shirt and trousers while you wear them.</p>`;
+    const set = (patch: Partial<Look>) => {
+      profile = { ...profile, look: validateLook({ ...profile.look, ...patch }) };
+      saveProfile(opts.storage, profile);
+      opts.onLook?.(profile.look);
+      draw();
+    };
+    body.querySelectorAll<HTMLButtonElement>('[data-k]').forEach((b) => (b.onclick = () => set({ [b.dataset.k!]: Number(b.dataset.c) } as Partial<Look>)));
+    body.querySelectorAll<HTMLButtonElement>('[data-body]').forEach((b) => (b.onclick = () => set({ body: b.dataset.body as Look['body'] })));
+    body.querySelectorAll<HTMLButtonElement>('[data-hs]').forEach((b) => (b.onclick = () => set({ hairStyle: Number(b.dataset.hs) as Look['hairStyle'] })));
+    body.querySelectorAll<HTMLButtonElement>('[data-sl]').forEach((b) => (b.onclick = () => set({ longSleeves: b.dataset.sl === '1' })));
+    body.querySelector<HTMLButtonElement>('[data-rand]')!.onclick = () => set(randomLook(Math.random));
   };
 
   const drawAccount = (body: HTMLElement) => {

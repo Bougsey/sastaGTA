@@ -3,6 +3,7 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { makeGun, type Appearance, type CharacterVisual, type CharPose } from './CharacterRig';
 import { WEAPONS, WEAPON_ORDER, type WeaponId } from '../combat/weapons/configs';
 import type { MeleeAnim } from '../combat/meleeLogic';
+import type { Look } from '../progress/lookLogic';
 
 /**
  * Optional realistic character: drop a rigged, animated glTF binary at
@@ -89,8 +90,9 @@ export function hasCharacterModel(): boolean {
   return templates.length > 0 && npcSkinned;
 }
 
-export function createPlayerVisual(): CharacterVisual | null {
-  return templates.length ? new SkinnedCharacter(null) : null;
+/** the player's skinned model, dressed per the character creator's look */
+export function createPlayerVisual(look?: Look): CharacterVisual | null {
+  return templates.length ? new SkinnedCharacter(null, look) : null;
 }
 
 export function createNpcVisual(app: Appearance): CharacterVisual | null {
@@ -149,11 +151,21 @@ class SkinnedCharacter implements CharacterVisual {
     this.pose = pose;
   }
 
-  constructor(app: Appearance | null) {
-    // the player is the first model; NPCs with long hair get a female body when there is one
-    const wantFemale = !!app && app.hairStyle === 1;
+  recolor(slot: 'skin' | 'shirt' | 'sleeve' | 'pants' | 'shoes' | 'hair' | 'eyes', color: number): void {
+    for (const m of this.slots.get(slot) ?? []) {
+      m.color.set(color);
+      if (slot === 'skin') m.color.lerp(_white, 0.35);
+    }
+  }
+
+  /** the player's own material copies, by slot name (character creator / shop outfits) */
+  private slots = new Map<string, THREE.MeshStandardMaterial[]>();
+
+  constructor(app: Appearance | null, look?: Look) {
+    // the player picks a body in the character creator; NPCs with long hair get a female body when there is one
+    const wantFemale = app ? app.hairStyle === 1 : look?.body === 'woman';
     const pool = templates.filter((x) => x.female === wantFemale);
-    const t = !app ? templates[0] : pool.length ? pool[(app.shirt + app.pants) % pool.length] : templates[(app.shirt + app.pants) % templates.length];
+    const t = !app ? (pool[0] ?? templates[0]) : pool.length ? pool[(app.shirt + app.pants) % pool.length] : templates[(app.shirt + app.pants) % templates.length];
     this.model = SkeletonClone!(t.gltf.scene);
     this.model.scale.setScalar(t.scale * (app ? app.height : 1));
     this.model.position.y = t.yOffset;
@@ -184,13 +196,20 @@ class SkinnedCharacter implements CharacterVisual {
           };
           m.material = Array.isArray(m.material) ? m.material.map(tint) : tint(m.material);
         } else {
-          // the player: dark top and jeans (as before), on their own material copies
+          // the player: own material copies per slot, coloured from the character creator
           const dress = (mat: THREE.Material) => {
-            const n = mat.name.toLowerCase();
-            if (n !== 'shirt' && n !== 'pants') return mat;
+            const slot = mat.name.toLowerCase().replace(/\.\d+$/, '');
+            if (!['shirt', 'pants', 'shoes', 'skin', 'hair'].includes(slot)) return mat;
             const c = mat.clone() as THREE.MeshStandardMaterial;
-            c.color.set(n === 'shirt' ? 0x1d2026 : 0x26406a);
+            const col = look ? { shirt: look.shirt, pants: look.pants, shoes: look.shoes, skin: look.skin, hair: look.hair }[slot]! : slot === 'shirt' ? 0x1d2026 : slot === 'pants' ? 0x26406a : -1;
+            if (col >= 0) {
+              c.color.set(col);
+              if (slot === 'skin') c.color.lerp(_white, 0.35); // the skin texture is already toned
+            }
             this.materials.push(c);
+            const l = this.slots.get(slot) ?? [];
+            l.push(c);
+            this.slots.set(slot, l);
             return c;
           };
           m.material = Array.isArray(m.material) ? m.material.map(dress) : dress(m.material);

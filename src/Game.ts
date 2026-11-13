@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { applyLookToAppearance, recolorModel } from './progress/lookApply';
+import { PLAYER_APPEARANCE } from './character/CharacterRig';
 import { Bribe } from './ai/Bribe';
 import { Thief } from './ai/Thief';
 import { Fireworks } from './fx/Fireworks';
@@ -338,6 +340,11 @@ export class Game {
           storage: safeStorage(),
           online: ctx.online,
           allowImport: false,
+          onLook: (look) => {
+            applyLookToAppearance(PLAYER_APPEARANCE, look);
+            recolorModel(ctx.player.model, look);
+            ctx.shop.reapplyOutfit();
+          },
           data: () => ({
             progress: ctx.progress.state, money: ctx.player.money, coins: ctx.player.coins, city: ctx.theme.id,
             jobs: ctx.missions.serialize().length, cheated: ctx.cheats.cheated, savedAt: this.saves.load()?.savedAt ?? null,
