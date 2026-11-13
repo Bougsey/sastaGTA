@@ -469,6 +469,7 @@ export class HUD {
     if (ctx.bribe?.prompt) prompt = ctx.bribe.prompt;
     if (ctx.cricket?.prompt) prompt = ctx.cricket.prompt;
     if (ctx.vigilante?.prompt && !prompt) prompt = ctx.vigilante.prompt;
+    if (ctx.animals?.prompt && !prompt) prompt = ctx.animals.prompt;
     if (ctx.food?.prompt && !prompt) prompt = ctx.food.prompt;
     if (ctx.rides?.prompt && (!prompt || ctx.rides.trip)) prompt = ctx.rides.prompt;
     this.prompt.innerHTML = prompt;

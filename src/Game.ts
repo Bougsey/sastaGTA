@@ -731,6 +731,7 @@ export class Game {
     ctx.properties.update(dt);
     ctx.bribe.update(dt);
     ctx.cricket.update(dt);
+    ctx.animals.interact();
     ctx.food.update(dt);
     ctx.nightlife.update(dt);
     ctx.rides.update(dt);

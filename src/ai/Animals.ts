@@ -1,4 +1,5 @@
 import { animalModel } from '../vehicles/vehicleModels';
+import { BITE_COOLDOWN, BITE_DAMAGE, BITE_REACH, LOST_DIST, PET_REACH, petMove, petName, THREAT_RADIUS } from './petLogic';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameContext } from '../core/GameContext';
@@ -155,6 +156,13 @@ function bodyDefs(kind: Species): PartDef[] {
 }
 
 export class Animals {
+  /** the adopted dog's index in `list` (-1 = none) */
+  pet = -1;
+  petLabel = '';
+  /** HUD prompt (pet a dog) */
+  prompt = '';
+  private biteCd = 0;
+  private barkCd = 0;
   readonly list: Stray[] = [];
   private bodies = {} as Record<Species, Body>;
   private material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, vertexColors: true });
@@ -433,6 +441,15 @@ export class Animals {
       if (!a.active) continue;
       a.px = a.x; a.pz = a.z; a.py = a.y; a.pyaw = a.yaw;
       const dpl = Math.hypot(a.x - pp.x, a.z - pp.z);
+      if (i === this.pet) {
+        if (a.dead) {
+          ctx.hud.toast(`${this.petLabel}... no!`, 'warn');
+          this.pet = -1;
+        } else if (a.vy === 0 && a.vx === 0 && a.vz === 0) {
+          this.updatePet(a, dpl, dt);
+          continue;
+        }
+      }
       if (dpl > 160 || (a.dead && a.timer <= 0) || (a.kind === 'rat' && night < 0.2 && dpl > 40)) {
         a.active = false;
         continue;
@@ -478,6 +495,103 @@ export class Animals {
       a.phase += dt * (a.speed > 0.05 ? 3 + a.speed * 2.2 : 0);
     }
     this.carHits();
+  }
+
+  /** F next to a dog (on foot): it's yours now. Runs before the player in the fixed step. */
+  interact(): void {
+    const ctx = this.ctx;
+    this.prompt = '';
+    if (ctx.player.mode !== 'onFoot' || ctx.interiors.inside) return;
+    const pp = ctx.player.position;
+    let best = -1, bd = PET_REACH;
+    for (let i = 0; i < this.list.length; i++) {
+      const a = this.list[i];
+      if (!a.active || a.dead || a.kind !== 'dog' || i === this.pet || a.mode === 'chase') continue;
+      const d = Math.hypot(a.x - pp.x, a.z - pp.z);
+      if (d < bd) { bd = d; best = i; }
+    }
+    if (best < 0) return;
+    this.prompt = this.pet >= 0 ? `<kbd>F</kbd> Pet the dog (${this.petLabel} gets jealous)` : '<kbd>F</kbd> Pet the dog';
+    if (!ctx.input.consume('interact')) return;
+    const a = this.list[best];
+    bark(ctx.audio, _p.set(a.x, a.y + 0.5, a.z));
+    if (this.pet >= 0) {
+      ctx.hud.toast('Good dog. (You already have one following you.)', 'info');
+      return;
+    }
+    this.pet = best;
+    this.petLabel = petName(ctx.theme.country);
+    a.leader = -1;
+    a.lounge = false;
+    a.perchY = 0;
+    ctx.hud.toast(`The dog wags its tail and follows you. Meet ${this.petLabel}!`, 'info');
+    ctx.bus.emit('stat', { id: 'dogsAdopted' });
+  }
+
+  /** the adopted dog: heel, sit, find you after a drive, go for whoever starts on you */
+  private updatePet(a: Stray, dpl: number, dt: number): void {
+    const ctx = this.ctx;
+    const pl = ctx.player;
+    const pp = pl.position;
+    this.biteCd = Math.max(0, this.biteCd - dt);
+    this.barkCd = Math.max(0, this.barkCd - dt);
+    a.lounge = false;
+    a.mode = 'wander';
+    if (pl.inVehicle || ctx.interiors.inside) {
+      a.speed = 0; // waits where it is
+      return;
+    }
+    // lost you (you drove off, or teleported): it comes running from just behind you
+    if (dpl > LOST_DIST) {
+      const back = pl.yaw + Math.PI;
+      a.x = a.px = pp.x + Math.sin(back) * 6;
+      a.z = a.pz = pp.z + Math.cos(back) * 6;
+      a.y = this.groundAt(a.x, a.z);
+      return;
+    }
+    // someone squaring up to you
+    let threat: { x: number; z: number } | null = null;
+    let ti = -1, td = THREAT_RADIUS;
+    const peds = ctx.peds.peds;
+    for (let i = 0; i < peds.length; i++) {
+      const p = peds[i];
+      if (!p.active || p.state !== 'fight' || p.role === 'soldier') continue;
+      const d = Math.hypot(p.x - pp.x, p.z - pp.z);
+      if (d < td) { td = d; ti = i; }
+    }
+    if (ti >= 0) {
+      const p = peds[ti];
+      if (p.role === 'cop') {
+        // barks at the police, but stays with you
+        if (this.barkCd <= 0) { bark(ctx.audio, _p.set(a.x, a.y + 0.5, a.z)); this.barkCd = 2.5; }
+      } else {
+        threat = { x: p.x, z: p.z };
+        if (Math.hypot(p.x - a.x, p.z - a.z) < BITE_REACH && this.biteCd <= 0) {
+          this.biteCd = BITE_COOLDOWN;
+          bark(ctx.audio, _p.set(a.x, a.y + 0.5, a.z));
+          _p.set(p.x - a.x, 0, p.z - a.z).normalize();
+          ctx.peds.damage(ti, BITE_DAMAGE, _p, false);
+        }
+      }
+    }
+    const m = petMove(pp.x - a.x, pp.z - a.z, pl.moveSpeed, threat, pp.x, pp.z);
+    a.speed = m.speed;
+    if (m.speed > 0) {
+      const dx = m.tx - a.x, dz = m.tz - a.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 0.05) {
+        const step = Math.min(d, m.speed * dt);
+        a.x += (dx / d) * step;
+        a.z += (dz / d) * step;
+        a.yaw = Math.atan2(dx, dz);
+      }
+    } else {
+      // turn to look where you're looking
+      a.yaw += Math.atan2(Math.sin(pl.yaw - a.yaw), Math.cos(pl.yaw - a.yaw)) * Math.min(1, dt * 3);
+    }
+    if (this.inside(a.x, a.z)) { a.x = a.px; a.z = a.pz; }
+    a.y = this.groundAt(a.x, a.z);
+    a.phase += dt * (a.speed > 0.05 ? 3 + a.speed * 2.2 : 0);
   }
 
   private inside(x: number, z: number): boolean {
