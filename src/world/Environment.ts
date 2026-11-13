@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FLASH_TIME, flashAt, strikeChance, thunderFor } from './stormLogic';
 import type { GameContext } from '../core/GameContext';
 import { buildingUniforms } from './materials';
 import { headlightMaterial } from '../vehicles/VehicleMesh';
@@ -207,6 +208,18 @@ export class Environment {
   }
 
   /** Visual update (per frame): lights, sky, fog, rain, material params. */
+  /** lightning (stormLogic): seconds into the current flash (-1 = none) and the pending thunder */
+  private flashT = -1;
+  private thunderIn = -1;
+  private thunderGain = 0;
+  /** debug: force a strike */
+  strike(): void {
+    this.flashT = 0;
+    const th = thunderFor(Math.random());
+    this.thunderIn = th.delay;
+    this.thunderGain = th.gain;
+  }
+
   render(dt: number, focus: THREE.Vector3): void {
     const h = this.timeOfDay;
     const ctx = this.ctx;
@@ -231,6 +244,20 @@ export class Environment {
     sample(h, 'sun', this.sun.color);
     this.sun.intensity = sample(h, 'sunI') * (1 - cloud * 0.65);
     this.hemi.intensity = sample(h, 'hemiI') * (1 - cloud * 0.25) + 0.05;
+    // thunderstorm: lightning lights everything for a moment, thunder follows
+    if (dt > 0 && !this.ctx.interiors?.inside && Math.random() < strikeChance(this.rain, dt)) this.strike();
+    if (this.flashT >= 0) {
+      const f = flashAt(this.flashT);
+      this.hemi.intensity += f * 4.5;
+      (this.skyMat.uniforms.uTop.value as THREE.Color).lerp(_a.setHex(0xc8d4ff), f * 0.7);
+      (this.skyMat.uniforms.uHorizon.value as THREE.Color).lerp(_a.setHex(0xdde4ff), f * 0.6);
+      this.flashT += dt;
+      if (this.flashT > FLASH_TIME) this.flashT = -1;
+    }
+    if (this.thunderIn >= 0) {
+      this.thunderIn -= dt;
+      if (this.thunderIn < 0) this.ctx.audio?.thunder(this.thunderGain);
+    }
     this.hemi.color.copy(this.skyMat.uniforms.uTop.value as THREE.Color).lerp(_a.setHex(0xffffff), 0.5);
     this.sun.position.copy(focus).addScaledVector(lightDir, 150);
     this.sun.target.position.copy(focus);

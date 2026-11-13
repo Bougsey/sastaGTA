@@ -344,6 +344,11 @@ export class AudioSystem {
     this.noiseBurst(pos, { gain: 1.4, dur: 1.6, type: 'lowpass', freq: 1400, sweepTo: 60, range: 300 });
     this.tone(pos, 70, 0.9, 1, 'sine', 25);
   }
+  /** thunder: a long low rumble (not positional) */
+  thunder(gain: number): void {
+    this.noiseBurst(null, { gain: 1.1 * gain, dur: 3.2, type: 'lowpass', freq: 320, sweepTo: 60 });
+    this.noiseBurst(null, { gain: 0.6 * gain, dur: 0.5, type: 'lowpass', freq: 900, sweepTo: 200 });
+  }
   /** a firework: the launch whistle, or the burst (a deep pop + crackle) */
   firework(pos: THREE.Vector3, burst: boolean): void {
     if (!burst) {
