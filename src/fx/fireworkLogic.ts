@@ -22,18 +22,18 @@ export function pickShell(r: number): ShellKind {
 
 /** [r, g, b] 0..1 sets; a shell uses one, sometimes two */
 export const PALETTE: [number, number, number][] = [
-  [1, 0.25, 0.3], [0.3, 1, 0.45], [0.35, 0.55, 1], [1, 0.85, 0.3], [1, 0.45, 1], [0.4, 1, 1], [1, 0.6, 0.2], [1, 1, 1],
+  [1, 0.08, 0.12], [0.15, 1, 0.3], [0.2, 0.4, 1], [1, 0.8, 0.1], [1, 0.25, 0.95], [0.15, 0.95, 1], [1, 0.45, 0.05], [0.9, 0.9, 1],
 ];
-export const GOLD: [number, number, number] = [1, 0.75, 0.35];
+export const GOLD: [number, number, number] = [1, 0.62, 0.15];
 
 export interface ShellSpec { stars: number; speed: number; life: number; gravity: number; drag: number; size: number }
 
 export function shellSpec(kind: ShellKind): ShellSpec {
   switch (kind) {
-    case 'peony': return { stars: 90, speed: 16, life: 1.6, gravity: 3, drag: 1.1, size: 0.75 };
-    case 'ring': return { stars: 60, speed: 18, life: 1.4, gravity: 2, drag: 1.2, size: 0.75 };
-    case 'willow': return { stars: 70, speed: 11, life: 3.2, gravity: 4, drag: 0.8, size: 0.6 };
-    case 'crackle': return { stars: 50, speed: 13, life: 1.1, gravity: 3, drag: 1.4, size: 0.55 };
+    case 'peony': return { stars: 90, speed: 16, life: 1.6, gravity: 3, drag: 1.1, size: 1.1 };
+    case 'ring': return { stars: 60, speed: 18, life: 1.4, gravity: 2, drag: 1.2, size: 1.1 };
+    case 'willow': return { stars: 70, speed: 11, life: 3.2, gravity: 4, drag: 0.8, size: 0.85 };
+    case 'crackle': return { stars: 50, speed: 13, life: 1.1, gravity: 3, drag: 1.4, size: 0.8 };
   }
 }
 
