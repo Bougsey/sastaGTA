@@ -48,7 +48,9 @@ export type StatId =
   /** longest single wanted chase, seconds */
   | 'longestChase'
   /** cops successfully bribed */
-  | 'bribes';
+  | 'bribes'
+  /** bag snatchers caught */
+  | 'thievesCaught';
 
 /** Stats that keep the best value rather than adding up. */
 export const MAX_STATS: ReadonlySet<StatId> = new Set<StatId>(['escapeStars', 'bestDrift', 'bestAir', 'fiveStarTime', 'partsLost', 'stuntJumps', 'maxWanted', 'topSpeed', 'longestChase']);
@@ -102,6 +104,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'deadeye', name: 'Deadeye', desc: 'Land 25 headshots.', hint: 'Aim a little higher.', xp: 300, coins: 80, stat: 'headshots', need: 25 },
   { id: 'speeddemon', name: 'Speed Demon', desc: 'Hit 200 km/h on the ground.', hint: 'Long straight, fast car, no brakes.', xp: 250, coins: 60, stat: 'topSpeed', need: 200 },
   { id: 'chaipaani', name: 'Chai-Paani', desc: 'Bribe 5 police officers.', hint: 'Everyone has a price. Some are cheap.', xp: 200, coins: 50, stat: 'bribes', need: 5 },
+  { id: 'vigilante', name: 'Neighbourhood Watch', desc: 'Catch 5 bag snatchers.', hint: 'Listen for someone shouting for help.', xp: 300, coins: 80, stat: 'thievesCaught', need: 5 },
   { id: 'stuntdouble', name: 'Stunt Double', desc: `Complete all ${STUNT_JUMP_COUNT} unique stunt jumps.`, hint: 'Some ramps have flags. Hit them fast, land clean.', xp: 600, coins: 150, stat: 'stuntJumps', need: STUNT_JUMP_COUNT },
 ];
 

@@ -680,6 +680,15 @@ export class HUD {
         if (r > maxR) { dx *= maxR / r; dz *= maxR / r; }
         this.blip(g, dx, dz, zoom, tb.color, 6);
       }
+      // a fleeing bag snatcher (clamped to the edge)
+      const thb = ctx.thief?.blip;
+      if (thb?.active) {
+        let dx = thb.x - p.x, dz = thb.z - p.z;
+        const maxR = (half - 10) / zoom;
+        const r = Math.hypot(dx, dz);
+        if (r > maxR) { dx *= maxR / r; dz *= maxR / r; }
+        this.blip(g, dx, dz, zoom, thb.color, 6);
+      }
       // street races: start spots + the next checkpoint (clamped to the edge)
       for (const b of ctx.races.blips) if (b.active) this.blip(g, b.x - p.x, b.z - p.z, zoom, b.color, 5);
       const rb = ctx.races.targetBlip;

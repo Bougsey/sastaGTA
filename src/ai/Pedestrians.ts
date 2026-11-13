@@ -59,6 +59,8 @@ export interface Ped {
   punchT: number;
   /** watching the player's street dance (faces them, may dance along) */
   watching: boolean;
+  /** a bag snatcher on the run (ai/Thief.ts): hitting them is no crime */
+  thief: boolean;
   punchHit: boolean;
   punchMove: number;
   app: Appearance;
@@ -134,6 +136,42 @@ export class Pedestrians {
   /** player street-dancing here (see perform()) */
   private show = { x: 0, z: 0, t: 0, watchers: 0, tips: 0, peak: 0 };
 
+  // ------------------------------------------------------------ bag snatchers (ai/Thief.ts)
+  /** a calm civilian between `minD` and `maxD` from (x, z) to play the thief, or -1 */
+  pickThief(x: number, z: number, minD: number, maxD: number): number {
+    for (let i = 0; i < this.peds.length; i++) {
+      const p = this.peds[i];
+      if (!p.active || p.role !== 'civ' || p.armed || (p.state !== 'wander' && p.state !== 'idle') || i === this.talkIndex) continue;
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d >= minD && d <= maxD) return i;
+    }
+    return -1;
+  }
+
+  /** turn ped `i` into a fleeing thief (or keep them running), away from (x, z) */
+  runThief(i: number, x: number, z: number, speed: number): void {
+    const p = this.peds[i];
+    if (!p?.active || p.state === 'dead') return;
+    p.thief = true;
+    if (p.state !== 'flee') this.flee(p, x, z, 999);
+    p.threatX = x;
+    p.threatZ = z;
+    p.timer = 999;
+    if (p.flinch <= 0 && p.vy === 0) p.speed = speed;
+  }
+
+  /** the chase is over: back to an ordinary (scared) person */
+  releaseThief(i: number, x: number, z: number): void {
+    const p = this.peds[i];
+    if (!p) return;
+    p.thief = false;
+    if (p.active && p.state !== 'dead') this.flee(p, x, z, 6);
+  }
+
+  pedAt(i: number): Ped | null {
+    return this.peds[i] ?? null;
+  }
+
   /** Called every tick while the player dances; returns how many people are watching. */
   perform(x: number, z: number): number {
     const sh = this.show;
@@ -194,7 +232,7 @@ export class Pedestrians {
       active: false, role: 'civ', state: 'wander', x: 0, z: 0, y: CURB_Y, px: 0, pz: 0, py: CURB_Y, yaw: 0, speed: 0, health: 40,
       armed: false, brave: false, block: 0, corner: 0, dir: 1, tx: 0, tz: 0, crossing: false, timer: 0, fireCd: 0,
       threatX: 0, threatZ: 0, phase: 0, deadTime: 0, vx: 0, vz: 0, vy: 0, tumble: 0, tumbleVel: 0, roll: 0, hitCd: 0, reportTimer: -1, losTimer: 0, hasLos: false,
-      fists: false, flinch: 0, punchT: 0, watching: false, punchHit: false, punchMove: 0,
+      fists: false, flinch: 0, punchT: 0, watching: false, thief: false, punchHit: false, punchMove: 0,
       app: PLAYER_APPEARANCE, visual: null, seed: (Math.random() * 0x7fffffff) | 0, postX: 0, postZ: 0, postYaw: 0, lane: 1.75,
     };
   }
@@ -659,7 +697,7 @@ export class Pedestrians {
       p.vx += dir.x * 2;
       p.vz += dir.z * 2;
       this.ctx.bus.emit('pedKilled', { position: pos, cop: p.role === 'cop', byPlayer, armed: p.armed });
-      if (byPlayer) {
+      if (byPlayer && !p.thief) {
         this.ctx.bus.emit('crime', { type: p.role !== 'civ' ? 'copKilled' : 'pedKilled', position: pos });
         // loot is dropped as a pickup (world/Pickups listens to pedKilled)
       }
@@ -669,7 +707,7 @@ export class Pedestrians {
       }
       this.ctx.audio.grunt(pos, true);
     } else {
-      if (byPlayer) this.ctx.bus.emit('crime', { type: p.role !== 'civ' ? 'copAssault' : 'pedAssault', position: pos });
+      if (byPlayer && !p.thief) this.ctx.bus.emit('crime', { type: p.role !== 'civ' ? 'copAssault' : 'pedAssault', position: pos });
       const pl = this.ctx.player.position;
       this.react(p, pl.x, pl.z);
       this.ctx.audio.grunt(pos, false);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Bribe } from './ai/Bribe';
+import { Thief } from './ai/Thief';
 import { renderDashboard } from './ui/ProfileDashboard';
 import type { GameContext } from './core/GameContext';
 import { EventBus } from './core/EventBus';
@@ -232,6 +233,7 @@ export class Game {
     ctx.cheats = new Cheats(ctx);
     ctx.sideJobs = new SideJobs(ctx, container);
     ctx.bribe = new Bribe(ctx);
+    ctx.thief = new Thief(ctx);
     ctx.food = new Food(ctx);
     ctx.worship = new Worship(ctx);
     ctx.nightlife = new Nightlife(ctx);
@@ -718,6 +720,7 @@ export class Game {
     ctx.rides.update(dt);
     ctx.cheats.update(dt);
     ctx.sideJobs.update(dt);
+    ctx.thief.update(dt);
     ctx.player.update(dt);
     ctx.combat.update(dt);
     ctx.traffic.update(dt);
@@ -817,6 +820,7 @@ export class Game {
     ctx.nightlife.render(rdt);
     ctx.rides.render(rdt);
     ctx.sideJobs.render(rdt);
+    ctx.thief.render();
     ctx.respray.render(rdt);
     ctx.police.render();
     ctx.shop.render(rdt);
@@ -872,6 +876,7 @@ export class Game {
     c.cheats.dispose();
     c.sideJobs.dispose();
     c.bribe.dispose();
+    c.thief.dispose();
     c.harbor.dispose();
     c.stuntPark.dispose();
     c.travel.dispose();

@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type { Bribe } from '../ai/Bribe';
+import type { Thief } from '../ai/Thief';
 import type { Physics } from './Physics';
 import type { EventBus } from './EventBus';
 import type { Input } from './Input';
@@ -113,6 +114,7 @@ export interface GameContext {
   /** taxi / auto / app-cab fares and deliveries (J in the right vehicle) */
   sideJobs: SideJobs;
   bribe: Bribe;
+  thief: Thief;
   harbor: HarborSystem;
   /** stunt park (west strip) + unique stunt jumps */
   stuntPark: StuntPark;
