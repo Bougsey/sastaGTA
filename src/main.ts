@@ -202,6 +202,12 @@ async function launch(useSave: boolean, trip?: { save: SaveData; how: ArrivalKin
     cta.classList.add('show');
     const go = () => {
       document.getElementById('click-to-play')!.classList.remove('show');
+      // phones: fullscreen + landscape (hides the browser bars; Android honours the lock)
+      if (touch && !document.fullscreenElement) {
+        void document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })
+          .then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
+          .catch(() => {});
+      }
       game!.start();
       if (save) void game!.ctx.ads.request('resumeSession');
     };

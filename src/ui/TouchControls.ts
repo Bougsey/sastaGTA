@@ -39,7 +39,9 @@ export class TouchControls {
 .tc-btn.on{background:rgba(62,240,200,.45);border-color:#3ef0c8}
 .tc-btn.big{width:76px;height:76px;font-size:15px}
 .tc-btn.mid{width:58px;height:58px}
-.tc-btn.sm{width:44px;height:44px;font-size:11px;border-radius:10px}`;
+.tc-btn.sm{width:44px;height:44px;font-size:11px;border-radius:10px}
+.tc-rotate{position:fixed;inset:0;z-index:50;display:none;place-items:center;background:rgba(5,8,12,.92);color:#fff;font:600 20px/1.4 system-ui,sans-serif;text-align:center;padding:24px}
+@media (orientation: portrait){.tc-rotate{display:grid}}`;
       document.head.appendChild(st);
     }
     this.root = document.createElement('div');
@@ -53,6 +55,10 @@ export class TouchControls {
     this.knob.className = 'tc-knob';
     this.base.appendChild(this.knob);
     this.root.appendChild(this.base);
+    const rot = document.createElement('div');
+    rot.className = 'tc-rotate';
+    rot.innerHTML = '<div><div style="font-size:54px">📱↻</div>Turn your phone sideways to play</div>';
+    this.root.appendChild(rot);
 
     // stick
     left.addEventListener('touchstart', (e) => {
