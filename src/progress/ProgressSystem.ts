@@ -136,6 +136,11 @@ export class ProgressSystem {
     this.stat('stashes');
   }
 
+  /** the chase ended without an escape (a bribe): no getaway XP */
+  forgetChase(): void {
+    this.peakStars = 0;
+  }
+
   private onWanted(stars: number): void {
     // reaching 0 stars while alive = a getaway (escape by hiding, or a respray).
     // peakStars is tracked every tick from the wanted state, so crimes from any source count.

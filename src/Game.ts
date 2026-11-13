@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Bribe } from './ai/Bribe';
 import { renderDashboard } from './ui/ProfileDashboard';
 import type { GameContext } from './core/GameContext';
 import { EventBus } from './core/EventBus';
@@ -230,6 +231,7 @@ export class Game {
     ctx.properties = new Properties(ctx, container);
     ctx.cheats = new Cheats(ctx);
     ctx.sideJobs = new SideJobs(ctx, container);
+    ctx.bribe = new Bribe(ctx);
     ctx.food = new Food(ctx);
     ctx.worship = new Worship(ctx);
     ctx.nightlife = new Nightlife(ctx);
@@ -710,6 +712,7 @@ export class Game {
     ctx.races.update(dt);
     // property doors consume F before the player does
     ctx.properties.update(dt);
+    ctx.bribe.update(dt);
     ctx.food.update(dt);
     ctx.nightlife.update(dt);
     ctx.rides.update(dt);
@@ -868,6 +871,7 @@ export class Game {
     c.rides.dispose();
     c.cheats.dispose();
     c.sideJobs.dispose();
+    c.bribe.dispose();
     c.harbor.dispose();
     c.stuntPark.dispose();
     c.travel.dispose();
