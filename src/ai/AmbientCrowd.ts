@@ -74,7 +74,11 @@ export class AmbientCrowd {
   /** drawn last frame (debug) */
   drawn = 0;
 
+  /** how many the preset / "People & traffic" slider allows (medium = all MAX) */
+  private cap = MAX;
+
   constructor(private ctx: GameContext) {
+    this.cap = Math.max(60, Math.min(MAX, Math.round(MAX * (ctx.quality?.pedCount ?? 32) / 32)));
     this.pool = ctx.theme.people === 'us' ? 'india-west' : ctx.theme.people;
     const india = ctx.city.india;
     const props = streetPropLayout(ctx.layout);
@@ -237,13 +241,13 @@ export class AmbientCrowd {
     const filled = new Set<number>();
     for (const m of this.members) if (m.hot >= 0) filled.add(m.hot);
     // fill the nearest unfilled hotspots in range
-    for (let i = 0; i < this.hotspots.length && this.members.length < MAX; i++) {
+    for (let i = 0; i < this.hotspots.length && this.members.length < this.cap; i++) {
       if (filled.has(i) || this.scared[i] > 0) continue;
       const h = this.hotspots[i];
       if ((h.x - pp.x) ** 2 + (h.z - pp.z) ** 2 > (VIEW - 10) ** 2) continue;
       const slots = this.slots(i);
       const n = h.kind === 'cop' ? 1 : Math.min(slots.length, Math.round(h.n * scale));
-      for (let k = 0; k < n && this.members.length < MAX; k++) {
+      for (let k = 0; k < n && this.members.length < this.cap; k++) {
         const s = slots[k];
         const look = (i * 7 + k) % this.looks.length;
         this.members.push({ hot: i, slot: s, x: s.x, z: s.z, y: this.groundAt(s.x, s.z), yaw: s.yaw, phase: (i * 13 + k * 3.7) % 6.28, flee: 0, fx: 0, fz: 0, dodge: 0, dx: 0, dz: 0, legScale: this.looks[look].leg, look, cop: h.kind === 'cop', ttl: -1, vx: 0, vz: 0, dance: false, shirt: -1, pants: -1 });
@@ -256,7 +260,7 @@ export class AmbientCrowd {
    * at (vx, vz), dances, wears given colours. Returns false when the crowd is full.
    */
   spawnTransient(x: number, z: number, yaw: number, o: { ttl: number; act?: CrowdSlot['act']; vx?: number; vz?: number; dance?: boolean; shirt?: number; pants?: number }): boolean {
-    if (this.members.length >= MAX) return false;
+    if (this.members.length >= this.cap) return false;
     const look = Math.floor(Math.random() * this.looks.length);
     this.members.push({
       hot: -1, slot: { x, z, yaw, act: o.act ?? 0 }, x, z, y: this.groundAt(x, z), yaw, phase: Math.random() * 6.28, flee: 0, fx: 0, fz: 0, dodge: 0, dx: 0, dz: 0,
