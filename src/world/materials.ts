@@ -136,7 +136,15 @@ export function makeBuildingMaterial(opts: BuildingMaterialOpts): THREE.MeshStan
               diffuseColor.rgb = mix(diffuseColor.rgb, sign, band * 0.85);
               bShop = door * open;
             }` : ''}
-          }` : 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.07, 0.1) + 0.05 * h, bWin);'}
+          }` : `{
+            // curtain-wall glass: tinted (blue-green / bronze / grey per building block), each pane a
+            // touch different, thin mullions; slightly metallic so sky reflections take the tint
+            float tb = bHash(floor(vBWorld.xz * 0.02) + 9.0);
+            vec3 tint = tb < 0.5 ? vec3(0.13, 0.22, 0.27) : tb < 0.8 ? vec3(0.2, 0.17, 0.12) : vec3(0.16, 0.17, 0.19);
+            vec3 pane = tint * (0.8 + 0.4 * h);
+            float mull = step(abs(f.x - 0.5), 0.015);
+            diffuseColor.rgb = mix(diffuseColor.rgb, mix(pane, diffuseColor.rgb * 0.6, mull), bWin);
+          }`}
           // subtle vertical grime gradient near the ground
           diffuseColor.rgb *= mix(0.8, 1.0, clamp(vBWorld.y / 6.0, 0.0, 1.0));
         }`,
@@ -144,8 +152,13 @@ export function makeBuildingMaterial(opts: BuildingMaterialOpts): THREE.MeshStan
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor, 0.08, bWin);
+        roughnessFactor = mix(roughnessFactor, ${opts.detail === 'india' ? '0.08' : '0.12'}, bWin);
         roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.5, uWet * (1.0 - bWin));`,
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+        ${opts.detail === 'india' ? '' : 'metalnessFactor = mix(metalnessFactor, 0.6, bWin);'}`,
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -158,7 +171,7 @@ export function makeBuildingMaterial(opts: BuildingMaterialOpts): THREE.MeshStan
         }`,
       );
   };
-  mat.customProgramCacheKey = () => `bld-${opts.winW}-${opts.winH}-${opts.litChance}-${opts.minY}-${opts.wall ? opts.wall.metres : 0}-${opts.detail ?? ''}-${opts.shopFront ? 1 : 0}`;
+  mat.customProgramCacheKey = () => `bld2-${opts.winW}-${opts.winH}-${opts.litChance}-${opts.minY}-${opts.wall ? opts.wall.metres : 0}-${opts.detail ?? ''}-${opts.shopFront ? 1 : 0}`;
   return mat;
 }
 
