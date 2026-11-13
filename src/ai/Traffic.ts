@@ -144,6 +144,14 @@ export class Traffic {
     this.cars.push(v);
   }
 
+  /** Set how hard an AI car drives (cruise m/s; panic seconds of reckless driving). */
+  setDrive(v: Vehicle, cruise: number, panic: number): void {
+    if (v.driver !== 'traffic' || !v.ai) return;
+    const a = this.ai(v);
+    a.cruise = cruise;
+    a.panic = panic;
+  }
+
   /** Player is stealing this car: AI off, it stops; the driver is pulled out by Player (Pedestrians.spawnJacked). */
   seize(v: Vehicle): void {
     const i = this.cars.indexOf(v);

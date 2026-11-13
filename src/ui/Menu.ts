@@ -31,6 +31,7 @@ const CONTROLS: [string, string][] = [
   ['Street dance (crowds tip)', 'B'],
   ['Bribe a cop (1-2 stars, stand next to one)', 'F'],
   ['Bat in a street cricket match (India: stand at the stumps)', 'F'],
+  ['Vigilante (in a police car)', 'J'],
   ['Move / Drive', 'W A S D  ·  Left stick'],
   ['Look', 'Mouse  ·  Right stick'],
   ['Sprint / Nitro (in a car)', 'Shift  ·  A'],

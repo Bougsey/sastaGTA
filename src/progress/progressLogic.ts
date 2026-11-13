@@ -52,10 +52,12 @@ export type StatId =
   /** bag snatchers caught */
   | 'thievesCaught'
   /** most runs in one over of gully cricket */
-  | 'bestOver';
+  | 'bestOver'
+  /** highest vigilante level completed */
+  | 'vigilante';
 
 /** Stats that keep the best value rather than adding up. */
-export const MAX_STATS: ReadonlySet<StatId> = new Set<StatId>(['escapeStars', 'bestDrift', 'bestAir', 'fiveStarTime', 'partsLost', 'stuntJumps', 'maxWanted', 'topSpeed', 'longestChase', 'bestOver']);
+export const MAX_STATS: ReadonlySet<StatId> = new Set<StatId>(['escapeStars', 'bestDrift', 'bestAir', 'fiveStarTime', 'partsLost', 'stuntJumps', 'maxWanted', 'topSpeed', 'longestChase', 'bestOver', 'vigilante']);
 
 export interface ProgressState {
   xp: number;
@@ -108,6 +110,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'chaipaani', name: 'Chai-Paani', desc: 'Bribe 5 police officers.', hint: 'Everyone has a price. Some are cheap.', xp: 200, coins: 50, stat: 'bribes', need: 5 },
   { id: 'vigilante', name: 'Neighbourhood Watch', desc: 'Catch 5 bag snatchers.', hint: 'Listen for someone shouting for help.', xp: 300, coins: 80, stat: 'thievesCaught', need: 5 },
   { id: 'gullylegend', name: 'Gully Legend', desc: 'Score 24 runs in one over of street cricket.', hint: 'The kids on the side street need a batter.', xp: 300, coins: 80, stat: 'bestOver', need: 24 },
+  { id: 'longarm', name: 'Long Arm of the Law', desc: 'Reach vigilante level 6.', hint: 'Police cars come with a radio. Press J.', xp: 400, coins: 100, stat: 'vigilante', need: 6 },
   { id: 'stuntdouble', name: 'Stunt Double', desc: `Complete all ${STUNT_JUMP_COUNT} unique stunt jumps.`, hint: 'Some ramps have flags. Hit them fast, land clean.', xp: 600, coins: 150, stat: 'stuntJumps', need: STUNT_JUMP_COUNT },
 ];
 

@@ -4,6 +4,7 @@ import { Thief } from './ai/Thief';
 import { Fireworks } from './fx/Fireworks';
 import { GullyCricket } from './world/GullyCricket';
 import { NewsFlash } from './news/NewsFlash';
+import { Vigilante } from './missions/Vigilante';
 import { renderDashboard } from './ui/ProfileDashboard';
 import type { GameContext } from './core/GameContext';
 import { EventBus } from './core/EventBus';
@@ -240,6 +241,7 @@ export class Game {
     ctx.fireworks = new Fireworks(ctx);
     ctx.cricket = new GullyCricket(ctx, container);
     ctx.news = new NewsFlash(ctx, container);
+    ctx.vigilante = new Vigilante(ctx);
     ctx.food = new Food(ctx);
     ctx.worship = new Worship(ctx);
     ctx.nightlife = new Nightlife(ctx);
@@ -726,6 +728,7 @@ export class Game {
     ctx.nightlife.update(dt);
     ctx.rides.update(dt);
     ctx.cheats.update(dt);
+    ctx.vigilante.update(dt);
     ctx.sideJobs.update(dt);
     ctx.thief.update(dt);
     ctx.news.update(dt);
@@ -890,6 +893,7 @@ export class Game {
     c.fireworks.dispose();
     c.cricket.dispose();
     c.news.dispose();
+    c.vigilante.dispose();
     c.harbor.dispose();
     c.stuntPark.dispose();
     c.travel.dispose();
