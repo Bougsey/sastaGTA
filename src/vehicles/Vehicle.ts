@@ -6,7 +6,7 @@ import type { VehicleConfig } from './configs';
 import { buildVehicleMesh, dentBody, disposeVehicleMesh, resetBody, type VehicleMeshParts } from './VehicleMesh';
 import { BURN_TIME, enginePowerFactor, escYawRate, impactDamage, PLAYER_CAR_DAMAGE_SCALE, SMOKE_THRESHOLD, VEHICLE_MAX_HEALTH } from './damage';
 import { createParts, hitParts, partHealth, partsLost, PARTS, PART_IDS, type PartId, type PartsState } from './parts';
-import { heliBlend, heliStep, heliTargetVelocity, landingVy, touchedDown, type HeliState } from './heliLogic';
+import { heliBlend, heliStep, heliTargetVelocity, landingVy, touchedDown, type HeliState, liftFactor, ROTOR_LIFT, rotorStep } from './heliLogic';
 import { boatStep, buoyancyVy, inSea, waveHeight, WATER_Y, type BoatState } from '../world/harborLogic';
 import { BRAKE_FRONT, BRAKE_REAR, handbrakeRecovery, HANDBRAKE_RECOVERY, rearGripBias, slideDamping } from './gripLogic';
 import { bodyStep, createBodyMotion, ROAD_CAR, SPORTS_CAR, TALL_VAN, type Suspension } from './bodyMotion';
@@ -103,6 +103,7 @@ export class Vehicle {
   private wasAfloat = false;
   private wakeTimer = 0;
   private rotorPhase = 0;
+  private spinHinted = false;
   /** aeroplanes */
   readonly planeState = createPlaneState();
   private planeExpect = 0;
@@ -119,6 +120,11 @@ export class Vehicle {
   lastDamageByPlayer = false;
   /** seconds since the player last drove this (despawn protection) */
   lastPlayerUse = -Infinity;
+  /** health of whoever's in the driver's seat (combat/windowLogic), and a dead one still in it */
+  occupantHp = 60;
+  deadDriver = false;
+  /** shot-out glass (shards shown once per pane) */
+  glassBroken = 0;
   /** traffic/police AI scratch data */
   ai: unknown = null;
   readonly prevPos = new THREE.Vector3();
@@ -346,9 +352,15 @@ export class Vehicle {
     // an empty helicopter that's auto-landing keeps its rotor turning until it's down
     const powered = !this.exploded && this.health > 0 && (this.driver !== 'none' || this.autoLand);
     if (this.autoLand && touchedDown(this.agl) && Math.abs(lv.y) < 2) this.autoLand = false;
-    this.rotor = THREE.MathUtils.clamp(this.rotor + (powered ? 0.6 : -0.22) * dt, 0, 1);
+    this.rotor = rotorStep(this.rotor, powered, dt);
     this.rotorPhase += this.rotor * dt * 32;
-    if (powered && this.rotor > 0.8) {
+    if (powered && this.driver === 'player' && this.rotor < ROTOR_LIFT) {
+      if (!this.spinHinted) {
+        this.spinHinted = true;
+        this.ctx.hud.toast('Rotor spinning up… lift-off in a few seconds', 'info');
+      }
+    } else if (!powered) this.spinHinted = false;
+    if (powered && this.rotor > ROTOR_LIFT) {
       this.body.setGravityScale(0, true);
       heliStep(this.heliState, c, dt, h, this.speed);
       heliTargetVelocity(this.heliState.yaw, c, h, _v);
@@ -359,6 +371,8 @@ export class Vehicle {
       if (power < 1) _v.y = Math.min(_v.y, (power - 1) * 4);
       // landing assist: a cushioned descent near the ground; auto-land comes straight down
       if (this.autoLand && this.driver === 'none') _v.x = _v.z = 0;
+      // just off the ground the rotor is still winding up: a gentle climb
+      if (_v.y > 0) _v.y *= 0.3 + 0.7 * liftFactor(this.rotor);
       _v.y = landingVy(_v.y, this.agl, this.autoLand);
       const kh = heliBlend(h.response, dt), kv = heliBlend(3, dt);
       this.body.setLinvel({ x: lv.x + (_v.x - lv.x) * kh, y: lv.y + (_v.y - lv.y) * kv, z: lv.z + (_v.z - lv.z) * kh }, true);
@@ -751,6 +765,12 @@ export class Vehicle {
       // (only a sideways / head-on hit: the suspension soaks up landing on the wheels)
       const dvH = Math.hypot(lv.x - this.prevVel.x, lv.z - this.prevVel.z);
       if (this.cfg.bike && dvH > 10 && this.driver === 'player') this.ctx.player.throwFromBike(this, dv);
+      // an AI rider rammed (or riding into something) goes flying off, and the bike goes down
+      else if (this.cfg.bike && dvH > 5 && this.driver === 'traffic') {
+        this.ctx.traffic.seize(this);
+        this.ctx.peds.spawnThrownRider(this, lv.x, lv.z, dvH);
+        this.crashBike();
+      }
     }
 
     // land vehicles that end up in the sea flood and sink

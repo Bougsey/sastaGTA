@@ -220,6 +220,13 @@ export class Effects {
     }
   }
 
+  /** A window shattering: little pale-blue glints spraying out and dropping. */
+  glass(p: THREE.Vector3, dir: THREE.Vector3): void {
+    for (let k = 0; k < 22; k++) {
+      this.glow.emit(p.x, p.y, p.z, dir.x * 2.5 + (r() - 0.5) * 4, 1 + r() * 2.5, dir.z * 2.5 + (r() - 0.5) * 4, 0.75, 0.9, 1, 0.035 + r() * 0.04, 0.5 + r() * 0.5, 0, 12, 0.3, 1);
+    }
+  }
+
   /** Bullet impact on a surface */
   impact(p: THREE.Vector3, normal: THREE.Vector3): void {
     for (let k = 0; k < 5; k++) {

@@ -361,6 +361,13 @@ export class AudioSystem {
     if (strength > 0.6) this.noiseBurst(pos, { gain: 0.5 * strength, dur: 0.5, type: 'lowpass', freq: 400, sweepTo: 120, range: 80 });
   }
 
+  /** A car window shattering: a bright crunch and a tinkle of falling glass. */
+  glass(pos: THREE.Vector3): void {
+    this.noiseBurst(pos, { gain: 0.35, dur: 0.18, type: 'highpass', freq: 3500, range: 50 });
+    this.tone(pos, 3200 + Math.random() * 900, 0.15, 0.06, 'sine', 2600);
+    this.tone(pos, 4400 + Math.random() * 900, 0.2, 0.05, 'sine', 3800);
+  }
+
   door(pos: THREE.Vector3): void {
     this.tone(pos, 220, 0.08, 0.25, 'square', 120);
     this.noiseBurst(pos, { gain: 0.15, dur: 0.1, type: 'lowpass', freq: 900 });

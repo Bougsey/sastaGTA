@@ -12,6 +12,8 @@ import { copLook, generateAppearance, type PeoplePool } from '../character/appea
 import { EXTRA_KINDS, EXTRA_PART, type ExtraKind } from '../character/extraKinds';
 import { extraGeometry } from '../character/extras';
 import { peakFactor, pedLane } from './indiaTraffic';
+import { DRAG_OUT_DELAY, DRAG_SPEED, dragStep, type JackReaction } from './jackLogic';
+import type { Vehicle } from '../vehicles/Vehicle';
 
 type PedState = 'wander' | 'idle' | 'flee' | 'fight' | 'dead';
 const CURB_Y = 0.18;
@@ -291,6 +293,106 @@ export class Pedestrians {
     let n = 0;
     for (const p of this.peds) if (p.active && p.role === 'soldier' && p.state !== 'dead') n++;
     return n;
+  }
+
+  private dragT = 0;
+  private dragNear = false;
+  private dragBy: Ped | null = null;
+
+  /** Driver's door of a car (outside, on its +X side) into `out`. */
+  private driverDoor(v: Vehicle, out: THREE.Vector3): THREE.Vector3 {
+    return out.set(v.cfg.halfExtents[0] + 0.6, 0, v.cfg.body.cabinOffsetZ + 0.2).applyQuaternion(v.currQuat).add(v.currPos);
+  }
+
+  /**
+   * Hostile ped near the player's stopped car: walk to the driver's door; at the door, count
+   * toward dragging the player out. Returns true if it handled the ped's movement.
+   */
+  private approachCar(p: Ped, dt: number): boolean {
+    const v = this.ctx.player.vehicle;
+    if (!v || v.cfg.heli || v.cfg.boat || v.cfg.plane || Math.abs(v.speed) >= DRAG_SPEED) return false;
+    this.driverDoor(v, _v);
+    _v.y = 0;
+    const d = Math.hypot(_v.x - p.x, _v.z - p.z);
+    if (d > 24) return false;
+    if (d > 0.5) {
+      p.speed = d > 4 ? 5 : 2.2;
+      this.moveToward(p, _v.x, _v.z, p.speed, dt);
+      this.pushOut(p);
+    } else p.speed = 0;
+    if (d < 1.2) {
+      p.yaw = Math.atan2(v.currPos.x - p.x, v.currPos.z - p.z);
+      this.dragNear = true;
+      this.dragBy = p;
+    }
+    return true;
+  }
+
+  /**
+   * Carjacked: the driver is yanked out of the seat of `v` (thrown out of the door onto the
+   * ground), then runs, or gets up and fights (fists, or a pistol: jackLogic.jackReaction).
+   */
+  spawnJacked(v: Vehicle, reaction: JackReaction, killDir?: THREE.Vector3): void {
+    const i = this.spawnCivilian(this.nearestBlock(v.currPos.x, v.currPos.z), 0);
+    if (i < 0) return;
+    const p = this.peds[i];
+    // out direction: the car's +X side (the driver's door)
+    _v2.set(1, 0, 0).applyQuaternion(v.currQuat).setY(0).normalize();
+    _v.set(v.cfg.halfExtents[0] * 0.3, 0, v.cfg.body.cabinOffsetZ).applyQuaternion(v.currQuat).add(v.currPos);
+    p.x = p.px = _v.x;
+    p.z = p.pz = _v.z;
+    p.y = p.py = Math.max(0.2, v.currPos.y - 0.1);
+    p.vx = _v2.x * 3.4;
+    p.vz = _v2.z * 3.4;
+    p.vy = 2.2;
+    p.roll = 1.2;
+    p.hitCd = 1.5;
+    p.flinch = 1.3;
+    p.yaw = Math.atan2(-_v2.x, -_v2.z);
+    p.armed = false;
+    if (killDir) {
+      // already dead (shot through the window): the body slumps out
+      p.vx *= 0.4;
+      p.vz *= 0.4;
+      p.vy = 0.6;
+      this.damage(i, 999, killDir, false);
+      return;
+    }
+    const pl = this.ctx.player.position;
+    if (reaction === 'flee') this.flee(p, pl.x, pl.z, 8);
+    else {
+      p.fists = reaction === 'fight';
+      p.armed = reaction === 'gun';
+      p.brave = true;
+      p.state = 'fight';
+      p.timer = 30;
+      p.fireCd = 1.8;
+    }
+  }
+
+  /**
+   * A rider knocked off their bike: launched with the bike's new momentum plus the hit,
+   * cartwheeling, landing hard (a big hit kills); survivors get up and run off.
+   */
+  spawnThrownRider(v: Vehicle, vx: number, vz: number, dv: number): void {
+    const i = this.spawnCivilian(this.nearestBlock(v.currPos.x, v.currPos.z), 0);
+    if (i < 0) return;
+    const p = this.peds[i];
+    const dvx = vx - v.prevVel.x, dvz = vz - v.prevVel.z;
+    p.x = p.px = v.currPos.x;
+    p.z = p.pz = v.currPos.z;
+    p.y = p.py = v.currPos.y + 0.5;
+    // keeps the bike's old momentum (over the bars) plus the shove from the hit
+    p.vx = v.prevVel.x * 0.7 + dvx * 0.6;
+    p.vz = v.prevVel.z * 0.7 + dvz * 0.6;
+    p.vy = Math.min(9, 2.5 + dv * 0.25);
+    p.tumbleVel = (Math.random() < 0.5 ? -1 : 1) * Math.min(12, 4 + dv * 0.4);
+    p.roll = (Math.random() - 0.5) * 2;
+    p.hitCd = 1.2;
+    p.armed = false;
+    _v.set(p.vx, 0, p.vz).normalize();
+    this.damage(i, dv * 4.5, _v, false);
+    if (p.state !== 'dead') this.flee(p, v.currPos.x, v.currPos.z, 6);
   }
 
   /** Carjacked driver: pops out at the door and runs. */
@@ -582,6 +684,20 @@ export class Pedestrians {
     const budget = policeBudget(wanted);
     this.copsSeePlayer = false;
 
+    // someone (a cop while you're wanted, or the driver you robbed) at your door while you're
+    // stopped: after a moment they drag you out
+    const pv = ctx.player.vehicle;
+    if (pv && ctx.player.mode === 'driving' && !pv.cfg.heli && !pv.cfg.boat && !pv.cfg.plane) {
+      this.dragT = dragStep(this.dragT, pv.speed, this.dragNear ? 0 : 99, dt);
+      if (this.dragT >= DRAG_OUT_DELAY && this.dragBy) {
+        this.dragT = 0;
+        ctx.player.dragOut(this.dragBy.x, this.dragBy.z);
+        ctx.hud.toast(this.dragBy.role === 'cop' ? 'Dragged out of the car by the cops!' : 'Pulled out of the car!', 'warn');
+      }
+    } else this.dragT = 0;
+    this.dragNear = false;
+    this.dragBy = null;
+
     // Population management
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
@@ -855,6 +971,20 @@ export class Pedestrians {
     let ax = p.x - p.threatX, az = p.z - p.threatZ;
     const len = Math.hypot(ax, az) || 1;
     ax /= len; az /= len;
+    // out in the road: head for the nearest pavement first (people run for the kerb, not
+    // down the middle of the traffic lane)
+    if (this.groundAt(p.x, p.z) === 0) {
+      const b = this.ctx.layout.blocks[this.nearestBlock(p.x, p.z)];
+      const cx = Math.max(b.minX + 0.6, Math.min(b.maxX - 0.6, p.x)) - p.x;
+      const cz = Math.max(b.minZ + 0.6, Math.min(b.maxZ - 0.6, p.z)) - p.z;
+      const cl = Math.hypot(cx, cz);
+      if (cl > 0.05) {
+        ax = ax * 0.35 + (cx / cl) * 0.65;
+        az = az * 0.35 + (cz / cl) * 0.65;
+        const n = Math.hypot(ax, az) || 1;
+        ax /= n; az /= n;
+      }
+    }
     // steer around buildings by trying rotated directions
     const L = this.ctx.layout;
     const look = 1.2;
@@ -904,6 +1034,8 @@ export class Pedestrians {
       p.hasLos = hit < 0 && dist < 70;
     }
     if (p.role !== 'civ' && p.hasLos && dpl < 50) this.copsSeePlayer = true;
+    // cops close in on a stopped car to pull you out (instead of shooting it up)
+    if (p.role === 'cop' && pl.inVehicle && dpl < 24 && this.approachCar(p, dt)) return;
     const pp = pl.position;
     const target = Math.atan2(pp.x - p.x, pp.z - p.z);
     const range = p.role === 'soldier' ? 26 : p.role === 'cop' ? 18 : 12;
@@ -955,6 +1087,7 @@ export class Pedestrians {
       return;
     }
     if (pl.inVehicle) {
+      if (p.flinch <= 0 && this.approachCar(p, dt)) return;
       p.speed = 0;
       p.yaw += dy * Math.min(1, dt * 6);
       return;

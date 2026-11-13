@@ -120,6 +120,14 @@ export class Traffic {
     return v;
   }
 
+  /** Player is stealing this car: AI off, it stops; the driver is pulled out by Player (Pedestrians.spawnJacked). */
+  seize(v: Vehicle): void {
+    const i = this.cars.indexOf(v);
+    if (i >= 0) this.cars.splice(i, 1);
+    v.driver = 'none';
+    v.ai = null;
+  }
+
   /** Player is stealing this car: the driver jumps out and runs. */
   ejectDriver(v: Vehicle): void {
     const i = this.cars.indexOf(v);

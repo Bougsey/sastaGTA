@@ -11,6 +11,9 @@ export type Slot = WeaponId | MeleeId;
 export const SLOT_ORDER: Slot[] = ['fists', 'pistol', 'rifle', 'shotgun', 'smg', 'knife'];
 export const isMelee = (s: Slot): s is MeleeId => (MELEE_ORDER as string[]).includes(s);
 
+import { cabinZone, occupantDamage } from './windowLogic';
+const _cabin = new THREE.Vector3();
+const _cq = new THREE.Quaternion();
 const _o = new THREE.Vector3();
 const _d = new THREE.Vector3();
 const _p = new THREE.Vector3();
@@ -327,6 +330,40 @@ export class Combat {
     return r;
   }
 
+  /** A bullet into a car's cabin: glass shatters and whoever's in the seat can be hit (windowLogic). */
+  private hitCabin(v: Vehicle, point: THREE.Vector3, dir: THREE.Vector3, dmg: number, byPlayer: boolean): void {
+    const ctx = this.ctx;
+    if (v.exploded || v.cfg.heli || v.cfg.boat || v.cfg.plane || v.cfg.tank) return;
+    _cabin.copy(point).sub(v.currPos).applyQuaternion(_cq.copy(v.currQuat).invert());
+    const b = v.cfg.body;
+    const open = !!v.cfg.bike || b.style === 'auto' || b.style === 'scooter';
+    const zone = cabinZone({ halfExtents: v.cfg.halfExtents, cabinLength: b.cabinLength, cabinOffsetZ: b.cabinOffsetZ, open }, _cabin.x, _cabin.y, _cabin.z);
+    if (zone === 'body') return;
+    if (zone === 'window' && v.glassBroken < 4) {
+      v.glassBroken++;
+      ctx.effects.glass(point, dir);
+      ctx.audio.glass(point);
+    }
+    // only someone actually in the seat: an AI driver (the player's own seat is handled by player damage)
+    if (v.driver !== 'traffic' || v.deadDriver) return;
+    v.occupantHp = occupantDamage(v.occupantHp, dmg, zone);
+    ctx.effects.blood(point, dir);
+    if (v.occupantHp > 0) return;
+    // the driver is dead: AI off, the car rolls to a stop; the body comes out with the door
+    ctx.traffic.seize(v);
+    v.deadDriver = true;
+    v.controls.throttle = 0;
+    v.controls.steer = (Math.random() - 0.5) * 0.4;
+    v.controls.brake = 0;
+    ctx.audio.horn(v.currPos);
+    if (open) {
+      // a rider falls off
+      ctx.peds.spawnJacked(v, 'flee', dir);
+      v.deadDriver = false;
+    }
+    if (byPlayer) ctx.bus.emit('crime', { type: 'pedKilled', position: v.currPos });
+  }
+
   applyHit(hit: HitResult, cfg: WeaponConfig, byPlayer: boolean, dir: THREE.Vector3): void {
     const ctx = this.ctx;
     const dmg = hitDamage(cfg, hit.dist, !!hit.headshot);
@@ -353,8 +390,9 @@ export class Combat {
       ctx.effects.impact(hit.point, _n);
       ctx.effects.sparks(hit.point, 5);
       ctx.audio.ricochet(hit.point, true);
+      this.hitCabin(hit.vehicle, hit.point, dir, dmg, byPlayer);
       // Shooting at cars: the driver panics
-      if (byPlayer) ctx.traffic.onVehicleShot(hit.vehicle);
+      if (byPlayer && hit.vehicle.driver === 'traffic') ctx.traffic.onVehicleShot(hit.vehicle);
       ctx.bus.emit('hit', { point: hit.point, target: 'vehicle', damage: dmg, byPlayer });
     } else if (hit.kind === 'world') {
       _n.copy(dir).negate();

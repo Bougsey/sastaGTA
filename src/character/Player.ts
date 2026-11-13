@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { soberStep } from '../world/nightlifeLogic';
+import { JACK_YANK_AT, jackReaction } from '../ai/jackLogic';
 import { hungerStep, regenFactor, REFRESH_SPEED, starveDamage } from '../world/foodLogic';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { GameContext } from '../core/GameContext';
@@ -103,6 +104,8 @@ export class Player {
   /** seconds left knocked down after a hard landing (slow, no jumping) */
   private stagger = 0;
   private thrownFrom: Vehicle | null = null;
+  /** carjacking in progress: the owner is still in the seat until the door opens */
+  private jackPending: Vehicle | null = null;
   private thrownAt = -99;
   private leftVehicle: Vehicle | null = null;
   private leftAt = -99;
@@ -494,9 +497,12 @@ export class Player {
   // ------------------------------------------------------------------ vehicles
   private beginEnter(v: Vehicle): void {
     const ctx = this.ctx;
-    // Carjack: pull the driver out
+    // Carjack: pull the driver out (or a dead one's body)
+    if (v.deadDriver) this.jackPending = v;
     if (v.driver === 'traffic') {
-      ctx.traffic.ejectDriver(v);
+      // the owner is dragged out once you've got the door open (updateEntering)
+      ctx.traffic.seize(v);
+      this.jackPending = v;
       ctx.bus.emit('crime', { type: 'carjack', position: v.position });
     } else if (v.driver === 'racer') {
       // pulling a street racer out of their car (they drop out of the race)
@@ -538,12 +544,30 @@ export class Player {
   private updateEntering(): void {
     const v = this.vehicle;
     if (!v || !v.drivable) {
+      if (this.jackPending) {
+        this.ctx.peds.spawnJacked(this.jackPending, 'flee');
+        this.jackPending = null;
+      }
       this.state = transition(this.state, { type: 'vehicleDestroyed' });
       return;
     }
     // Walk to the door during the first half, then slide in
-    this.doorPoint(v, _v);
     const p = this.state.progress;
+    if (this.jackPending === v && p >= JACK_YANK_AT && v.deadDriver) {
+      // a driver shot dead in the seat: drag the body out
+      this.jackPending = null;
+      v.deadDriver = false;
+      this.ctx.peds.spawnJacked(v, 'flee', _v2.set(1, 0, 0).applyQuaternion(v.currQuat));
+    } else if (this.jackPending === v && p >= JACK_YANK_AT) {
+      // yank the owner out of the seat: they hit the road, then run or fight
+      this.jackPending = null;
+      const gunOut = !this.ctx.combat.melee;
+      const r = jackReaction(Math.random(), Math.random(), Math.random() < 0.3, gunOut, this.ctx.theme.people === 'us');
+      this.ctx.peds.spawnJacked(v, r);
+      this.ctx.audio.grunt(v.currPos, false);
+      this.ctx.cameraRig.shake(0.12);
+    }
+    this.doorPoint(v, _v);
     const k = Math.min(1, p * 2);
     this.currPos.lerpVectors(this.enterFrom, _v, k);
     if (p > 0.5) this.currPos.lerp(v.currPos, (p - 0.5) * 2 * 0.6);
@@ -764,6 +788,34 @@ export class Player {
     ctx.audio.grunt(this.currPos, false);
     ctx.cameraRig.shake(0.5);
     this.damage(Math.min(45, 5 + impact * 2.2));
+  }
+
+  /** Dragged out of the driver's seat (a cop, or the driver you robbed): thrown onto the road. */
+  dragOut(fromX: number, fromZ: number): void {
+    const v = this.vehicle;
+    if (!v || this.state.mode !== 'driving') return;
+    const ctx = this.ctx;
+    this.doorPoint(v, _v, 1);
+    this.state = transition(this.state, { type: 'thrown' });
+    this.thrownFrom = v;
+    this.thrownAt = ctx.time;
+    v.driver = 'none';
+    v.controls.throttle = 0;
+    v.controls.steer = 0;
+    this.vehicle = null;
+    this.teleport(_v.x, _v.z, _v.y + 0.3);
+    // flung away from the car, past whoever grabbed you
+    _v2.set(_v.x - v.currPos.x, 0, _v.z - v.currPos.z).normalize();
+    void fromX; void fromZ;
+    this.push.copy(_v2).multiplyScalar(3.5);
+    this.velY = 3;
+    this.grounded = false;
+    this.tumble = 0;
+    this.tumbleRate = 4;
+    ctx.cameraRig.setMode('foot');
+    ctx.audio.grunt(this.currPos, false);
+    ctx.cameraRig.shake(0.35);
+    this.damage(6);
   }
 
   private exitImmediately(v: Vehicle): void {

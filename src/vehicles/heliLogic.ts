@@ -103,3 +103,18 @@ export function landingVy(wantVy: number, agl: number, autoLand: boolean): numbe
 export function touchedDown(agl: number): boolean {
   return agl < 0.4;
 }
+
+// ------------------------------------------------------------------ rotor spin-up
+/** rotor spin-up per second (0..1): lift-off speed (ROTOR_LIFT) after ~4 s, full a second later */
+export const ROTOR_SPINUP = 0.2;
+export const ROTOR_SPINDOWN = 0.22;
+export const ROTOR_LIFT = 0.8;
+
+export function rotorStep(rotor: number, powered: boolean, dt: number): number {
+  return Math.min(1, Math.max(0, rotor + (powered ? ROTOR_SPINUP : -ROTOR_SPINDOWN) * dt));
+}
+
+/** How much of the climb rate the rotor allows: light on the skids at lift-off, full at speed. */
+export function liftFactor(rotor: number): number {
+  return Math.min(1, Math.max(0, (rotor - ROTOR_LIFT) / (1 - ROTOR_LIFT)));
+}

@@ -119,3 +119,18 @@ describe('autopilot safety', () => {
     expect(o.throttle).toBeLessThan(0.2);
   });
 });
+
+import { liftFactor, ROTOR_LIFT, rotorStep } from '../src/vehicles/heliLogic';
+describe('rotor spin-up', () => {
+  it('takes about four seconds to reach lift-off', () => {
+    let r = 0, t = 0;
+    while (r <= ROTOR_LIFT && t < 20) { r = rotorStep(r, true, 1 / 60); t += 1 / 60; }
+    expect(t).toBeGreaterThan(3.5);
+    expect(t).toBeLessThan(4.6);
+  });
+  it('spins down without a pilot and climbs gently at first', () => {
+    expect(rotorStep(0.5, false, 1)).toBeLessThan(0.5);
+    expect(liftFactor(ROTOR_LIFT)).toBe(0);
+    expect(liftFactor(1)).toBe(1);
+  });
+});
