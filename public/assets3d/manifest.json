@@ -22,6 +22,20 @@
       "source": "Original model, built in Blender for this game (assets-src/cow.blend)",
       "author": "Sasta City project",
       "licence": "Project-owned"
+    },
+    "dog": {
+      "file": "assets3d/animals/dog.glb",
+      "triangles": 892,
+      "source": "Original Indian street dog (pariah), built in Blender for this game (assets-src/dog.blend)",
+      "author": "Sasta City project",
+      "licence": "Project-owned"
+    },
+    "cat": {
+      "file": "assets3d/animals/cat.glb",
+      "triangles": 736,
+      "source": "Original striped street cat, built in Blender for this game (assets-src/cat.blend)",
+      "author": "Sasta City project",
+      "licence": "Project-owned"
     }
   },
   "characters": {

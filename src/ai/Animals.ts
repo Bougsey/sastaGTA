@@ -72,7 +72,26 @@ function paint(geo: THREE.BufferGeometry, f: (x: number, y: number, z: number) =
   return geo;
 }
 
+/** body / head / leg / tail from a Blender-made .glb (assets3d/animals/<kind>.glb), when loaded */
+function modelParts(kind: Species, head: [number, number, number], legs: [number, number][], legY: number, bodyY: number, tail: [number, number, number]): PartDef[] | null {
+  const m = animalModel(kind);
+  if (!m || !m.get('body') || !m.get('head') || !m.get('leg') || !m.get('tail')) return null;
+  return [
+    { geo: m.get('body')!, x: 0, y: bodyY, z: 0 },
+    { geo: m.get('head')!, x: head[0], y: head[1], z: head[2] },
+    ...legs.map(([x, z]) => ({ geo: m.get('leg')!, x, y: legY, z, leg: true })),
+    { geo: m.get('tail')!, x: tail[0], y: tail[1], z: tail[2], tail: true },
+  ];
+}
+
 function bodyDefs(kind: Species): PartDef[] {
+  if (kind === 'dog') {
+    const d = modelParts('dog', [0, 0.66, 0.38], [[0.09, 0.22], [-0.09, 0.22], [0.09, -0.22], [-0.09, -0.22]], 0.43, 0.5, [0, 0.6, -0.32]);
+    if (d) return d;
+  } else if (kind === 'cat') {
+    const c = modelParts('cat', [0, 0.35, 0.25], [[0.05, 0.13], [-0.05, 0.13], [0.05, -0.13], [-0.05, -0.13]], 0.22, 0.27, [0, 0.3, -0.19]);
+    if (c) return c;
+  }
   switch (kind) {
     case 'dog': return [
       { geo: mergeGeometries([box(0.26, 0.26, 0.62), box(0.22, 0.12, 0.2, 0, 0.12, 0.3)])!, x: 0, y: 0.5, z: 0 },
