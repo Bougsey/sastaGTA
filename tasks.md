@@ -389,3 +389,5 @@ Remaining gameplay (owner asked repeatedly): eat/drink + hunger/energy + clinics
 - [x] Sasta City car meets (orange blip, row of loud fast cars) (`world/carMeetLogic.ts`, `world/CarMeet.ts`)
 - [x] Blender rat (assets-src/rat.blend)
 - [x] Touch controls for phones/tablets: floating stick, drag-look, action buttons, utility row; "Tap to play" (`ui/TouchControls.ts`, `ui/touchLogic.ts`). Verified walking, firing and driving in an emulated Android phone
+- [x] Phones: fullscreen + landscape lock, rotate hint; daily play streak (coins, profile KPI); India view distances scale with the preset (Low Mumbai 805 → 735 calls, 1.2M → 0.93M tris)
+- [ ] Perf idea: merge per-cell India piece buckets by material (fewer draw calls on phones)
