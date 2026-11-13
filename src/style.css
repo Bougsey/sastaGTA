@@ -336,6 +336,8 @@ body.photo-mode .hud-xp, body.photo-mode .hud-achievement, body.photo-mode .debu
 .title-music:hover { opacity: 1; }
 .title-gfx { position: absolute; left: 18px; bottom: 18px; padding: 6px 12px; font-size: 13px; opacity: 0.75; }
 .title-gfx:hover { opacity: 1; }
+.title-news { position: absolute; left: 130px; bottom: 18px; padding: 6px 12px; font-size: 13px; opacity: 0.85; }
+.title-news:hover { opacity: 1; }
 .title-install { position: absolute; right: 18px; top: 16px; padding: 8px 14px; font-size: 15px; }
 .menu-adv { margin: 6px 0; padding: 6px 10px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 6px; }
 .menu-adv summary { cursor: pointer; font-weight: 600; }

@@ -83,6 +83,20 @@ gfxBtn.addEventListener('click', (e) => {
   void import('./ui/TitleGraphics').then((m) => m.openTitleGraphics());
 });
 title.appendChild(gfxBtn);
+// What's new: a button, and the panel once after each update (not for scripted / autostart runs)
+const newsBtn = document.createElement('button');
+newsBtn.className = 'title-news';
+newsBtn.textContent = "✨ What's new";
+newsBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  void import('./ui/whatsNew').then((m) => m.openWhatsNew(store));
+});
+title.appendChild(newsBtn);
+if (!params.has('autostart') && !scenario) {
+  void import('./ui/whatsNew').then((m) => {
+    if (m.shouldShowNews(store) && !title.classList.contains('hidden')) m.openWhatsNew(store);
+  });
+}
 
 let cloudSave: SaveData | null = null;
 let cloudCheckedFor = '';

@@ -1,0 +1,60 @@
+/**
+ * "What's new" (lazy chunk): shown once on the title screen after an update with new things to
+ * try, and any time from the ✨ button. `NEWS_ID` goes up with each batch of notes.
+ */
+export const NEWS_ID = 34;
+const SEEN_KEY = 'sasta.news.seen';
+
+const NOTES: [string, string][] = [
+  ['📱 Play on your phone', 'Touch controls: left thumb moves / steers, drag on the right to look, big buttons for fire, jump, enter and run. Install the game (⬇ on the title screen) to play offline like an app.'],
+  ['👤 Profile & character creator', 'Your profile has career stats, achievements, a daily streak and a Look tab: pick body, skin, hair and clothes. Share a stats card with friends.'],
+  ['💃 B: street dance', 'Dance anywhere: people stop to watch, some dance along and toss tips. Dance next to a wedding baraat and they pull you in.'],
+  ['🐕 Adopt a street dog', 'Press F next to a stray. Sheru (or Buddy) follows you around, keeps up when you run and bites anyone who picks a fight with you.'],
+  ['🚓 Vigilante', 'Get in a police car and press J: chase down fleeing criminals for cash. Every catch makes the next one faster.'],
+  ['💸 Bribe the cops', 'At 1-2 stars, press F next to an officer or a stopped police car. Indian cops usually take it. Some don\'t…'],
+  ['👜 Stop, thief!', 'Now and then someone gets their bag snatched near you. Catch the thief (red marker) for a reward.'],
+  ['🏏 Gully cricket', 'Stand at the stumps of a street cricket match and press F to bat an over. Time your F as the ball arrives.'],
+  ['🎆 Nights & storms', 'Fireworks over the rooftops, lightning and thunder in heavy rain, and breaking news about your exploits.'],
+  ['🏎 Car meets & tyres', 'Sasta City car meets park loud fast cars nearby (orange blip). Shoot out tyres, and watch out: cops go for yours at 3 stars.'],
+  ['⚙ Graphics', 'A Graphics button on the title screen: it detects your device and lets you set resolution, shadows, crowds, view distance and an FPS limit.'],
+];
+
+export function shouldShowNews(storage: Pick<Storage, 'getItem'> | null): boolean {
+  try {
+    return Number(storage?.getItem(SEEN_KEY) ?? 0) < NEWS_ID;
+  } catch {
+    return false;
+  }
+}
+
+export function openWhatsNew(storage: Pick<Storage, 'setItem'> | null): void {
+  if (document.querySelector('.wn-modal')) return;
+  try {
+    storage?.setItem(SEEN_KEY, String(NEWS_ID));
+  } catch {
+    /* storage blocked */
+  }
+  const m = document.createElement('div');
+  m.className = 'wn-modal';
+  m.style.cssText = 'position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:rgba(0,0,0,.62)';
+  m.innerHTML = `<div style="width:min(620px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;background:var(--panel,#0b0f15);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:22px;color:var(--text,#fff);position:relative">
+    <button data-x style="position:absolute;top:10px;right:12px;background:none;border:0;color:inherit;font-size:24px;cursor:pointer" aria-label="Close">×</button>
+    <h2 style="margin:0 0 12px;letter-spacing:.08em;text-transform:uppercase">What's new</h2>
+    ${NOTES.map(([t, d]) => `<div style="margin:0 0 12px"><b style="font-size:17px">${t}</b><div style="color:var(--muted,#9aa);font-size:14px;line-height:1.45;margin-top:2px">${d}</div></div>`).join('')}
+    <button data-x class="primary" style="margin-top:6px">Let's go</button></div>`;
+  document.body.appendChild(m);
+  const close = () => {
+    m.remove();
+    document.removeEventListener('keydown', onKey, true);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      close();
+    }
+  };
+  document.addEventListener('keydown', onKey, true);
+  m.addEventListener('click', (e) => {
+    if (e.target === m || (e.target as HTMLElement).closest('[data-x]')) close();
+  });
+}
