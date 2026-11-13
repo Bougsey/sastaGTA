@@ -14,7 +14,7 @@ export const NEWS_DELAY = 12;
 
 export interface NewsItem { kind: NewsKind; value: number }
 
-const CH: Record<CountryId, string> = { india: 'AAJ TAK-TAK NEWS', usa: 'SASTA 24/7' };
+const CH: Record<CountryId, string> = { india: 'KHABAR FATAFAT 24x7', usa: 'SASTA 24/7' };
 
 export function channel(country: CountryId): string {
   return CH[country];
