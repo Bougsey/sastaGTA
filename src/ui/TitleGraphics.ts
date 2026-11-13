@@ -8,7 +8,7 @@ import { detectQuality, probeDevice } from '../core/deviceProbe';
 
 const CSS = `
 .tg-modal{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:rgba(0,0,0,.62)}
-.tg-card{width:min(460px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;background:var(--panel,#0b0f15);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:22px;position:relative;color:var(--text,#fff)}
+.tg-card{scrollbar-color:rgba(255,255,255,.25) transparent;scrollbar-width:thin;width:min(460px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;background:var(--panel,#0b0f15);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:22px;position:relative;color:var(--text,#fff)}
 .tg-card h2{margin:0 0 4px;letter-spacing:.08em;text-transform:uppercase}
 .tg-dev{color:var(--muted,#9aa);font-size:13px;margin:0 0 14px}
 .tg-presets{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:14px}

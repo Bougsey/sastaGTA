@@ -92,7 +92,7 @@ const CSS = `
 .pd .pd-btn.on{border-color:var(--accent,#3ef0c8);color:var(--accent,#3ef0c8)}
 .pd-note{color:var(--muted,#9aa);font-size:13px;line-height:1.45}
 .pd-modal{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:rgba(0,0,0,.62)}
-.pd-card{width:min(640px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;background:var(--panel,#0b0f15);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:22px;position:relative}
+.pd-card{scrollbar-color:rgba(255,255,255,.25) transparent;scrollbar-width:thin;width:min(640px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;background:var(--panel,#0b0f15);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:22px;position:relative}
 .pd-close{position:absolute;top:10px;right:12px;background:none;border:0;color:inherit;font-size:24px;cursor:pointer}
 `;
 

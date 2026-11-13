@@ -37,7 +37,7 @@ export function openWhatsNew(storage: Pick<Storage, 'setItem'> | null): void {
   const m = document.createElement('div');
   m.className = 'wn-modal';
   m.style.cssText = 'position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:rgba(0,0,0,.62)';
-  m.innerHTML = `<div style="width:min(620px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;background:var(--panel,#0b0f15);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:22px;color:var(--text,#fff);position:relative">
+  m.innerHTML = `<div style="width:min(620px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;scrollbar-color:rgba(255,255,255,.25) transparent;scrollbar-width:thin;background:var(--panel,#0b0f15);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:22px;color:var(--text,#fff);position:relative">
     <button data-x style="position:absolute;top:10px;right:12px;background:none;border:0;color:inherit;font-size:24px;cursor:pointer" aria-label="Close">×</button>
     <h2 style="margin:0 0 12px;letter-spacing:.08em;text-transform:uppercase">What's new</h2>
     ${NOTES.map(([t, d]) => `<div style="margin:0 0 12px"><b style="font-size:17px">${t}</b><div style="color:var(--muted,#9aa);font-size:14px;line-height:1.45;margin-top:2px">${d}</div></div>`).join('')}
