@@ -78,7 +78,7 @@ export function createAnimal(kind: Species, x: number, z: number, leader = -1): 
   return { kind, x, z, yaw: 0, mode: 'idle', speed: 0, timer: 0.5, tx: x, tz: z, homeX: x, homeZ: z, leader, voiceCd: 2, chaseCd: 0, lounge: false, perchY: 0 };
 }
 
-function fleeFrom(a: Animal, fx: number, fz: number, time: number, r: () => number): void {
+export function fleeFrom(a: Animal, fx: number, fz: number, time: number, r: () => number): void {
   const def = SPECIES_DEF[a.kind];
   let dx = a.x - fx, dz = a.z - fz;
   const d = Math.hypot(dx, dz) || 1;
@@ -267,4 +267,18 @@ export function animalBudget(density: Record<Species, number>, citySizeM: number
     out[k] = v <= 0 ? 0 : Math.max(1, Math.round(v));
   }
   return out;
+}
+
+/** HONK_RADIUS: a horn within this distance (and roughly ahead of the car) moves animals on */
+export const HONK_RADIUS = 16;
+
+/**
+ * A horn blast from a car at (cx, cz) heading (fx, fz): is this animal in front and close
+ * enough to be told to move? (Beside or behind the car, nobody bothers.)
+ */
+export function honkReaches(ax: number, az: number, cx: number, cz: number, fx: number, fz: number): boolean {
+  const dx = ax - cx, dz = az - cz;
+  const d = Math.hypot(dx, dz);
+  if (d > HONK_RADIUS) return false;
+  return d < 4 || (dx * fx + dz * fz) / d > 0.3;
 }

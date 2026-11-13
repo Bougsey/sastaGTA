@@ -1,4 +1,5 @@
 import { animalModel } from '../vehicles/vehicleModels';
+import { fleeFrom, honkReaches } from './animalLogic';
 import { BITE_COOLDOWN, BITE_DAMAGE, BITE_REACH, LOST_DIST, PET_REACH, petMove, petName, THREAT_RADIUS } from './petLogic';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -501,6 +502,32 @@ export class Animals {
       a.phase += dt * (a.speed > 0.05 ? 3 + a.speed * 2.2 : 0);
     }
     this.carHits();
+  }
+
+  /**
+   * A horn from the car at (cx, cz) heading (fx, fz): strays scatter, a cow lying in the road
+   * gets up and ambles to the side (slowly: they're not in a hurry), cats bolt.
+   */
+  honk(cx: number, cz: number, fx: number, fz: number): number {
+    let n = 0;
+    for (let i = 0; i < this.list.length; i++) {
+      const a = this.list[i];
+      if (!a.active || a.dead || i === this.pet || a.vy !== 0 || !honkReaches(a.x, a.z, cx, cz, fx, fz)) continue;
+      a.lounge = false;
+      a.perchY = 0;
+      if (a.kind === 'cow') {
+        // step off the carriageway, sideways to the car's path
+        const side = (a.x - cx) * -fz + (a.z - cz) * fx >= 0 ? 1 : -1;
+        a.mode = 'wander';
+        a.tx = a.x - fz * side * 6;
+        a.tz = a.z + fx * side * 6;
+        a.speed = SPECIES_DEF.cow.walk * 1.6;
+        a.timer = 6;
+        if (a.voiceCd <= 0) { moo(this.ctx.audio, _p.set(a.x, a.y + 1, a.z)); a.voiceCd = 6; }
+      } else fleeFrom(a, cx, cz, 2.5, Math.random);
+      n++;
+    }
+    return n;
   }
 
   /** Loading a save where a dog was following you: a dog trots up beside you. */

@@ -148,6 +148,18 @@ export class Pedestrians {
     return -1;
   }
 
+  /** A horn from a car at (cx, cz) heading (fx, fz): anyone standing in the road ahead hops onto the pavement. */
+  honk(cx: number, cz: number, fx: number, fz: number): void {
+    for (const p of this.peds) {
+      if (!p.active || p.role !== 'civ' || (p.state !== 'wander' && p.state !== 'idle') || p.vy !== 0) continue;
+      const dx = p.x - cx, dz = p.z - cz;
+      const d = Math.hypot(dx, dz);
+      if (d > 14 || (d > 3 && (dx * fx + dz * fz) / d < 0.3)) continue;
+      if (this.groundAt(p.x, p.z) !== 0) continue; // already on the pavement
+      this.flee(p, cx, cz, 2.5);
+    }
+  }
+
   /** spawn a civilian on the pavement edge of the block nearest (x, z); -1 if the pool is full */
   spawnOnPavement(x: number, z: number): number {
     const bi = this.nearestBlock(x, z);

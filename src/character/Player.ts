@@ -664,7 +664,13 @@ export class Player {
     this.interaction = null;
     this.currPos.copy(v.currPos);
     this.body.setNextKinematicTranslation({ x: v.currPos.x, y: v.currPos.y + 1, z: v.currPos.z });
-    if (input.consume('horn')) ctx.audio.horn(v.position);
+    if (input.consume('horn')) {
+      ctx.audio.horn(v.position);
+      // people and animals in the road ahead get out of the way (a cow takes its time)
+      const fw = v.forward(_v2);
+      ctx.peds.honk(v.position.x, v.position.z, fw.x, fw.z);
+      ctx.animals.honk(v.position.x, v.position.z, fw.x, fw.z);
+    }
     if (input.consume('reload')) ctx.hud.toast(ctx.audio.radioNext(), 'info');
     let wantOut = input.consume('interact');
     // high up in a helicopter: the first F only warns (second F within 3 s jumps)
