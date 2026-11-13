@@ -12,6 +12,8 @@ export const SLOT_ORDER: Slot[] = ['fists', 'pistol', 'rifle', 'shotgun', 'smg',
 export const isMelee = (s: Slot): s is MeleeId => (MELEE_ORDER as string[]).includes(s);
 
 import { cabinZone, occupantDamage } from './windowLogic';
+/** shot-out car glass: frosted, crazed, half see-through */
+const SMASHED = new THREE.MeshStandardMaterial({ color: 0x9fb2bd, roughness: 0.55, metalness: 0.2, transparent: true, opacity: 0.45, depthWrite: false });
 const _cabin = new THREE.Vector3();
 const _cq = new THREE.Quaternion();
 const _o = new THREE.Vector3();
@@ -343,6 +345,13 @@ export class Combat {
       v.glassBroken++;
       ctx.effects.glass(point, dir);
       ctx.audio.glass(point);
+      // the greenhouse goes crazed and see-through (one shared smashed-glass material)
+      const cab = v.parts.cabin;
+      const m = cab?.material as THREE.MeshStandardMaterial | undefined;
+      if (cab && m && !Array.isArray(m) && m !== SMASHED && m.metalness >= 0.8) {
+        cab.userData.origMat = m;
+        cab.material = SMASHED;
+      }
     }
     // only someone actually in the seat: an AI driver (the player's own seat is handled by player damage)
     if (v.driver !== 'traffic' || v.deadDriver) return;

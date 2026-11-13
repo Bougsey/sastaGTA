@@ -1013,6 +1013,13 @@ export class Vehicle {
   /** Full repair (respray garage / debug): health, dents and every broken-off part. */
   repair(): void {
     if (this.exploded) return;
+    // new glass
+    const cab = this.parts.cabin;
+    if (cab?.userData.origMat) {
+      cab.material = cab.userData.origMat;
+      delete cab.userData.origMat;
+    }
+    this.glassBroken = 0;
     if (this.flat) {
       this.flat = false;
       for (let i = 0; i < 4; i++) this.ctrl.setWheelFrictionSlip(i, this.cfg.frictionSlip);
