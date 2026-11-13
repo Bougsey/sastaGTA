@@ -148,6 +148,26 @@ export class Pedestrians {
     return -1;
   }
 
+  /** spawn a civilian on the pavement edge of the block nearest (x, z); -1 if the pool is full */
+  spawnOnPavement(x: number, z: number): number {
+    const bi = this.nearestBlock(x, z);
+    const i = this.spawnCivilian(bi, 0);
+    if (i < 0) return -1;
+    const b = this.ctx.layout.blocks[bi];
+    let px = Math.max(b.minX + 0.8, Math.min(b.maxX - 0.8, x));
+    let pz = Math.max(b.minZ + 0.8, Math.min(b.maxZ - 0.8, z));
+    // onto the nearest pavement strip (the block edge), not inside a building
+    const dl = px - b.minX, dr = b.maxX - px, dn = pz - b.minZ, dfar = b.maxZ - pz;
+    const m = Math.min(dl, dr, dn, dfar);
+    if (m === dl) px = b.minX + 0.8; else if (m === dr) px = b.maxX - 0.8; else if (m === dn) pz = b.minZ + 0.8; else pz = b.maxZ - 0.8;
+    const p = this.peds[i];
+    p.x = p.px = px;
+    p.z = p.pz = pz;
+    p.y = p.py = this.groundAt(px, pz);
+    p.armed = false;
+    return i;
+  }
+
   /** turn ped `i` into a fleeing thief (or keep them running), away from (x, z) */
   runThief(i: number, x: number, z: number, speed: number): void {
     const p = this.peds[i];

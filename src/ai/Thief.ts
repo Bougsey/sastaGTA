@@ -41,7 +41,13 @@ export class Thief {
   private start(): boolean {
     const ctx = this.ctx;
     const pl = ctx.player.position;
-    const i = ctx.peds.pickThief(pl.x, pl.z, SNATCH_DIST[0], SNATCH_DIST[1]);
+    let i = ctx.peds.pickThief(pl.x, pl.z, SNATCH_DIST[0], SNATCH_DIST[1]);
+    if (i < 0) {
+      // nobody suitable about (quiet street, or the crowd is all background): one steps out nearby
+      const a = Math.random() * Math.PI * 2;
+      const r = (SNATCH_DIST[0] + SNATCH_DIST[1]) / 2;
+      i = ctx.peds.spawnOnPavement(pl.x + Math.cos(a) * r, pl.z + Math.sin(a) * r);
+    }
     if (i < 0) return false;
     this.index = i;
     this.t = 0;
