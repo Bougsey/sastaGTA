@@ -177,6 +177,7 @@ export function renderDashboard(panel: HTMLElement, opts: DashboardOpts): void {
           <div class="pd-kpi"><b>${fmtDuration(st.playTime ?? 0)}</b><span>Played</span></div>
           <div class="pd-kpi"><b>${ach.filter((x) => x.got).length}/${ach.length}</b><span>Achievements</span></div>
           <div class="pd-kpi"><b>${d.jobs}</b><span>Jobs done</span></div>
+          <div class="pd-kpi"><b>🔥 ${profile.streak.count}</b><span>Day streak (best ${profile.streak.best})</span></div>
           <div class="pd-kpi"><b>${esc(CITIES[d.city].name)}</b><span>Now in</span></div>
         </div>
         <div class="pd-sec"><h4>Closest achievements</h4>

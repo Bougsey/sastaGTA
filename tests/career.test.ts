@@ -37,7 +37,7 @@ describe('profile', () => {
     const fb = defaultProfile(1000, 0.3);
     expect(validateProfile(null, fb)).toEqual(fb);
     expect(validateProfile({ name: '<script>', color: 'red', since: -4 }, fb)).toEqual(fb);
-    expect(validateProfile({ name: 'Raju  Bhai', color: fb.color, since: 5 }, fb)).toEqual({ name: 'Raju Bhai', color: fb.color, since: 5, look: fb.look });
+    expect(validateProfile({ name: 'Raju  Bhai', color: fb.color, since: 5 }, fb)).toEqual({ name: 'Raju Bhai', color: fb.color, since: 5, look: fb.look, streak: fb.streak });
   });
 });
 

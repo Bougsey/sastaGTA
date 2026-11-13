@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { TouchControls } from './ui/TouchControls';
 import { applyLookToAppearance, recolorModel } from './progress/lookApply';
+import { loadProfile, saveProfile } from './progress/profileStore';
+import { dayNumber, visit } from './progress/streakLogic';
 import { PLAYER_APPEARANCE } from './character/CharacterRig';
 import { Bribe } from './ai/Bribe';
 import { Thief } from './ai/Thief';
@@ -694,6 +696,17 @@ export class Game {
     this.running = true;
     this.ctx.audio.unlock();
     this.ctx.input.requestPointerLock();
+    // daily streak: the first session of the day pays coins (more on a run of days)
+    {
+      const store = safeStorage();
+      const prof = loadProfile(store);
+      const { streak, reward } = visit(prof.streak, dayNumber(new Date()));
+      if (reward > 0) {
+        saveProfile(store, { ...prof, streak });
+        this.ctx.player.coins += reward;
+        this.ctx.hud.toast(streak.count > 1 ? `🔥 ${streak.count}-day streak! +${reward} coins` : `Daily bonus: +${reward} coins. Come back tomorrow to start a streak.`, 'info');
+      }
+    }
     if (this.arrived) this.ctx.travel.showTitleCard(this.arrived);
     this.last = performance.now();
     const frame = (now: number) => {

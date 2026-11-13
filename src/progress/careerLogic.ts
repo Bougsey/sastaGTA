@@ -9,6 +9,7 @@
 import { ACHIEVEMENTS, type Achievement, type ProgressState, type StatId } from './progressLogic';
 import { AVATAR_COLORS, cleanDisplayName, isAvatarColor } from '../online/cloudSaveLogic';
 import { DEFAULT_LOOK, validateLook, type Look } from './lookLogic';
+import { NO_STREAK, validateStreak, type Streak } from './streakLogic';
 
 export const PROFILE_KEY = 'sasta.profile.v1';
 
@@ -19,6 +20,8 @@ export interface LocalProfile {
   since: number;
   /** character creator (lookLogic) */
   look: Look;
+  /** daily play streak (streakLogic) */
+  streak: Streak;
 }
 
 export function defaultProfile(now: number, rand = Math.random()): LocalProfile {
@@ -28,6 +31,7 @@ export function defaultProfile(now: number, rand = Math.random()): LocalProfile 
     color: AVATAR_COLORS[Math.floor(rand * 997) % AVATAR_COLORS.length],
     since: now,
     look: { ...DEFAULT_LOOK },
+    streak: { ...NO_STREAK },
   };
 }
 
@@ -40,6 +44,7 @@ export function validateProfile(o: unknown, fallback: LocalProfile): LocalProfil
     color: isAvatarColor(r.color) ? r.color : fallback.color,
     since: typeof r.since === 'number' && Number.isFinite(r.since) && r.since > 0 ? r.since : fallback.since,
     look: r.look ? validateLook(r.look) : fallback.look,
+    streak: r.streak ? validateStreak(r.streak) : fallback.streak,
   };
 }
 
