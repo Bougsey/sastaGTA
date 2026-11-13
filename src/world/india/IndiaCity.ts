@@ -192,9 +192,7 @@ export class IndiaCity {
       const cast = b.shape !== 'sign' && b.mat !== 'lawn' && b.mat !== 'cloth' && b.mat !== 'wire' && (lod ? lod.shadow : true);
       // view distances follow the graphics preset (medium = as designed; low draws less, high more)
       const vd = Math.min(1.4, Math.max(0.6, (this.ctx.quality?.drawDistance ?? 380) / 380));
-      // phones (low): bigger cells = fewer meshes = fewer draw calls (frustum culling is coarser)
-      const cellK = this.ctx.settings?.quality === 'low' ? 1.7 : 1;
-      const ch = new ChunkedInstances(this.geometry(b.shape, b.sign), this.material(b.mat), b.m, { cell: (lod ? lod.cell : CHUNK_CELL) * cellK, maxDist: (lod ? lod.far : far) * vd, castShadow: cast, receiveShadow: b.mat !== 'wire', colors: b.c });
+      const ch = new ChunkedInstances(this.geometry(b.shape, b.sign), this.material(b.mat), b.m, { cell: lod ? lod.cell : CHUNK_CELL, maxDist: (lod ? lod.far : far) * vd, castShadow: cast, receiveShadow: b.mat !== 'wire', colors: b.c });
       this.chunkSets.push(ch);
       (b.layer ? this.layers[b.layer] : this.group).add(ch.group);
     }
