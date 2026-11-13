@@ -35,6 +35,9 @@ export class Nightlife {
   private group = new THREE.Group();
   private disposables: { dispose(): void }[] = [];
   private paid = new Set<DoorInfo>();
+  /** venues that threw you out tonight (pulled a gun inside) */
+  private banned = new Set<DoorInfo>();
+  private offShot: (() => void) | null = null;
   private sel = 0;
   private danceT = 0;
   private danced = false;
@@ -47,6 +50,17 @@ export class Nightlife {
   private rooms: Partial<Record<VenueKind, Room>> = {};
 
   constructor(private ctx: GameContext) {
+    // a shot fired inside: the bouncers drag you out, call it in, and you're barred tonight
+    this.offShot = ctx.bus.on('shot', (e) => {
+      if (!e.byPlayer || !this.here || this.closing) return;
+      const door = ctx.interiors.door!;
+      this.banned.add(door);
+      this.danceT = 0;
+      ctx.hud.toast('Bouncer: "A gun? In MY bar? OUT!" (barred for tonight)', 'warn');
+      ctx.bus.emit('crime', { type: 'pedAssault', position: ctx.player.position });
+      this.closing = true;
+      ctx.interiors.act('exit');
+    });
     this.placeVenues();
     this.rooms.club = this.buildClub(new THREE.Vector3(520, ROOM_Y, 0));
     this.rooms.pub = this.buildPub(new THREE.Vector3(580, ROOM_Y, 0));
@@ -110,6 +124,10 @@ export class Nightlife {
   admit(door: DoorInfo): boolean {
     const ctx = this.ctx;
     const kind = door.interior as VenueKind;
+    if (this.banned.has(door)) {
+      ctx.hud.toast('Bouncer: "You again? Not tonight. Not ever, maybe."', 'warn');
+      return false;
+    }
     const res = doorCheck(kind, ctx.env.timeOfDay, ctx.wanted.stars, ctx.player.money, this.paid.has(door));
     if (!res.ok) { ctx.hud.toast(res.message, 'warn'); return false; }
     if (res.cover > 0) {
@@ -371,6 +389,8 @@ export class Nightlife {
     this.time += dt;
     // the wrist stamp is good until the clubs close
     if (this.paid.size && !isOpen('club', ctx.env.timeOfDay)) this.paid.clear();
+    // a new day: the bans are forgotten (pubs open at 11)
+    if (this.banned.size && ctx.env.timeOfDay > 9 && ctx.env.timeOfDay < 10) this.banned.clear();
     const h = this.here;
     if (!h) { this.danceT = 0; this.closing = false; return; }
     // closing time: the lights come on and everyone is shown out
@@ -433,6 +453,7 @@ export class Nightlife {
   }
 
   dispose(): void {
+    this.offShot?.();
     this.ctx.scene.remove(this.group);
     for (const d of this.disposables) d.dispose();
   }
