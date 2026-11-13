@@ -343,3 +343,11 @@ Remaining gameplay (owner asked repeatedly): eat/drink + hunger/energy + clinics
 - Congregations are four shared instanced meshes: standing, sitting cross-legged, in pews; head coverings in the gurdwara / mosque.
 - Kindness per hall (`worshipLogic.ts`, tested): prasad, rest, a candle (₹80), free langar; 3 min cooldown. No weapons drawn or fired inside.
 - Next: clubs and pubs; road variety; coasts per city; Sasta City churches (theme counts exist but the US kit builds none).
+
+## Batch 31: clubs and pubs (done)
+- `world/nightlifeLogic.ts` (tested): 2 clubs + 2 pubs per city (Mayanagri Nights, Sea Breeze Permit Room, Silicon Beats, Hoppy Hour Brewpub, Club Sasta, The Rusty Anchor…), hours (club 9 PM-4 AM, pub 11 AM-1 AM), bouncer (no entry while wanted), cover charge with a wrist stamp for the night, bar menus with a soft drink in each, tipsy that wears off in ~2.5 min.
+- `world/Nightlife.ts`: shop doors spread over the map with neon signs + pink blips; club room (light-up floor, DJ booth, mirror ball, colour-cycling light, 18 dancers animated only while you're inside, bar, booths), pub room (taps, bottle shelf, tables of seated drinkers, TV with cricket / football).
+- Music: the synth radio plays techno in the club and lo-fi in the pub; your car station comes back after.
+- Dance floor: F to dance 8 s → +40 XP once a visit. Closing time shows you out.
+- CameraRig sways when tipsy. Debug: Night row (go to club/pub, set 22:00, tipsy).
+- Next: bar fights / bouncer reacting to guns; road variety (narrow, dirt, broken); coasts per city.
