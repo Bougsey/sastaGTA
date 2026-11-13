@@ -344,6 +344,15 @@ export class AudioSystem {
     this.noiseBurst(pos, { gain: 1.4, dur: 1.6, type: 'lowpass', freq: 1400, sweepTo: 60, range: 300 });
     this.tone(pos, 70, 0.9, 1, 'sine', 25);
   }
+  /** a firework: the launch whistle, or the burst (a deep pop + crackle) */
+  firework(pos: THREE.Vector3, burst: boolean): void {
+    if (!burst) {
+      this.tone(pos, 900, 0.9, 0.06, 'sine', 2400);
+      return;
+    }
+    this.noiseBurst(pos, { gain: 0.9, dur: 0.7, type: 'lowpass', freq: 900, sweepTo: 80, range: 420 });
+    this.noiseBurst(pos, { gain: 0.25, dur: 0.9, type: 'highpass', freq: 3000, range: 420 });
+  }
   impact(pos: THREE.Vector3, strength: number): void {
     this.noiseBurst(pos, { gain: 0.3 + strength * 0.7, dur: 0.18 + strength * 0.2, type: 'lowpass', freq: 700, sweepTo: 120 });
     this.tone(pos, 90, 0.15, strength * 0.6, 'triangle', 50);

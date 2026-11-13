@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import type { Bribe } from '../ai/Bribe';
 import type { Thief } from '../ai/Thief';
+import type { Fireworks } from '../fx/Fireworks';
 import type { Physics } from './Physics';
 import type { EventBus } from './EventBus';
 import type { Input } from './Input';
@@ -115,6 +116,7 @@ export interface GameContext {
   sideJobs: SideJobs;
   bribe: Bribe;
   thief: Thief;
+  fireworks: Fireworks;
   harbor: HarborSystem;
   /** stunt park (west strip) + unique stunt jumps */
   stuntPark: StuntPark;

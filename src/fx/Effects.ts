@@ -27,7 +27,7 @@ void main(){
   gl_FragColor = vec4(vColor, a);
 }`;
 
-class ParticlePool {
+export class ParticlePool {
   readonly points: THREE.Points;
   private pos: Float32Array;
   private col: Float32Array;
