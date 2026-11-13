@@ -383,3 +383,6 @@ Remaining gameplay (owner asked repeatedly): eat/drink + hunger/energy + clinics
 - [x] Character creator: Look tab (body, skin, hair, style, shirt, sleeves, trousers, shoes, random) applied to both player models (`progress/lookLogic.ts`, `progress/lookApply.ts`, `progress/profileStore.ts`)
 - [x] Bouncers: gunfire inside a club/pub = thrown out + barred for the night
 - [x] Adopt a street dog (F): follows at heel, sprints to keep up, finds you after drives, bites people picking a fight, barks at cops (`ai/petLogic.ts`, Animals.updatePet)
+- [x] Thunderstorms (lightning + delayed thunder in heavy rain); dog saved with the game; baraat dance bonus; offline download progress
+- [x] Blender bird (assets-src/bird.blend) for the crows/pigeons
+- [x] Service worker: network-first for non-hashed files (deploys no longer serve stale manifests/models on first load)
