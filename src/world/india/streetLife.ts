@@ -341,15 +341,38 @@ function shrine(out: Piece[], x: number, y: number, z: number, yaw: number, r: (
   out.push({ shape: 'flag', mat: 'cloth', x, y: y + 2.7, z, sx: 0.6, sy: 0.4, sz: 1, yaw: yaw + Math.PI / 2, color: 0xff9933, layer: 'clutter', lod: 'near' });
 }
 
-/** a parked scooter / motorbike (low-poly: body, seat, handlebar, two wheels) */
+/**
+ * A parked two-wheeler (local +z = front): mostly step-through scooters (leg shield, floorboard,
+ * rounded rear cowl, seat, handlebar with headlamp, tail light), some commuter motorbikes
+ * (engine block, tank, long seat). Small wheels, everything on the kickstand.
+ */
 function twoWheeler(out: Piece[], x: number, y: number, z: number, yaw: number, color: number): void {
-  box(out, x, y + 0.3, z, yaw, 0, 0, 0.32, 0.45, 1.25, 'metal', color);
-  box(out, x, y + 0.75, z, yaw, 0, -0.15, 0.3, 0.1, 0.65, 'trim', 0x1a1a1a);
-  box(out, x, y + 0.95, z, yaw, 0, 0.5, 0.6, 0.05, 0.05, 'trim', 0x2a2a2a);
+  const motor = ((Math.floor(x * 7.31) ^ Math.floor(z * 3.17)) & 3) === 0;
+  const dark = 0x1a1a1a, grey = 0x3a3a3c;
   for (const s of [-1, 1]) {
-    const [wx, wz] = L2W(x, z, yaw, 0, s * 0.55);
-    wheel(out, wx, y + 0.25, wz, yaw, 0.25, 0.1, 0x1c1c1c, { layer: 'clutter' });
+    const [wx, wz] = L2W(x, z, yaw, 0, s * (motor ? 0.62 : 0.56));
+    wheel(out, wx, y + (motor ? 0.3 : 0.22), wz, yaw, motor ? 0.3 : 0.22, 0.09, 0x161616, { layer: 'clutter' });
   }
+  if (motor) {
+    box(out, x, y + 0.24, z, yaw, 0, 0.02, 0.24, 0.3, 0.42, 'trim', grey); // engine
+    box(out, x, y + 0.58, z, yaw, 0, 0.16, 0.3, 0.2, 0.42, 'metal', color); // tank
+    box(out, x, y + 0.62, z, yaw, 0, -0.32, 0.26, 0.09, 0.56, 'cloth', dark); // seat
+    box(out, x, y + 0.52, z, yaw, 0, -0.62, 0.16, 0.06, 0.3, 'metal', color); // rear mudguard
+    box(out, x, y + 0.3, z, yaw, 0.1, -0.3, 0.06, 0.06, 0.55, 'metal', 0x9a9a9a); // exhaust
+    box(out, x, y + 0.62, z, yaw, 0, 0.48, 0.05, 0.38, 0.05, 'trim', grey); // fork
+    box(out, x, y + 0.98, z, yaw, 0, 0.46, 0.66, 0.04, 0.05, 'trim', dark); // handlebar
+    box(out, x, y + 0.86, z, yaw, 0, 0.56, 0.16, 0.14, 0.1, 'metal', 0xdedede); // headlamp
+    return;
+  }
+  box(out, x, y + 0.17, z, yaw, 0, 0.06, 0.3, 0.07, 0.5, 'trim', 0x2c2c2e); // floorboard
+  box(out, x, y + 0.27, z, yaw, 0, -0.36, 0.36, 0.38, 0.62, 'metal', color); // rear cowl
+  box(out, x, y + 0.65, z, yaw, 0, -0.32, 0.3, 0.09, 0.58, 'cloth', dark); // seat
+  box(out, x, y + 0.2, z, yaw, 0, 0.36, 0.38, 0.7, 0.08, 'metal', color); // leg shield
+  box(out, x, y + 0.3, z, yaw, 0, 0.58, 0.14, 0.1, 0.3, 'metal', color); // front fender
+  box(out, x, y + 0.85, z, yaw, 0, 0.4, 0.06, 0.18, 0.06, 'trim', grey); // steering column
+  box(out, x, y + 1.0, z, yaw, 0, 0.4, 0.6, 0.05, 0.06, 'trim', dark); // handlebar
+  box(out, x, y + 0.92, z, yaw, 0, 0.44, 0.18, 0.13, 0.12, 'metal', color); // headlamp housing
+  box(out, x, y + 0.5, z, yaw, 0, -0.68, 0.14, 0.05, 0.03, 'trim', 0xb01010); // tail light
 }
 
 function handcart(out: Piece[], x: number, y: number, z: number, yaw: number, r: () => number): void {
