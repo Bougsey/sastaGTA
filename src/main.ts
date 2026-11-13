@@ -50,6 +50,11 @@ if (import.meta.env.PROD && online.cfg.analytics) {
 
 let game: Game | null = null;
 
+// Offline / installable (PWA): production builds only (the dev server serves source files)
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  void import('./pwa').then((m) => m.setupPwa(title)).catch(() => {});
+}
+
 // Title music: starts on the first click / key press (browsers block sound before that),
 // mute is remembered, and it fades out when the game loads.
 const store = safeStorage();
@@ -70,15 +75,34 @@ muteBtn.addEventListener('click', (e) => {
   paintMute();
 });
 title.appendChild(muteBtn);
+const gfxBtn = document.createElement('button');
+gfxBtn.className = 'title-gfx';
+gfxBtn.textContent = '⚙ Graphics';
+gfxBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  void import('./ui/TitleGraphics').then((m) => m.openTitleGraphics());
+});
+title.appendChild(gfxBtn);
 
 let cloudSave: SaveData | null = null;
 let cloudCheckedFor = '';
-if (online.configured) {
+// Profile / dashboard button: always there (local profile + career stats); sign-in lives in
+// its Account tab when accounts are configured. The dashboard itself is a lazy chunk.
+{
   const acctBtn = document.createElement('button');
   acctBtn.className = 'title-account';
+  const localName = () => {
+    try {
+      const p = JSON.parse(store?.getItem('sasta.profile.v1') ?? 'null') as { name?: unknown } | null;
+      return typeof p?.name === 'string' ? p.name : '';
+    } catch {
+      return '';
+    }
+  };
   const paint = () => {
     const u = online.user;
-    acctBtn.textContent = u ? `👤 ${online.doc?.displayName || u.displayName || 'Profile'}${online.premium ? ' ★' : ''}` : '👤 Sign in';
+    acctBtn.textContent = `👤 ${(u && (online.doc?.displayName || u.displayName)) || localName() || 'Profile'}${online.premium ? ' ★' : ''}`;
+    if (!online.configured) return;
     // offer the cloud save once per signed-in account
     const uid = u?.uid ?? '';
     if (uid !== cloudCheckedFor) {
@@ -96,7 +120,23 @@ if (online.configured) {
   online.onChange(paint);
   acctBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    online.openPanel();
+    void import('./ui/ProfileDashboard').then((m) => {
+      m.openDashboardModal({
+        storage: store,
+        online,
+        allowImport: true,
+        data: () => m.dataFromSave(saves.load()),
+        onImported: refreshTitle,
+      });
+      // the dashboard may have created / renamed the local profile
+      const mo = new MutationObserver(() => {
+        if (!document.querySelector('.pd-modal')) {
+          mo.disconnect();
+          paint();
+        }
+      });
+      mo.observe(document.body, { childList: true });
+    });
   });
   title.appendChild(acctBtn);
 }

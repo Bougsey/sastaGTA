@@ -1,4 +1,6 @@
 import type { Settings } from '../core/Settings';
+import { deviceLabel } from '../core/Settings';
+import { detectQuality, probeDevice } from '../core/deviceProbe';
 import { CHEATS } from '../core/cheatLogic';
 
 export interface MenuCallbacks {
@@ -222,7 +224,23 @@ export class Menu {
               <option value="high">High</option>
             </select>
           </label>
+          <p class="hint" data-o="device"></p>
           <label class="check"><input type="checkbox" name="dynamicResolution"> Dynamic resolution (keeps FPS smooth)</label>
+          <details class="menu-adv"><summary>Advanced graphics</summary>
+            <label>Render resolution <span data-o="renderScale"></span><input type="range" name="renderScale" min="0.5" max="1.5" step="0.05"></label>
+            <label>FPS limit
+              <select name="fpsCap"><option value="0">Match display</option><option value="60">60</option><option value="30">30 (saves battery)</option></select>
+            </label>
+            <label>Shadows
+              <select name="shadowsMode"><option value="auto">Preset</option><option value="on">On</option><option value="off">Off</option></select>
+            </label>
+            <label>Glow / bloom
+              <select name="bloomMode"><option value="auto">Preset</option><option value="on">On</option><option value="off">Off</option></select>
+            </label>
+            <label>People &amp; traffic <span data-o="crowd"></span><input type="range" name="crowd" min="0.5" max="1.5" step="0.1"></label>
+            <label>View distance <span data-o="viewDistance"></span><input type="range" name="viewDistance" min="0.7" max="1.6" step="0.1"></label>
+            <p class="hint">Resolution and FPS limit apply right away; the rest after the city reloads.</p>
+          </details>
           <label>Field of view <span data-o="fov"></span><input type="range" name="fov" min="55" max="90" step="1"></label>
           <label>Mouse sensitivity <span data-o="mouseSensitivity"></span><input type="range" name="mouseSensitivity" min="0.2" max="3" step="0.05"></label>
           <label class="check"><input type="checkbox" name="invertY"> Invert Y axis</label>
@@ -256,7 +274,20 @@ export class Menu {
       (q('showFps') as HTMLInputElement).checked = s.showFps;
       (q('npcVoices') as HTMLInputElement).checked = s.npcVoices;
       q('drivingStyle').value = s.drivingStyle;
+      q('renderScale').value = String(s.renderScale);
+      q('fpsCap').value = String(s.fpsCap);
+      q('shadowsMode').value = s.shadowsMode;
+      q('bloomMode').value = s.bloomMode;
+      q('crowd').value = String(s.crowd);
+      q('viewDistance').value = String(s.viewDistance);
+      {
+        const dev = probeDevice();
+        form.querySelector('[data-o="device"]')!.textContent = `Detected: ${deviceLabel(navigator.userAgent, dev.gpu, dev.cores)} · recommended ${detectQuality(dev)}${s.qualityMode === 'auto' ? '' : ` (you picked ${s.qualityMode})`}`;
+      }
       const label = () => {
+        form.querySelector('[data-o="renderScale"]')!.textContent = `${Math.round(s.renderScale * 100)}%`;
+        form.querySelector('[data-o="crowd"]')!.textContent = `${Math.round(s.crowd * 100)}%`;
+        form.querySelector('[data-o="viewDistance"]')!.textContent = `${Math.round(s.viewDistance * 100)}%`;
         form.querySelector('[data-o="fov"]')!.textContent = `${s.fov}°`;
         form.querySelector('[data-o="mouseSensitivity"]')!.textContent = s.mouseSensitivity.toFixed(2);
         form.querySelector('[data-o="volume"]')!.textContent = `${Math.round(s.volume * 100)}%`;
@@ -276,8 +307,16 @@ export class Menu {
         s.showFps = (q('showFps') as HTMLInputElement).checked;
         s.npcVoices = (q('npcVoices') as HTMLInputElement).checked;
         s.drivingStyle = q('drivingStyle').value === 'drift' ? 'drift' : 'grip';
+        const prevAdv = `${s.shadowsMode}${s.bloomMode}${s.crowd}${s.viewDistance}`;
+        s.renderScale = Number(q('renderScale').value);
+        const cap = Number(q('fpsCap').value);
+        s.fpsCap = cap === 30 || cap === 60 ? cap : 0;
+        s.shadowsMode = q('shadowsMode').value as Settings['shadowsMode'];
+        s.bloomMode = q('bloomMode').value as Settings['bloomMode'];
+        s.crowd = Number(q('crowd').value);
+        s.viewDistance = Number(q('viewDistance').value);
         label();
-        this.cb.settingsChanged(s, prevQuality !== s.qualityMode);
+        this.cb.settingsChanged(s, prevQuality !== s.qualityMode || prevAdv !== `${s.shadowsMode}${s.bloomMode}${s.crowd}${s.viewDistance}`);
       });
     } else {
       const cheats = CHEATS.map((c) => `<tr><td>Cheat: ${c.desc}</td><td>${c.code}</td></tr>`).join('');

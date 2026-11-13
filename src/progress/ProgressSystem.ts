@@ -42,6 +42,26 @@ export class ProgressSystem {
       bus.on('stat', (e) => this.stat(e.id, e.value)),
       bus.on('stashFound', (e) => this.onStash(e.index)),
       bus.on('wantedChanged', (e) => this.onWanted(e.stars)),
+      bus.on('shot', (e) => {
+        if (!e.byPlayer) return;
+        this.career.shots++;
+        this.shotOpen = true;
+      }),
+      bus.on('hit', (e) => {
+        if (!e.byPlayer || (e.target !== 'ped' && e.target !== 'vehicle')) return;
+        // a shotgun's pellets count once per shot
+        if (this.shotOpen) {
+          this.career.shotsHit++;
+          this.shotOpen = false;
+        }
+        if (e.headshot) this.stat('headshots');
+      }),
+      bus.on('pedKilled', (e) => {
+        if (!e.byPlayer) return;
+        this.stat('kills');
+        if (e.cop) this.stat('copsKilled');
+      }),
+      bus.on('playerDied', () => this.stat('deaths')),
       bus.on('explosion', (e) => {
         if (e.byPlayer) {
           this.stat('carsWrecked');
@@ -73,6 +93,22 @@ export class ProgressSystem {
   daily: ChallengeState = loadChallenges(null, dayIndex(Date.now()));
   private distAcc = 0;
   private dayCheck = 0;
+  /** career counters gathered every tick and flushed into stats once a second */
+  private career = { time: 0, drive: 0, walk: 0, fly: 0, shots: 0, shotsHit: 0 };
+  private careerT = 0;
+  private shotOpen = false;
+  private chaseT = 0;
+
+  private flushCareer(): void {
+    const c = this.career;
+    if (c.time > 0) this.stat('playTime', c.time);
+    if (c.drive > 0) this.stat('distDriven', c.drive);
+    if (c.walk > 0) this.stat('distWalked', c.walk);
+    if (c.fly > 0) this.stat('distFlown', c.fly);
+    if (c.shots > 0) this.stat('shots', c.shots);
+    if (c.shotsHit > 0) this.stat('shotsHit', c.shotsHit);
+    c.time = c.drive = c.walk = c.fly = c.shots = c.shotsHit = 0;
+  }
 
   private challenge(kind: ChallengeKind, value: number): void {
     for (const c of challengeEvent(this.daily, kind, value)) {
@@ -117,6 +153,27 @@ export class ProgressSystem {
     const stars = ctx.wanted.stars;
     // distance driven (cars and bikes) and bike top speed feed the daily challenges
     const v = ctx.player.mode === 'driving' ? ctx.player.vehicle : null;
+    // career: time, distance by mode, top speed, wanted peak and longest chase
+    this.career.time += dt;
+    if (v) {
+      const sp = Math.abs(v.speed);
+      if (v.cfg.heli || v.cfg.plane) this.career.fly += sp * dt;
+      else {
+        this.career.drive += sp * dt;
+        if (!v.cfg.boat && sp * 3.6 > (this.state.stats.topSpeed ?? 0) + 1) this.stat('topSpeed', Math.round(sp * 3.6));
+      }
+    } else if (ctx.player.mode === 'onFoot') this.career.walk += Math.min(12, Math.abs(ctx.player.moveSpeed)) * dt;
+    if (stars > (this.state.stats.maxWanted ?? 0)) this.stat('maxWanted', stars);
+    if (stars > 0 && ctx.player.mode !== 'dead') this.chaseT += dt;
+    else if (this.chaseT > 0) {
+      this.stat('longestChase', Math.round(this.chaseT));
+      this.chaseT = 0;
+    }
+    this.careerT += dt;
+    if (this.careerT >= 1) {
+      this.careerT = 0;
+      this.flushCareer();
+    }
     if (v && !v.cfg.heli) {
       this.distAcc += Math.abs(v.speed) * dt;
       if (this.distAcc > 50) {
@@ -201,6 +258,7 @@ export class ProgressSystem {
   }
 
   serialize(): ProgressState {
+    this.flushCareer();
     return JSON.parse(JSON.stringify(this.state)) as ProgressState;
   }
 

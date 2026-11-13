@@ -21,7 +21,20 @@ export interface Settings {
   npcVoices: boolean;
   /** 'grip' = planted GTA-style handling (only the handbrake slides); 'drift' = loose */
   drivingStyle: DrivingStyle;
+  // ---- advanced graphics (on top of the preset)
+  /** render resolution × the preset's (0.5 .. 1.5) */
+  renderScale: number;
+  shadowsMode: Toggle;
+  bloomMode: Toggle;
+  /** people + traffic density × the preset's (0.5 .. 1.5) */
+  crowd: number;
+  /** view distance × the preset's (0.7 .. 1.6) */
+  viewDistance: number;
+  /** 0 = match the display */
+  fpsCap: 0 | 30 | 60;
 }
+
+export type Toggle = 'auto' | 'on' | 'off';
 
 export const DEFAULT_SETTINGS: Settings = {
   quality: 'medium',
@@ -36,6 +49,12 @@ export const DEFAULT_SETTINGS: Settings = {
   showFps: false,
   npcVoices: true,
   drivingStyle: 'grip',
+  renderScale: 1,
+  shadowsMode: 'auto',
+  bloomMode: 'auto',
+  crowd: 1,
+  viewDistance: 1,
+  fpsCap: 0,
 };
 
 export interface QualityProfile {
@@ -92,7 +111,39 @@ export function sanitizeSettings(s: Settings): Settings {
     showFps: !!s.showFps,
     npcVoices: s.npcVoices !== false,
     drivingStyle: s.drivingStyle === 'drift' ? 'drift' : 'grip',
+    renderScale: clamp(s.renderScale, 0.5, 1.5, 1),
+    shadowsMode: toggle(s.shadowsMode),
+    bloomMode: toggle(s.bloomMode),
+    crowd: clamp(s.crowd, 0.5, 1.5, 1),
+    viewDistance: clamp(s.viewDistance, 0.7, 1.6, 1),
+    fpsCap: s.fpsCap === 30 || s.fpsCap === 60 ? s.fpsCap : 0,
   };
+}
+
+const toggle = (v: unknown): Toggle => (v === 'on' || v === 'off' ? v : 'auto');
+
+/** The preset with the player's advanced overrides applied. Pure. */
+export function effectiveProfile(s: Settings): QualityProfile {
+  const base = QUALITY_PROFILES[s.quality];
+  const pick = (m: Toggle, d: boolean) => (m === 'auto' ? d : m === 'on');
+  return {
+    pixelRatio: Math.round(base.pixelRatio * s.renderScale * 100) / 100,
+    shadows: pick(s.shadowsMode, base.shadows),
+    shadowMapSize: base.shadowMapSize,
+    bloom: pick(s.bloomMode, base.bloom),
+    envReflections: base.envReflections,
+    pedCount: Math.round(base.pedCount * s.crowd),
+    trafficCount: Math.max(3, Math.round(base.trafficCount * s.crowd)),
+    drawDistance: Math.round(base.drawDistance * s.viewDistance),
+  };
+}
+
+/** One line describing the device for the settings screen ("Chrome · NVIDIA GeForce RTX 3060 · 8 cores"). */
+export function deviceLabel(ua: string, gpu: string, cores: number | null): string {
+  const browser = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox'
+    : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+  const g = gpu.replace(/^ANGLE \((.*)\)$/, '$1').replace(/\s*\(0x[0-9a-f]+\)/gi, '').replace(/Direct3D.*$/i, '').replace(/,\s*$/, '').split(',').slice(-1)[0]?.trim() || 'unknown GPU';
+  return [browser, g.slice(0, 48), cores ? `${cores} cores` : ''].filter(Boolean).join(' · ');
 }
 
 /** Resolves the effective preset: a manual pick wins, 'auto' uses the detected one. */

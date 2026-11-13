@@ -334,6 +334,11 @@ body.photo-mode .hud-xp, body.photo-mode .hud-achievement, body.photo-mode .debu
 /* title music toggle */
 .title-music { position: absolute; right: 18px; bottom: 18px; padding: 6px 12px; font-size: 13px; opacity: 0.75; }
 .title-music:hover { opacity: 1; }
+.title-gfx { position: absolute; left: 18px; bottom: 18px; padding: 6px 12px; font-size: 13px; opacity: 0.75; }
+.title-gfx:hover { opacity: 1; }
+.title-install { position: absolute; right: 18px; top: 16px; padding: 8px 14px; font-size: 15px; }
+.menu-adv { margin: 6px 0; padding: 6px 10px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 6px; }
+.menu-adv summary { cursor: pointer; font-weight: 600; }
 
 /* gun store counter (world/GunShop) */
 .gunshop { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(460px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto; display: none; z-index: 30; background: var(--panel); border: 1px solid rgba(217, 180, 74, 0.6); border-radius: 6px; padding: 16px 18px; }

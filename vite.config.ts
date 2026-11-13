@@ -1,5 +1,8 @@
 import { defineConfig } from 'vitest/config';
 import { loadEnv, type Plugin } from 'vite';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 
 /**
  * ads.txt for AdSense: generated into the build only when VITE_ADSENSE_CLIENT is set
@@ -17,11 +20,45 @@ function adsTxt(client: string): Plugin {
   };
 }
 
+/**
+ * Offline / installable play (PWA): emits `sw.js` with the build's file list baked in.
+ * The core (page, JS, CSS, icons) is cached when the service worker installs; everything else
+ * (textures, models, sky) is cached the first time it loads, and an installed app asks for the
+ * full set so it plays with no connection. See public/sw-template.js.
+ */
+function serviceWorker(): Plugin {
+  const walk = (dir: string, base = ''): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? walk(join(dir, e.name), `${base}${e.name}/`) : [`${base}${e.name}`]);
+  return {
+    name: 'sasta-sw',
+    apply: 'build',
+    generateBundle(_o, bundle) {
+      const built = Object.keys(bundle).filter((f) => !f.endsWith('.map'));
+      const pub = walk('public').filter((f) => f !== 'sw-template.js' && !f.endsWith('.md'));
+      const core = ['./', 'index.html', ...built.filter((f) => !/firebase|razorpay/i.test(f)), 'manifest.webmanifest', ...pub.filter((f) => f.startsWith('icons/'))];
+      const all = [...new Set([...core, ...pub])];
+      const version = createHash('sha1').update(all.join('|') + Object.values(bundle).map((b) => ('code' in b ? b.code.length : 0)).join(',')).digest('hex').slice(0, 10);
+      const tpl = readFileSync('public/sw-template.js', 'utf8');
+      const source = tpl.replace('__VERSION__', version).replace('__CORE__', JSON.stringify(core)).replace('__ALL__', JSON.stringify(all));
+      this.emitFile({ type: 'asset', fileName: 'sw.js', source });
+    },
+    closeBundle() {
+      // the template is only an input
+      try {
+        rmSync('dist/sw-template.js');
+      } catch {
+        /* not there */
+      }
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   return {
     base: './',
-    plugins: [adsTxt(env.VITE_ADSENSE_CLIENT ?? process.env.VITE_ADSENSE_CLIENT ?? '')],
+    plugins: [serviceWorker(), adsTxt(env.VITE_ADSENSE_CLIENT ?? process.env.VITE_ADSENSE_CLIENT ?? '')],
     build: {
       target: 'es2022',
       chunkSizeWarningLimit: 6000, // the lazily loaded Rapier chunk inlines its WASM as base64

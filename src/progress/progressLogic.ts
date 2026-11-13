@@ -28,10 +28,28 @@ export type StatId =
   /** unique stunt jumps completed (the count, not a running total) */
   | 'stuntJumps'
   /** street food bought */
-  | 'foodEaten';
+  | 'foodEaten'
+  // ---- career stats (profile dashboard); distances in metres, times in seconds
+  | 'playTime'
+  | 'distDriven'
+  | 'distWalked'
+  | 'distFlown'
+  | 'carsJacked'
+  | 'kills'
+  | 'copsKilled'
+  | 'deaths'
+  | 'shots'
+  | 'shotsHit'
+  | 'headshots'
+  /** highest wanted level reached */
+  | 'maxWanted'
+  /** fastest ground speed, km/h */
+  | 'topSpeed'
+  /** longest single wanted chase, seconds */
+  | 'longestChase';
 
 /** Stats that keep the best value rather than adding up. */
-export const MAX_STATS: ReadonlySet<StatId> = new Set<StatId>(['escapeStars', 'bestDrift', 'bestAir', 'fiveStarTime', 'partsLost', 'stuntJumps']);
+export const MAX_STATS: ReadonlySet<StatId> = new Set<StatId>(['escapeStars', 'bestDrift', 'bestAir', 'fiveStarTime', 'partsLost', 'stuntJumps', 'maxWanted', 'topSpeed', 'longestChase']);
 
 export interface ProgressState {
   xp: number;
@@ -75,6 +93,12 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'castaway', name: 'Castaway', desc: 'Set foot on the lighthouse island.', hint: 'Not everything is on the map’s land.', xp: 200, coins: 50, stat: 'island', need: 1 },
   { id: 'davyjones', name: 'Davy Jones’ Garage', desc: 'Sink a car in the harbor.', hint: 'The piers don’t have railings at the end.', xp: 150, coins: 40, stat: 'carsSunk', need: 1 },
   { id: 'tape', name: 'Held Together With Tape', desc: 'Keep driving a car that has lost 4 parts.', hint: 'Who needs bumpers?', xp: 150, coins: 40, stat: 'partsLost', need: 4 },
+  { id: 'roadtrip', name: 'Road Trip', desc: 'Drive 100 km.', hint: 'Just keep driving.', xp: 400, coins: 100, stat: 'distDriven', need: 100_000 },
+  { id: 'marathon', name: 'Marathon', desc: 'Walk or run 10 km.', hint: 'Cars are overrated.', xp: 300, coins: 80, stat: 'distWalked', need: 10_000 },
+  { id: 'aviator', name: 'Aviator', desc: 'Fly 20 km in a helicopter.', hint: 'Look up. Way up.', xp: 400, coins: 100, stat: 'distFlown', need: 20_000 },
+  { id: 'grandtheft', name: 'Grand Theft Sasta', desc: 'Pull 25 drivers out of their cars.', hint: 'Their car, your car.', xp: 300, coins: 80, stat: 'carsJacked', need: 25 },
+  { id: 'deadeye', name: 'Deadeye', desc: 'Land 25 headshots.', hint: 'Aim a little higher.', xp: 300, coins: 80, stat: 'headshots', need: 25 },
+  { id: 'speeddemon', name: 'Speed Demon', desc: 'Hit 200 km/h on the ground.', hint: 'Long straight, fast car, no brakes.', xp: 250, coins: 60, stat: 'topSpeed', need: 200 },
   { id: 'stuntdouble', name: 'Stunt Double', desc: `Complete all ${STUNT_JUMP_COUNT} unique stunt jumps.`, hint: 'Some ramps have flags. Hit them fast, land clean.', xp: 600, coins: 150, stat: 'stuntJumps', need: STUNT_JUMP_COUNT },
 ];
 

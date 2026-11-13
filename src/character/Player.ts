@@ -564,6 +564,7 @@ export class Player {
       const gunOut = !this.ctx.combat.melee;
       const r = jackReaction(Math.random(), Math.random(), Math.random() < 0.3, gunOut, this.ctx.theme.people === 'us');
       this.ctx.peds.spawnJacked(v, r);
+      this.ctx.bus.emit('stat', { id: 'carsJacked' });
       this.ctx.audio.grunt(v.currPos, false);
       this.ctx.cameraRig.shake(0.12);
     }

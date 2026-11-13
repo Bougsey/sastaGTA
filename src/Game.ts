@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { renderDashboard } from './ui/ProfileDashboard';
 import type { GameContext } from './core/GameContext';
 import { EventBus } from './core/EventBus';
 import { FixedLoop } from './core/FixedLoop';
 import { Input } from './core/Input';
 import { Physics } from './core/Physics';
-import { QUALITY_PROFILES, saveSettings, safeStorage, type Settings } from './core/Settings';
+import { effectiveProfile, saveSettings, safeStorage, type Settings } from './core/Settings';
 import { Debug } from './core/Debug';
 import { assetTier, DynamicRes, probeNet } from './core/deviceProbe';
 import { setTextureTier } from './world/textures';
@@ -133,7 +134,7 @@ export class Game {
     const progress = opts.onProgress ?? (() => {});
     progress(0.05, 'Starting physics');
     const physics = await Physics.create();
-    const quality = QUALITY_PROFILES[opts.settings.quality];
+    const quality = effectiveProfile(opts.settings);
     // what to download for this device / connection (half-size textures, no photo sky on weak ones)
     const tier = assetTier(opts.settings.quality, probeNet());
     setTextureTier(tier.textures);
@@ -319,7 +320,16 @@ export class Game {
           if (r.rewarded) return r.skippedReason === 'premium' ? 'Ammo refilled (Sasta Pass: no ad)' : 'Ammo refilled';
           return r.skippedReason === 'cooldown' ? 'Not yet: try again in a minute' : r.shown ? 'Ad closed early: no refill' : 'No ad available right now';
         }),
-      renderProfile: ctx.online?.configured ? (panel) => ctx.online!.renderProfile(panel) : undefined,
+      renderProfile: (panel) =>
+        renderDashboard(panel, {
+          storage: safeStorage(),
+          online: ctx.online,
+          allowImport: false,
+          data: () => ({
+            progress: ctx.progress.state, money: ctx.player.money, coins: ctx.player.coins, city: ctx.theme.id,
+            jobs: ctx.missions.serialize().length, cheated: ctx.cheats.cheated, savedAt: this.saves.load()?.savedAt ?? null,
+          }),
+        }),
       renderShop: (panel) => ctx.shop.renderInto(panel),
       renderProgress: (panel) => ctx.progress.renderInto(panel),
       renderJobs: (panel) => ctx.missions.renderInto(panel),
@@ -329,6 +339,14 @@ export class Game {
       settingsChanged: (s) => {
         saveSettings(s);
         ctx.audio.setVolume(s.volume);
+        // render resolution applies live
+        const pr = Math.min(window.devicePixelRatio, effectiveProfile(s).pixelRatio);
+        if (Math.abs(pr - this.basePixelRatio) > 0.01) {
+          this.basePixelRatio = pr;
+          const cur = pr * this.dynRes.scale;
+          ctx.renderer.setPixelRatio(cur);
+          this.composer?.setPixelRatio?.(cur);
+        }
       },
     });
     ctx.interiors.onSave = () => this.save();
@@ -652,6 +670,9 @@ export class Game {
     this.last = performance.now();
     const frame = (now: number) => {
       this.raf = requestAnimationFrame(frame);
+      // optional FPS cap (laptops on battery, hot phones): skip display frames until it's time
+      const cap = this.ctx.settings.fpsCap;
+      if (cap > 0 && now - this.last < 1000 / cap - 2) return;
       const dt = Math.min(0.1, (now - this.last) / 1000);
       this.last = now;
       this.frame(dt);
