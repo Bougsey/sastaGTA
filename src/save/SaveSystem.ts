@@ -51,6 +51,8 @@ export interface SaveData {
   cheated?: boolean;
   /** food meter 0..100 (optional: older saves start full) */
   hunger?: number;
+  /** you had a dog following you (optional) */
+  pet?: boolean;
 }
 
 type KV = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -100,6 +102,7 @@ export function validateSave(obj: unknown): SaveData | null {
     properties,
     cheated: o.cheated === true,
     hunger: o.hunger === undefined ? undefined : validHunger(o.hunger),
+    pet: o.pet === true ? true : undefined,
     daily: o.daily ?? null,
     stuntJumps: o.stuntJumps === undefined ? undefined : validateStuntJumps(o.stuntJumps),
     city,

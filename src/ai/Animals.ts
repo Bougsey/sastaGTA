@@ -497,6 +497,16 @@ export class Animals {
     this.carHits();
   }
 
+  /** Loading a save where a dog was following you: a dog trots up beside you. */
+  restorePet(): void {
+    if (this.pet >= 0) return;
+    const pp = this.ctx.player.position;
+    const i = this.spawn('dog', pp.x + 1.5, pp.z - 1.5);
+    if (i < 0) return;
+    this.pet = i;
+    this.petLabel = petName(this.ctx.theme.country);
+  }
+
   /** F next to a dog (on foot): it's yours now. Runs before the player in the fixed step. */
   interact(): void {
     const ctx = this.ctx;

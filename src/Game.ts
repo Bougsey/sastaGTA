@@ -534,6 +534,7 @@ export class Game {
       properties: ctx.properties.serialize(),
       cheated: ctx.cheats.serialize(),
       hunger: Math.round(p.hunger),
+      pet: ctx.animals.pet >= 0,
     };
   }
 
@@ -571,6 +572,7 @@ export class Game {
     p.coins = s.coins ?? 0;
     p.armor = s.armor ?? 0;
     p.hunger = s.hunger ?? 100;
+    if (s.pet) ctx.animals.restorePet();
     ctx.shop.load(s.shop);
     ctx.progress.load(s.progress);
     ctx.garage.load(s.garage);
