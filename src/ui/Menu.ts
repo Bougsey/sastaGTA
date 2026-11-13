@@ -28,6 +28,7 @@ export interface MenuCallbacks {
 }
 
 const CONTROLS: [string, string][] = [
+  ['Street dance (crowds tip)', 'B'],
   ['Move / Drive', 'W A S D  ·  Left stick'],
   ['Look', 'Mouse  ·  Right stick'],
   ['Sprint / Nitro (in a car)', 'Shift  ·  A'],

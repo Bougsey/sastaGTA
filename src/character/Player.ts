@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { danceXp, EMOTE_TIME } from '../world/buskLogic';
 import { soberStep } from '../world/nightlifeLogic';
 import { JACK_YANK_AT, jackReaction } from '../ai/jackLogic';
 import { hungerStep, regenFactor, REFRESH_SPEED, starveDamage } from '../world/foodLogic';
@@ -114,6 +115,8 @@ export class Player {
   private tumble = 0;
   private tumbleRate = 0;
   private downed = 0;
+  /** seconds left of a street dance emote (see emote()) */
+  emoteT = 0;
   /** parachute open (falling from height: Space pulls the cord) */
   chute = false;
   private chuteMesh: THREE.Group;
@@ -295,6 +298,7 @@ export class Player {
     const len = Math.min(1, _move.length());
     if (len > 0.01) _move.normalize().multiplyScalar(speed * len);
     this.moveSpeed = _move.length();
+    this.updateEmote(dt, wet);
 
     // facing
     let targetYaw = this.yaw;
@@ -954,7 +958,25 @@ export class Player {
       _v.z += Math.cos(this.yaw) * fwd;
       _v.y += 0.9 * (1 - Math.cos(t));
     }
+    this.model.setPose?.(this.swimming ? 'swim' : this.ctx.nightlife?.dancing || this.emoteT > 0 ? 'dance' : this.ctx.chat.open ? 'talk' : 'none');
     this.model.update(_v.x, _v.y, _v.z, this.yaw, this.walkPhase, this.downed > 0 ? 0 : this.moveSpeed, this.aiming || this.firing, aimPitch, lying, dt, t);
+  }
+
+  /** B: street dance. Moving, aiming, firing or getting in the water stops it. */
+  private updateEmote(dt: number, wet: boolean): void {
+    const ctx = this.ctx;
+    if (ctx.input.consume('emote') && this.emoteT <= 0 && !wet && this.grounded && !ctx.interiors.inside && !ctx.paused) {
+      this.emoteT = EMOTE_TIME;
+      ctx.hud.toast('Busting a move… (people may tip)', 'info');
+    }
+    if (this.emoteT <= 0) return;
+    const stop = this.moveSpeed > 0.5 || this.aiming || this.firing || wet || this.mode !== 'onFoot';
+    this.emoteT = stop ? 0 : this.emoteT - dt;
+    if (this.emoteT > 0) ctx.peds.perform(this.currPos.x, this.currPos.z);
+    else {
+      const peak = ctx.peds.endPerformance();
+      if (peak > 0) ctx.bus.emit('xp', { amount: danceXp(peak), label: `Street dance (${peak} watching)` });
+    }
   }
 
   dispose(): void {

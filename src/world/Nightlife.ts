@@ -354,6 +354,11 @@ export class Nightlife {
     this.refreshLabel();
   }
 
+  /** on the dance floor right now (the player model plays its dance clip) */
+  get dancing(): boolean {
+    return this.danceT > 0;
+  }
+
   dance(): void {
     if (this.danceT > 0) return;
     this.danceT = DANCE_TIME;

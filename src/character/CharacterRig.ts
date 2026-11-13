@@ -227,6 +227,39 @@ export interface PoseParams {
  * Legs: hip swing, knee flexes during the swing phase, ankle keeps the foot flat.
  * Arms swing opposite the legs, elbows bend more when running.
  */
+/** Procedural dance (for the box-rig humans): bouncing knees, hip sway, arms pumping overhead. */
+export function applyDancePose(out: Pose, t: number, style = 0): void {
+  const r = out.rot;
+  const beat = t * Math.PI * 4.2; // ~126 bpm
+  const s = Math.sin(beat), c = Math.cos(beat * 0.5);
+  r.kneeL.x = 0.25 + Math.max(0, s) * 0.35;
+  r.kneeR.x = 0.25 + Math.max(0, -s) * 0.35;
+  r.hipL.x = -0.15 - Math.max(0, s) * 0.2;
+  r.hipR.x = -0.15 - Math.max(0, -s) * 0.2;
+  r.ankleL.x = r.ankleR.x = 0.1;
+  r.pelvis.y = c * 0.35;
+  r.pelvis.z = s * 0.06;
+  r.spine.y = -c * 0.25;
+  r.spine.z = -s * 0.08;
+  r.neck.x = Math.abs(s) * 0.15;
+  if (style % 2 === 0) {
+    // hands in the air
+    r.shoulderL.x = -2.7 + s * 0.35;
+    r.shoulderR.x = -2.7 - s * 0.35;
+    r.shoulderL.z = 0.35;
+    r.shoulderR.z = -0.35;
+    r.elbowL.x = r.elbowR.x = -0.35 - Math.abs(c) * 0.3;
+  } else {
+    // elbows out, fists pumping
+    r.shoulderL.x = -0.9 + s * 0.6;
+    r.shoulderR.x = -0.9 - s * 0.6;
+    r.shoulderL.z = 0.6;
+    r.shoulderR.z = -0.6;
+    r.elbowL.x = r.elbowR.x = -1.6;
+  }
+  out.bob = -Math.abs(s) * 0.06;
+}
+
 export function computePose(out: Pose, p: PoseParams): Pose {
   const r = out.rot;
   for (const j of JOINT_ORDER) r[j].set(0, 0, 0);
@@ -446,8 +479,13 @@ export function baseMatrix(out: THREE.Matrix4, x: number, y: number, z: number, 
 }
 
 /** Common interface for the player's visual (procedural rig or skinned glTF model). */
+/** full-body actions a skinned model can play over the movement clips */
+export type CharPose = 'none' | 'swim' | 'dance' | 'talk' | 'sit' | 'punch';
+
 export interface CharacterVisual {
   readonly root: THREE.Object3D;
+  /** optional: an action clip (dance, swim, talk, ...); procedural humans ignore it */
+  setPose?(pose: CharPose): void;
   gunVisible: boolean;
   setWeapon(kind: WeaponId): void;
   /** optional: melee weapon + animation state (kind null = guns). The gun is hidden while melee is out. */
@@ -527,6 +565,11 @@ export class CharacterModel implements CharacterVisual {
   private rig = new RigEvaluator();
   private materials: THREE.Material[] = [];
   private time = 0;
+  private charPose: CharPose = 'none';
+
+  setPose(pose: CharPose): void {
+    this.charPose = pose;
+  }
 
   private matFor = new Map<number, THREE.MeshStandardMaterial>();
   private matOf(color: number, slot: ColorSlot): THREE.MeshStandardMaterial {
@@ -586,6 +629,7 @@ export class CharacterModel implements CharacterVisual {
     // melee: guard / punches / slashes while fighting (attacking or blocking)
     const m = this.melee;
     if (m && mk && lying === 0 && tumble === 0 && (aiming || m.t >= 0)) applyMeleePose(this.pose, mk, m.move, m.t, m.strikeAt, m.blocking, speed > 0.2);
+    else if (this.charPose === 'dance' && lying === 0 && speed < 0.5) applyDancePose(this.pose, this.time, 0);
     this.rig.evaluate(this.base, this.pose, this.app, this.mats);
     for (const p of PARTS) this.parts[p].matrix.copy(this.mats[p]);
     // Gun (or knife) in the right hand, pointing along the hand

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { makeGun, type Appearance, type CharacterVisual } from './CharacterRig';
+import { makeGun, type Appearance, type CharacterVisual, type CharPose } from './CharacterRig';
 import { WEAPONS, WEAPON_ORDER, type WeaponId } from '../combat/weapons/configs';
 import type { MeleeAnim } from '../combat/meleeLogic';
 
@@ -39,7 +39,14 @@ let sharedClips: THREE.AnimationClip[] = [];
  * `"character": true` + `models/character.glb`). Resolves to true when at least one loaded.
  * `enabled = false` (low quality) keeps the cheap instanced humans.
  */
-export async function preloadCharacterModel(enabled = true): Promise<boolean> {
+let npcSkinned = true;
+
+/**
+ * `npcs = false` (medium quality): only the player uses the skinned model; the crowds stay
+ * cheap instanced humans.
+ */
+export async function preloadCharacterModel(enabled = true, npcs = true): Promise<boolean> {
+  npcSkinned = npcs;
   if (templates.length) return true;
   if (!enabled) return false;
   let urls: string[] = [];
@@ -77,8 +84,9 @@ export async function preloadCharacterModel(enabled = true): Promise<boolean> {
   }
 }
 
+/** skinned pedestrians (high quality) */
 export function hasCharacterModel(): boolean {
-  return templates.length > 0;
+  return templates.length > 0 && npcSkinned;
 }
 
 export function createPlayerVisual(): CharacterVisual | null {
@@ -89,21 +97,36 @@ export function createNpcVisual(app: Appearance): CharacterVisual | null {
   return templates.length ? new SkinnedCharacter(app) : null;
 }
 
-type ClipKey = 'idle' | 'walk' | 'run' | 'aim' | 'death';
+type ClipKey = 'idle' | 'walk' | 'run' | 'sprint' | 'aim' | 'death' | 'punch' | 'swim' | 'dance' | 'talk' | 'sit';
+// order matters: 'sprint' is matched before 'run' grabs it
 const PATTERNS: Record<ClipKey, RegExp> = {
   idle: /idle|stand|breath/i,
   walk: /walk/i,
-  run: /run|jog|sprint/i,
+  sprint: /sprint/i,
+  run: /^(?!.*sprint).*(run|jog)/i,
   aim: /aim|pistol|rifle|shoot|gun/i,
   death: /death|dying|die|dead/i,
+  punch: /punch|attack|melee|hit/i,
+  swim: /swim/i,
+  dance: /dance/i,
+  talk: /talk|chat|wave/i,
+  sit: /sit|drive/i,
 };
 const FALLBACK: Record<ClipKey, ClipKey[]> = {
   idle: ['walk'],
   walk: ['run', 'idle'],
   run: ['walk', 'idle'],
+  sprint: ['run', 'walk'],
   aim: ['idle'],
   death: ['idle'],
+  punch: ['aim', 'idle'],
+  swim: ['walk', 'idle'],
+  dance: ['idle'],
+  talk: ['idle'],
+  sit: ['idle'],
 };
+/** one-shot clips (play once and hold / return) */
+const ONCE: ReadonlySet<ClipKey> = new Set<ClipKey>(['death']);
 
 const _v = new THREE.Vector3();
 const _white = new THREE.Color(0xffffff);
@@ -118,7 +141,13 @@ class SkinnedCharacter implements CharacterVisual {
   private gunKind: WeaponId = 'pistol';
   private hand: THREE.Object3D | null = null;
   private materials: THREE.Material[] = [];
+  private pose: CharPose = 'none';
+  private lastSwing = -1;
   gunVisible = true;
+
+  setPose(pose: CharPose): void {
+    this.pose = pose;
+  }
 
   constructor(app: Appearance | null) {
     // the player is the first model; NPCs with long hair get a female body when there is one
@@ -177,11 +206,14 @@ class SkinnedCharacter implements CharacterVisual {
       if (clip) this.actions[key] = this.mixer.clipAction(clip);
     }
     if (!Object.keys(this.actions).length && clips[0]) this.actions.idle = this.mixer.clipAction(clips[0]);
-    const death = this.actions.death;
-    if (death) {
-      death.setLoop(THREE.LoopOnce, 1);
-      death.clampWhenFinished = true;
+    for (const k of ONCE) {
+      const a = this.actions[k];
+      if (!a) continue;
+      a.setLoop(THREE.LoopOnce, 1);
+      a.clampWhenFinished = true;
     }
+    // all characters don't dance in lock-step
+    if (app) for (const a of Object.values(this.actions)) a!.time = ((app.shirt * 7 + app.pants) % 997) / 997 * a!.getClip().duration;
 
     const gunMat = new THREE.MeshStandardMaterial({ color: 0x1c1c1e, metalness: 0.75, roughness: 0.35 });
     this.materials.push(gunMat);
@@ -227,13 +259,25 @@ class SkinnedCharacter implements CharacterVisual {
     this.root.position.set(x, y, z);
     this.root.rotation.set(0, yaw, 0);
     let key: ClipKey = 'idle';
+    const swinging = !!this.melee && this.melee.t >= 0;
     if (lying > 0) key = 'death';
+    else if (this.pose === 'swim') key = 'swim';
+    else if (swinging || this.pose === 'punch') key = 'punch';
+    else if (this.pose !== 'none' && speed < 0.5) key = this.pose;
     else if (aiming && speed < 2.5) key = 'aim';
-    else if (speed > 4.5) key = 'run';
+    else if (speed > 6.2) key = 'sprint';
+    else if (speed > 3.2) key = 'run';
     else if (speed > 0.2) key = 'walk';
     this.play(key);
+    // each new melee swing restarts the punch
+    if (swinging && this.current === 'punch' && this.melee!.t < this.lastSwing) this.actions.punch?.reset().play();
+    this.lastSwing = swinging ? this.melee!.t : -1;
     const a = this.current ? this.actions[this.current] : null;
-    if (a && (this.current === 'walk' || this.current === 'run')) a.timeScale = THREE.MathUtils.clamp(speed / (this.current === 'run' ? 6.5 : 2.6), 0.5, 1.8);
+    if (a && (this.current === 'walk' || this.current === 'run' || this.current === 'sprint')) {
+      const ref = this.current === 'sprint' ? 7.5 : this.current === 'run' ? 5.2 : 2.6;
+      a.timeScale = THREE.MathUtils.clamp(speed / ref, 0.6, 1.6);
+    } else if (a && this.current === 'swim') a.timeScale = THREE.MathUtils.clamp(0.6 + speed / 3, 0.6, 1.5);
+    else if (a) a.timeScale = 1;
     this.mixer.update(dt);
     for (const k of WEAPON_ORDER) this.guns[k].visible = this.gunVisible && !this.melee?.kind && k === this.gunKind;
   }

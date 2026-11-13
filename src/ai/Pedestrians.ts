@@ -1,9 +1,12 @@
 import * as THREE from 'three';
+import { AUDIENCE_RADIUS, MAX_TIPS, tipAmount, tipChancePerSec } from '../world/buskLogic';
+import { formatMoney } from '../world/travelLogic';
 import type { GameContext } from '../core/GameContext';
 import { G, groups } from '../core/Physics';
 import { insideBuilding, type Block } from '../world/CityGen';
 import { applyFlinch, applyMeleePose, baseMatrix, computePose, copAppearance, newPartMatrices, newPose, PART_COLOR, PARTS, partGeometry, PLAYER_APPEARANCE, randomAppearance, RigEvaluator, type Appearance, type CharacterVisual, type PartName } from '../character/CharacterRig';
 import { createNpcVisual, hasCharacterModel } from '../character/CharacterAssets';
+import { applyDancePose } from '../character/CharacterRig';
 import { explosionDamage } from '../vehicles/damage';
 import { pushOutOfBox } from '../world/breakLogic';
 import { policeBudget } from './wanted';
@@ -54,6 +57,8 @@ export interface Ped {
   /** hit-reaction timer (s), and a punch in progress (s since it started, 0 = none) */
   flinch: number;
   punchT: number;
+  /** watching the player's street dance (faces them, may dance along) */
+  watching: boolean;
   punchHit: boolean;
   punchMove: number;
   app: Appearance;
@@ -126,6 +131,28 @@ export class Pedestrians {
   readonly obstacles: { x: number; z: number; w: number; d: number }[] = [];
   /** ped the player is talking to (frozen, faces the player); -1 = none */
   talkIndex = -1;
+  /** player street-dancing here (see perform()) */
+  private show = { x: 0, z: 0, t: 0, watchers: 0, tips: 0, peak: 0 };
+
+  /** Called every tick while the player dances; returns how many people are watching. */
+  perform(x: number, z: number): number {
+    const sh = this.show;
+    if (sh.t <= 0) {
+      sh.tips = 0;
+      sh.peak = 0;
+    }
+    sh.x = x;
+    sh.z = z;
+    sh.t = 0.25;
+    return sh.watchers;
+  }
+
+  /** the dance ended: XP by the biggest crowd */
+  endPerformance(): number {
+    const peak = this.show.peak;
+    this.show.peak = 0;
+    return peak;
+  }
   /** peds drawn last frame (debug overlay) */
   drawn = 0;
 
@@ -167,7 +194,7 @@ export class Pedestrians {
       active: false, role: 'civ', state: 'wander', x: 0, z: 0, y: CURB_Y, px: 0, pz: 0, py: CURB_Y, yaw: 0, speed: 0, health: 40,
       armed: false, brave: false, block: 0, corner: 0, dir: 1, tx: 0, tz: 0, crossing: false, timer: 0, fireCd: 0,
       threatX: 0, threatZ: 0, phase: 0, deadTime: 0, vx: 0, vz: 0, vy: 0, tumble: 0, tumbleVel: 0, roll: 0, hitCd: 0, reportTimer: -1, losTimer: 0, hasLos: false,
-      fists: false, flinch: 0, punchT: 0, punchHit: false, punchMove: 0,
+      fists: false, flinch: 0, punchT: 0, watching: false, punchHit: false, punchMove: 0,
       app: PLAYER_APPEARANCE, visual: null, seed: (Math.random() * 0x7fffffff) | 0, postX: 0, postZ: 0, postYaw: 0, lane: 1.75,
     };
   }
@@ -794,6 +821,7 @@ export class Pedestrians {
       }
     }
 
+    let watchers = 0;
     for (let i = 0; i < this.peds.length; i++) {
       const p = this.peds[i];
       if (!p.active) continue;
@@ -869,6 +897,16 @@ export class Pedestrians {
         if (p.vy === 0) p.y = this.groundAt(p.x, p.z);
         continue;
       }
+      // street dance audience: stop, face the dancer, some dance along, the odd tip
+      p.watching = false;
+      if (this.show.t > 0 && p.role === 'civ' && (p.state === 'wander' || p.state === 'idle') && (p.x - this.show.x) ** 2 + (p.z - this.show.z) ** 2 < AUDIENCE_RADIUS ** 2) {
+        p.watching = true;
+        watchers++;
+        p.speed = 0;
+        p.yaw = Math.atan2(this.show.x - p.x, this.show.z - p.z);
+        if (p.vy === 0) p.y = this.groundAt(p.x, p.z);
+        continue;
+      }
       switch (p.state) {
         case 'wander':
         case 'idle':
@@ -884,6 +922,25 @@ export class Pedestrians {
       }
       p.phase += dt * (p.speed > 0.1 ? 2 + p.speed * 1.1 : 0);
       if (p.vy === 0) p.y = this.groundAt(p.x, p.z);
+    }
+    this.updateShow(watchers, dt);
+  }
+
+  private updateShow(watchers: number, dt: number): void {
+    const sh = this.show;
+    if (sh.t <= 0) {
+      sh.watchers = 0;
+      return;
+    }
+    sh.t -= dt;
+    sh.watchers = watchers;
+    sh.peak = Math.max(sh.peak, watchers);
+    if (sh.tips < MAX_TIPS && Math.random() < tipChancePerSec(watchers, this.ctx.wanted.stars) * dt) {
+      sh.tips++;
+      const amt = tipAmount(Math.random());
+      this.ctx.player.money += amt;
+      this.ctx.bus.emit('toast', { text: `Someone tossed you a tip: +${formatMoney(amt, this.ctx.theme.country)}`, kind: 'info' });
+      this.ctx.audio.pickup('cash');
     }
   }
 
@@ -1178,11 +1235,14 @@ export class Pedestrians {
       const panic = p.state === 'flee' && p.role === 'civ' && Math.sin(p.phase * 0.1) > 0.3;
       if (this.skinned && p.visual) {
         p.visual.gunVisible = p.armed && p.state === 'fight';
+        // full-body clips: punches in a brawl, talking with you, the odd chat while standing about
+        p.visual.setPose?.(brawl && p.punchT > 0 ? 'punch' : p.watching ? (i % 2 ? 'dance' : 'talk') : i === this.talkIndex ? 'talk' : p.state === 'idle' && p.role === 'civ' && i % 3 === 0 ? 'talk' : 'none');
         p.visual.update(x, y, z, p.yaw, p.phase, lying ? 0 : p.speed, aiming, 0, lying, dt);
         continue;
       }
       baseMatrix(this.base, x, y, z, p.yaw, lying, p.tumble, p.roll);
       computePose(this.pose, { phase: p.phase, speed: lying ? 0 : p.speed, aiming: aiming && !lying, aimPitch: 0, time: this.time + i * 1.7, panic, rifle: p.role === 'soldier' });
+      if (p.watching && i % 2 && !lying) applyDancePose(this.pose, this.time + i * 0.37, i >> 1);
       if (brawl) applyMeleePose(this.pose, 'fists', p.punchMove, p.punchT > 0 ? Math.min(1, p.punchT / PUNCH_TOTAL) : -1, NPC_PUNCH.windup / PUNCH_TOTAL, false, p.speed > 0.2);
       if (p.flinch > 0 && !lying) applyFlinch(this.pose, p.flinch / FLINCH);
       this.rig.evaluate(this.base, this.pose, p.app, this.mats);
