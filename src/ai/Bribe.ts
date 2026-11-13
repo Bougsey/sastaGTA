@@ -13,7 +13,18 @@ export class Bribe {
 
   constructor(private ctx: GameContext) {}
 
-  private nearCop(): number {
+  /** a cop on foot within reach, or a stopped police car right next to you (the window rolls down) */
+  private nearCop(): boolean {
+    const ctx = this.ctx;
+    const pl = ctx.player.position;
+    for (const v of ctx.vehicles.list) {
+      if (v.driver !== 'police' || v.exploded || v.cfg.heli || v.cfg.boat || Math.abs(v.speed) > 3) continue;
+      if ((v.position.x - pl.x) ** 2 + (v.position.z - pl.z) ** 2 < 4.2 * 4.2) return true;
+    }
+    return this.nearFootCop() >= 0;
+  }
+
+  private nearFootCop(): number {
     const ctx = this.ctx;
     const pl = ctx.player.position;
     let best = -1, bd = BRIBE_REACH * BRIBE_REACH;
@@ -36,8 +47,7 @@ export class Bribe {
     this.cooldown = Math.max(0, this.cooldown - dt);
     const stars = ctx.wanted.stars;
     if (stars <= 0 || stars > MAX_BRIBE_STARS || ctx.player.mode !== 'onFoot' || this.cooldown > 0 || ctx.paused) return;
-    const cop = this.nearCop();
-    if (cop < 0) return;
+    if (!this.nearCop()) return;
     const country = ctx.theme.country;
     const price = bribePrice(stars, country);
     this.prompt = `<kbd>F</kbd> Bribe the officer (${formatMoney(price, country)})`;
