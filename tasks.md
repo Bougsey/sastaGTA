@@ -378,3 +378,7 @@ Remaining gameplay (owner asked repeatedly): eat/drink + hunger/energy + clinics
 - [x] Night fireworks (India evenings, everywhere at midnight) with whistle + boom (`fx/fireworkLogic.ts`, `fx/Fireworks.ts`)
 - [x] Gully cricket: bat an over at a street match (timing minigame), Gully Legend achievement (`world/cricketLogic.ts`, `world/GullyCricket.ts`)
 - [x] Parked two-wheelers: real scooter/motorbike shapes; tinted curtain-wall glass on towers
+- [x] Breaking-news ticker about your exploits (`news/newsLogic.ts`, `news/NewsFlash.ts`)
+- [x] Vigilante (J in a police car): chase down fleeing criminals, levels, Long Arm of the Law (`missions/vigilanteLogic.ts`, `missions/Vigilante.ts`)
+- [x] Character creator: Look tab (body, skin, hair, style, shirt, sleeves, trousers, shoes, random) applied to both player models (`progress/lookLogic.ts`, `progress/lookApply.ts`, `progress/profileStore.ts`)
+- [x] Bouncers: gunfire inside a club/pub = thrown out + barred for the night
