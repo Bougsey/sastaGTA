@@ -222,11 +222,6 @@ export interface PoseParams {
   rifle?: boolean;
 }
 
-/**
- * Procedural locomotion. Positive X rotation swings a hanging limb backward.
- * Legs: hip swing, knee flexes during the swing phase, ankle keeps the foot flat.
- * Arms swing opposite the legs, elbows bend more when running.
- */
 /** Procedural dance (for the box-rig humans): bouncing knees, hip sway, arms pumping overhead. */
 export function applyDancePose(out: Pose, t: number, style = 0): void {
   const r = out.rot;
@@ -260,6 +255,11 @@ export function applyDancePose(out: Pose, t: number, style = 0): void {
   out.bob = -Math.abs(s) * 0.06;
 }
 
+/**
+ * Procedural locomotion. Positive X rotation swings a hanging limb backward.
+ * Legs: hip swing, knee flexes during the swing phase, ankle keeps the foot flat.
+ * Arms swing opposite the legs, elbows bend more when running.
+ */
 export function computePose(out: Pose, p: PoseParams): Pose {
   const r = out.rot;
   for (const j of JOINT_ORDER) r[j].set(0, 0, 0);
