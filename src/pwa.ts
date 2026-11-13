@@ -36,7 +36,7 @@ export async function cacheEverything(onProgress?: (done: number, total: number)
 }
 
 export function setupPwa(title: HTMLElement): void {
-  window.addEventListener('load', () => {
+  const register = () => {
     navigator.serviceWorker.register('./sw.js').then(() => {
       // installed app: make sure everything is on disk for offline play
       let full = false;
@@ -47,7 +47,10 @@ export function setupPwa(title: HTMLElement): void {
       }
       if (standalone() && !full) void cacheEverything();
     }).catch((e) => console.warn('[pwa] service worker', e));
-  });
+  };
+  // this module loads lazily, often after the page's load event
+  if (document.readyState === 'complete') register();
+  else window.addEventListener('load', register, { once: true });
 
   let deferred: InstallEvent | null = null;
   const btn = document.createElement('button');
