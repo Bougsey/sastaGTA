@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameContext } from '../core/GameContext';
 import { G, groups } from '../core/Physics';
-import { propHit } from './breakLogic';
+import { FOUNTAIN_REACH, fountainLift, propHit } from './breakLogic';
 import { PROP_RADIUS, streetPropLayout, type PropKind, type PropSpot } from './propLayout';
 import { ChunkedInstances } from './chunks';
 
@@ -171,8 +171,27 @@ export class StreetProps {
     // fountains run down, broken props come back when you're away
     const pl = ctx.player.position;
     for (let i = this.fountains.length - 1; i >= 0; i--) {
-      this.fountains[i].t -= dt;
-      if (this.fountains[i].t <= 0) this.fountains.splice(i, 1);
+      const f = this.fountains[i];
+      f.t -= dt;
+      if (f.t <= 0) { this.fountains.splice(i, 1); continue; }
+      const strength = Math.min(1, f.t / 6 + 0.35);
+      for (const v of ctx.vehicles.list) {
+        const d = Math.hypot(v.currPos.x - f.x, v.currPos.z - f.z);
+        if (d > FOUNTAIN_REACH) continue;
+        // the jet puts out a burning car (health 0, not yet blown) parked over it
+        if (!v.exploded && v.health <= 0 && v.extinguish() && v.driver === 'player') ctx.hud.toast('The hydrant put the fire out!', 'info');
+        // and lifts whatever sits on it (straight up through the middle: no flip)
+        if (!v.cfg.heli && v.currPos.y < 4) {
+          const lift = fountainLift(d, strength) * v.cfg.mass * dt;
+          if (lift > 0) v.body.applyImpulse({ x: 0, y: lift, z: 0 }, true);
+        }
+      }
+      // on foot: the spray shoves you back a little
+      const pp = ctx.player.position;
+      if (ctx.player.mode === 'onFoot') {
+        const dx = pp.x - f.x, dz = pp.z - f.z, d = Math.hypot(dx, dz);
+        if (d < 1.1 && d > 0.01) ctx.player.push.set((dx / d) * 4 * strength, 0, (dz / d) * 4 * strength);
+      }
     }
     for (const pr of this.props) {
       if (!pr.broken) continue;

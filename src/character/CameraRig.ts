@@ -234,8 +234,8 @@ export class CameraRig {
           // don't swing the view back to the front while aiming / shooting out of the window
           if (player.aiming || player.firing) this.carLookIdle = 0;
           else this.carLookIdle += dt;
-          if (this.carLookIdle > 1.2) {
-            this.carLookYaw *= 1 - Math.min(1, dt * 2.5);
+          if (this.carLookIdle > 2) {
+            this.carLookYaw *= 1 - Math.min(1, dt * 1.8);
             this.pitch += (-0.12 - this.pitch) * Math.min(1, dt * 2);
           }
         }

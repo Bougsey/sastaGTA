@@ -20,9 +20,9 @@ import { BREATH_MAX, breathStep, chuteClearance, DIVE_DEPTH, drownDamage } from 
 const HALF_H = 0.5;
 const RADIUS = 0.36;
 const FOOT_OFFSET = HALF_H + RADIUS; // body center -> feet
-const WALK = 3.4;
+const WALK = 4.6; // a brisk jog by default (Shift sprints); 3.4 felt sluggish
 const RUN = 7.0;
-const AIM_WALK = 2.3;
+const AIM_WALK = 2.8;
 const JUMP = 5.6;
 const GRAVITY = 20;
 const ENTER_RADIUS = 3.6;
@@ -98,7 +98,7 @@ export class Player {
   deadTime = 0;
   lastDamageTime = -99;
   /** knockback velocity (from cars/explosions), decays */
-  private push = new THREE.Vector3();
+  readonly push = new THREE.Vector3();
   private lastCarHit = -10;
   /** seconds left knocked down after a hard landing (slow, no jumping) */
   private stagger = 0;
@@ -284,7 +284,7 @@ export class Player {
     const sprint = input.isHeld('sprint') && !this.aiming;
     this.sprinting = sprint;
     this.stagger = Math.max(0, this.stagger - dt);
-    const speed = (wet ? (sprint ? SWIM_FAST : SWIM) : this.aiming ? AIM_WALK : sprint ? RUN * (this.refreshed > 0 ? REFRESH_SPEED : 1) : WALK) * (this.stagger > 0 ? 0.2 : 1);
+    const speed = (wet ? (sprint ? SWIM_FAST : SWIM) : this.aiming ? AIM_WALK : sprint ? RUN * (this.refreshed > 0 ? REFRESH_SPEED : 1) : WALK) * (this.stagger > 0 ? 0.45 : 1);
     // camera-relative movement
     const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
     const rx = -fz, rz = fx;
@@ -299,7 +299,7 @@ export class Player {
     else if (this.moveSpeed > 0.1) targetYaw = Math.atan2(_move.x, _move.z);
     let d = targetYaw - this.yaw;
     d = Math.atan2(Math.sin(d), Math.cos(d));
-    this.yaw += d * Math.min(1, dt * (this.aiming || ctx.cameraRig.firstPerson ? 20 : 10));
+    this.yaw += d * Math.min(1, dt * (this.aiming || ctx.cameraRig.firstPerson ? 20 : 16));
 
     // jump + gravity (in the water: float at swimming depth, Space climbs out)
     this.climbOut = wet ? dryPoint(harbor, this.currPos.x, this.currPos.z, 1.9) : null;

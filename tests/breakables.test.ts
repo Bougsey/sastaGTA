@@ -66,3 +66,13 @@ describe('street furniture layout', () => {
     }
   });
 });
+
+import { FOUNTAIN_REACH, fountainLift } from '../src/world/breakLogic';
+describe('hydrant fountain lift', () => {
+  it('pushes hardest in the middle, nothing past the reach', () => {
+    expect(fountainLift(0, 1)).toBeGreaterThan(9.8); // beats gravity right over the jet
+    expect(fountainLift(FOUNTAIN_REACH / 2, 1)).toBeLessThan(fountainLift(0, 1));
+    expect(fountainLift(FOUNTAIN_REACH, 1)).toBe(0);
+    expect(fountainLift(0, 0)).toBe(0);
+  });
+});

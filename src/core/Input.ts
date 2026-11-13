@@ -211,11 +211,21 @@ export class Input {
   };
   private onMouseMove = (e: MouseEvent) => {
     if (!this.pointerLocked || !this.enabled) return;
+    // Chrome/Windows sometimes reports a bogus jump of hundreds of px under pointer lock (and
+    // right after locking): that flicked the camera around. Drop such spikes.
+    const ok = mouseDeltaOk(e.movementX, e.movementY, this.lastMouseMag, this.skipMouse > 0);
+    if (this.skipMouse > 0) this.skipMouse--;
+    this.lastMouseMag = Math.hypot(e.movementX, e.movementY);
+    if (!ok) return;
     this.lookDX += e.movementX;
     this.lookDY += e.movementY;
   };
+  private lastMouseMag = 0;
+  private skipMouse = 0;
   private onPointerLockChange = () => {
     this.pointerLocked = document.pointerLockElement === this.canvas;
+    this.skipMouse = 2; // the first events after (re)locking carry the jump to the lock point
+    this.lastMouseMag = 0;
     if (!this.pointerLocked) {
       this.held.delete('fire');
       this.held.delete('aim');
@@ -238,4 +248,15 @@ export class Input {
 
 function clamp1(v: number): number {
   return v > 1 ? 1 : v < -1 ? -1 : v;
+}
+
+/**
+ * Is a pointer-lock mouse delta real? Rejects the spikes some browsers emit (a sudden jump of
+ * hundreds of px out of slow movement), and anything big in the first events after locking.
+ */
+export function mouseDeltaOk(dx: number, dy: number, lastMag: number, justLocked: boolean): boolean {
+  const mag = Math.hypot(dx, dy);
+  if (justLocked) return mag < 60;
+  if (mag > 400) return false;
+  return !(mag > 180 && mag > lastMag * 6 + 40);
 }

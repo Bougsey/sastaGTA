@@ -32,3 +32,14 @@ export function pushOutOfBox(
   out.z = cz + fz * a - fx * s;
   return true;
 }
+
+/**
+ * Upward push (m/s² per kg of the car) from a burst hydrant's jet at horizontal distance `d` (m),
+ * `strength` 0..1 (it weakens as the hydrant runs down). Enough to bounce a car on its springs
+ * and pop a light one up a little; zero past the reach.
+ */
+export const FOUNTAIN_REACH = 1.6;
+export function fountainLift(d: number, strength: number): number {
+  if (d >= FOUNTAIN_REACH || strength <= 0) return 0;
+  return 14 * strength * (1 - d / FOUNTAIN_REACH);
+}
