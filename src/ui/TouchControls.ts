@@ -123,6 +123,7 @@ export class TouchControls {
     this.btn('TALK', 'talk', 'sm', { left: 262, top: 12 });
     this.btn('📯', 'horn', 'sm', { left: 312, top: 12 });
     this.btn('📱', 'phone', 'sm', { left: 362, top: 12 });
+    this.btn('ROPE', 'grapple', 'sm', { right: 366, bottom: 236 });
   }
 
   private zone(from: number, to: number): HTMLDivElement {

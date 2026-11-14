@@ -4,10 +4,11 @@
  */
 import { WEAPONS, WEAPON_ORDER, type WeaponId } from '../combat/weapons/configs';
 import { ARMOR_MAX } from '../combat/armorLogic';
+import { CHUTE_PRICE, ROPE_PRICE } from '../character/gearLogic';
 
 export const GUN_SHOP_NAME = 'Liberty Arms';
 
-export type GunShopItemKind = 'gun' | 'ammo' | 'armor';
+export type GunShopItemKind = 'gun' | 'ammo' | 'armor' | 'gear';
 
 export interface GunShopItem {
   id: string;
@@ -46,6 +47,8 @@ export function gunShopCatalog(): GunShopItem[] {
     items.push({ id: `ammo:${w}`, kind: 'ammo', weapon: w, label: `${WEAPONS[w].name} ammo (${AMMO[w].amount})`, price: AMMO[w].price, amount: AMMO[w].amount });
   }
   items.push({ id: 'armor', kind: 'armor', label: 'Body armour', price: ARMOR_PRICE, amount: ARMOR_MAX });
+  items.push({ id: 'gear:chute', kind: 'gear', label: 'Parachute (one jump)', price: CHUTE_PRICE, amount: 1 });
+  items.push({ id: 'gear:rope', kind: 'gear', label: 'Grappling rope (Z)', price: ROPE_PRICE, amount: 1 });
   return items;
 }
 
@@ -55,6 +58,8 @@ export interface Buyer {
   owned: Record<WeaponId, boolean>;
   reserve: Record<WeaponId, number>;
   armor: number;
+  chute?: boolean;
+  rope?: boolean;
 }
 
 export type BuyResult = 'ok' | 'wanted' | 'broke' | 'owned' | 'full' | 'needGun';
@@ -74,6 +79,8 @@ export function canBuy(item: GunShopItem, b: Buyer): BuyResult {
     if (b.reserve[item.weapon] >= WEAPONS[item.weapon].maxReserve) return 'full';
   }
   if (item.kind === 'armor' && b.armor >= ARMOR_MAX) return 'full';
+  if (item.id === 'gear:chute' && b.chute) return 'owned';
+  if (item.id === 'gear:rope' && b.rope) return 'owned';
   if (b.money < itemPrice(item, b)) return 'broke';
   return 'ok';
 }

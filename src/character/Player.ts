@@ -18,6 +18,7 @@ import type { DoorInfo } from '../world/City';
 import type { InteriorAction } from '../world/Interiors';
 import { dryPoint, inSea, SWIM_Y, WATER_Y } from '../world/harborLogic';
 import { absorbDamage } from '../combat/armorLogic';
+import { bailDamage, BAIL_CARRY, BAIL_MIN_SPEED, ROPE_LIP_SEARCH, ROPE_RANGE, ropeDuration } from './gearLogic';
 import { canOpenChute, CHUTE_GLIDE, chuteVelY, dropHeight, fallDamage, FALL_STAGGER_HEIGHT } from './fallLogic';
 import { canClimb, climbDuration, climbPath, CLIMB_MAX, CLIMB_REACH } from './climbLogic';
 import { BREATH_MAX, breathStep, chuteClearance, DIVE_DEPTH, drownDamage } from './swimLogic';
@@ -111,6 +112,7 @@ export class Player {
   /** carjacking in progress: the owner is still in the seat until the door opens */
   private jackPending: Vehicle | null = null;
   private thrownAt = -99;
+  private jumpedAt = -99;
   private leftVehicle: Vehicle | null = null;
   private leftAt = -99;
   private jumpWarnAt = -99;
@@ -123,6 +125,13 @@ export class Player {
   private baraatDance = false;
   /** parachute open (falling from height: Space pulls the cord) */
   chute = false;
+  /** a packed parachute to jump with (bought, or from under an aircraft seat) */
+  hasChute = false;
+  /** grappling rope (Z) */
+  hasRope = false;
+  private ropeLine: THREE.Line;
+  private ropeAnchor = new THREE.Vector3();
+  private ropeUntil = -1;
   private chuteMesh: THREE.Group;
   private chuteHinted = false;
   private prevPos = new THREE.Vector3();
@@ -152,6 +161,10 @@ export class Player {
     this.body = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(x, FOOT_OFFSET + 0.2, z));
     // Player collides physically only with statics; the character controller queries vehicles too.
     this.collider = world.createCollider(R.ColliderDesc.capsule(HALF_H, RADIUS).setCollisionGroups(groups(G.PLAYER, G.STATIC)), this.body);
+    this.ropeLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 1, 0)]), new THREE.LineBasicMaterial({ color: 0x3a2a18 }));
+    this.ropeLine.frustumCulled = false;
+    this.ropeLine.visible = false;
+    ctx.scene.add(this.ropeLine);
     this.chuteMesh = buildChute();
     this.chuteMesh.visible = false;
     ctx.scene.add(this.chuteMesh);
@@ -248,6 +261,10 @@ export class Player {
       this.vehicle.doorTarget = 0;
       ctx.cameraRig.setMode('vehicle');
       ctx.hud.toast(this.vehicle.cfg.name, 'info');
+      if ((this.vehicle.cfg.heli || this.vehicle.cfg.plane) && !this.hasChute) {
+        this.hasChute = true;
+        ctx.hud.toast('There was a parachute under the seat. You took it.', 'info');
+      }
     }
     if (m === 'onFoot' && prev === 'exiting' && this.vehicle) {
       this.finishExit(this.vehicle, this.exitSideVal);
@@ -317,6 +334,10 @@ export class Player {
     d = Math.atan2(Math.sin(d), Math.cos(d));
     this.yaw += d * Math.min(1, dt * (this.aiming || ctx.cameraRig.firstPerson ? 20 : 16));
 
+    if (input.consume('grapple') && !wet) {
+      if (!this.hasRope) ctx.hud.toast('No grappling rope: buy one at the gun shop or call the courier (N)', 'warn');
+      else if (this.tryGrapple()) return;
+    }
     // jump + gravity (in the water: float at swimming depth, Space climbs out)
     this.climbOut = wet ? dryPoint(harbor, this.currPos.x, this.currPos.z, 1.9) : null;
     if (wet) {
@@ -344,6 +365,7 @@ export class Player {
       if (input.consume('jump') && this.stagger <= 0 && !this.tryClimb()) {
         this.velY = JUMP;
         this.grounded = false;
+        this.jumpedAt = ctx.time;
       }
     } else if (this.chute) {
       // under the canopy: a slow sink and a forward glide you steer with A/D (W faster, S flare)
@@ -355,14 +377,25 @@ export class Player {
       this.tumble = 0;
     } else {
       this.velY -= GRAVITY * dt;
+      // Space in the air next to a wall: grab the ledge and pull up (jump-climb)
+      if (this.velY > -6 && input.isHeld('jump') && ctx.time - this.jumpedAt > 0.12 && this.tryClimb()) {
+        input.consume('jump');
+        return;
+      }
       // falling from height: Space opens a parachute
       if (this.velY < -2 && !wet) {
         const hit = ctx.physics.castRay(this.currPos.x, this.currPos.y + 0.2, this.currPos.z, 0, -1, 0, 200, groups(G.ALL, G.STATIC | G.VEHICLE));
         const h = chuteClearance(hit < 0 ? 200 : hit, inSea(harbor, this.currPos.x, this.currPos.z), this.currPos.y, WATER_Y);
-        if (input.consume('jump') && canOpenChute(h, this.velY)) this.openChute();
-        else if (!this.chuteHinted && h > 15 && this.velY < -6) {
+        if (input.isHeld('jump') && canOpenChute(h, this.velY)) {
+          input.consume('jump');
+          if (this.hasChute) this.openChute();
+          else if (!this.chuteHinted) {
+            this.chuteHinted = true;
+            ctx.hud.toast('No parachute! Brace yourself', 'warn');
+          }
+        } else if (!this.chuteHinted && h > 15 && this.velY < -6) {
           this.chuteHinted = true;
-          ctx.hud.toast('Falling! Press Space to open your parachute', 'warn');
+          ctx.hud.toast(this.hasChute ? 'Falling! Press Space to open your parachute' : 'Falling with no parachute!', 'warn');
         }
       }
     }
@@ -686,6 +719,10 @@ export class Player {
       ctx.hud.toast(`You're ${Math.round(v.agl)} m up! F again to jump (Space opens your parachute), or L to auto-land`, 'warn');
       wantOut = false;
     }
+    if (wantOut && !v.cfg.heli && !v.cfg.plane && !(v.cfg.boat && v.afloat) && Math.abs(v.speed) > BAIL_MIN_SPEED) {
+      this.bailOut(v);
+      return;
+    }
     if (wantOut) {
       v.controls.throttle = 0;
       v.controls.brake = 0;
@@ -753,6 +790,7 @@ export class Player {
 
   private openChute(): void {
     this.chute = true;
+    this.hasChute = false;
     this.chuteMesh.visible = true;
     this.chuteOpenAt = this.ctx.time;
     this.push.set(0, 0, 0);
@@ -836,6 +874,90 @@ export class Player {
     ctx.audio.grunt(this.currPos, false);
     ctx.cameraRig.shake(0.35);
     this.damage(6);
+  }
+
+  /** F at speed: dive out of the door. Momentum carries you down the road, tumbling. */
+  private bailOut(v: Vehicle): void {
+    const ctx = this.ctx;
+    const side = this.exitSide(v);
+    this.doorPoint(v, _v, side);
+    const vel = v.body.linvel();
+    const sp = Math.hypot(vel.x, vel.z);
+    this.state = transition(this.state, { type: 'thrown' });
+    this.thrownFrom = v;
+    this.thrownAt = ctx.time;
+    v.driver = 'none';
+    v.controls.throttle = v.controls.brake = v.controls.steer = 0;
+    v.controls.handbrake = false;
+    v.doorTarget = 1;
+    this.vehicle = null;
+    this.teleport(_v.x, _v.z, _v.y + 0.25);
+    // keep most of the car's velocity, plus a shove away from the door
+    _v2.set(_v.x - v.currPos.x, 0, _v.z - v.currPos.z).normalize();
+    this.push.set(vel.x * BAIL_CARRY + _v2.x * 2.5, 0, vel.z * BAIL_CARRY + _v2.z * 2.5);
+    this.velY = 2.5;
+    this.grounded = false;
+    this.tumble = 0;
+    this.tumbleRate = Math.min(11, 4 + sp * 0.2);
+    ctx.cameraRig.setMode('foot');
+    ctx.audio.door(v.position);
+    ctx.audio.grunt(this.currPos, false);
+    ctx.cameraRig.shake(Math.min(0.7, 0.2 + sp * 0.015));
+    this.damage(bailDamage(sp), true);
+    if (this.state.mode !== 'dead') ctx.hud.toast(sp > 22 ? 'Ouch. That was a fast road.' : 'You dove out of a moving car', 'warn');
+  }
+
+  /** Z with a rope: hook the edge of the wall / roof you're looking at and get hauled up. */
+  private tryGrapple(): boolean {
+    const ctx = this.ctx;
+    const mask = groups(G.ALL, G.STATIC);
+    ctx.cameraRig.aimRay(_v, _v2);
+    // from the camera, but only count hits beyond the player
+    const d = ctx.physics.castRay(_v.x, _v.y, _v.z, _v2.x, _v2.y, _v2.z, ROPE_RANGE + 8, mask);
+    if (d < 0) {
+      ctx.hud.toast('Nothing to hook: aim at the top edge of a wall or roof', 'info');
+      return false;
+    }
+    const hx = _v.x + _v2.x * d, hy = _v.y + _v2.y * d, hz = _v.z + _v2.z * d;
+    const p = this.currPos;
+    const dist = Math.hypot(hx - p.x, hy - p.y, hz - p.z);
+    if (dist > ROPE_RANGE) {
+      ctx.hud.toast('Too far for the rope', 'info');
+      return false;
+    }
+    // look for the lip just above the hook, a little past the wall face
+    const hl = Math.hypot(_v2.x, _v2.z) || 1;
+    const fx = _v2.x / hl, fz = _v2.z / hl;
+    const tx = hx + fx * 0.7, tz = hz + fz * 0.7;
+    const top0 = hy + ROPE_LIP_SEARCH;
+    const down = ctx.physics.castRay(tx, top0, tz, 0, -1, 0, ROPE_LIP_SEARCH + 1.2, mask);
+    if (down <= 0) {
+      ctx.hud.toast('The hook found no ledge: aim at the top edge', 'info');
+      return false;
+    }
+    const topY = top0 - down;
+    if (topY < p.y + 1) {
+      ctx.hud.toast('Aim higher: at a roof edge or wall top', 'info');
+      return false;
+    }
+    if (ctx.physics.castRay(tx, topY + 0.1, tz, 0, 1, 0, 1.7, mask) >= 0) {
+      ctx.hud.toast('No room to stand up there', 'info');
+      return false;
+    }
+    this.yaw = Math.atan2(fx, fz);
+    this.climb.active = true;
+    this.climb.t = 0;
+    this.climb.dur = ropeDuration(dist);
+    this.climb.from.copy(p);
+    this.climb.to.set(tx, topY + 0.02, tz);
+    this.velY = 0;
+    this.push.set(0, 0, 0);
+    if (this.chute) this.packChute();
+    this.ropeAnchor.set(hx, topY, hz);
+    this.ropeUntil = ctx.time + this.climb.dur;
+    ctx.audio.footstep(p, true);
+    ctx.audio.reload();
+    return true;
   }
 
   private exitImmediately(v: Vehicle): void {
@@ -951,6 +1073,13 @@ export class Player {
     // first person: the body still animates (the muzzle comes from the gun), it just isn't drawn
     this.model.root.visible = !hidden && !this.riding && !(this.ctx.cameraRig.firstPerson && m === 'onFoot');
     this.chuteMesh.visible = this.chute && !hidden;
+    this.ropeLine.visible = this.ctx.time < this.ropeUntil && !hidden;
+    if (this.ropeLine.visible) {
+      const pos = this.ropeLine.geometry.getAttribute('position') as THREE.BufferAttribute;
+      pos.setXYZ(0, this.ropeAnchor.x, this.ropeAnchor.y, this.ropeAnchor.z);
+      pos.setXYZ(1, this.currPos.x, this.currPos.y + 1.5, this.currPos.z);
+      pos.needsUpdate = true;
+    }
     if (hidden) return;
     this.renderPosition(_v);
     if (this.chute) {
@@ -1005,6 +1134,9 @@ export class Player {
 
   dispose(): void {
     this.ctx.scene.remove(this.chuteMesh);
+    this.ctx.scene.remove(this.ropeLine);
+    this.ropeLine.geometry.dispose();
+    (this.ropeLine.material as THREE.Material).dispose();
     this.chuteMesh.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) {
         (o as THREE.Mesh).geometry.dispose();

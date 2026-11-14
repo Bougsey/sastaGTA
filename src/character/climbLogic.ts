@@ -6,7 +6,7 @@
 
 /** ledge heights (m above the feet) a mantle can reach; lower ones are just stepped/hopped */
 export const CLIMB_MIN = 0.55;
-export const CLIMB_MAX = 2.4;
+export const CLIMB_MAX = 3.1;
 /** how far ahead (m) the wall may be when Space is pressed */
 export const CLIMB_REACH = 1.3;
 

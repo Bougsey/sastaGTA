@@ -49,13 +49,13 @@ describe('gun shop', () => {
   const items = gunShopCatalog();
   const get = (id: string) => items.find((i) => i.id === id)!;
 
-  it('sells every gun, ammo for every gun and armour (fits the 1-9 keys)', () => {
+  it('sells every gun, ammo for every gun and armour (fits the 1-9, 0 and - keys)', () => {
     for (const w of WEAPON_ORDER) {
       expect(get(`gun:${w}`).price).toBeGreaterThan(0);
       expect(get(`ammo:${w}`).amount).toBeGreaterThan(0);
     }
     expect(get('armor')).toBeTruthy();
-    expect(items.length).toBeLessThanOrEqual(9);
+    expect(items.length).toBeLessThanOrEqual(11);
     expect(get('gun:smg').price).toBe(WEAPONS.smg.price);
   });
 

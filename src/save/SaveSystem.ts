@@ -53,6 +53,8 @@ export interface SaveData {
   hunger?: number;
   /** you had a dog following you (optional) */
   pet?: boolean;
+  /** parachute / grappling rope owned */
+  gear?: { chute: boolean; rope: boolean };
 }
 
 type KV = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -103,6 +105,7 @@ export function validateSave(obj: unknown): SaveData | null {
     cheated: o.cheated === true,
     hunger: o.hunger === undefined ? undefined : validHunger(o.hunger),
     pet: o.pet === true ? true : undefined,
+    gear: o.gear && typeof o.gear === 'object' ? { chute: (o.gear as { chute?: unknown }).chute === true, rope: (o.gear as { rope?: unknown }).rope === true } : undefined,
     daily: o.daily ?? null,
     stuntJumps: o.stuntJumps === undefined ? undefined : validateStuntJumps(o.stuntJumps),
     city,

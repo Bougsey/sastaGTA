@@ -551,6 +551,7 @@ export class Game {
       cheated: ctx.cheats.serialize(),
       hunger: Math.round(p.hunger),
       pet: ctx.animals.pet >= 0,
+      gear: { chute: ctx.player.hasChute, rope: ctx.player.hasRope },
     };
   }
 
@@ -589,6 +590,10 @@ export class Game {
     p.armor = s.armor ?? 0;
     p.hunger = s.hunger ?? 100;
     if (s.pet) ctx.animals.restorePet();
+    if (s.gear) {
+      ctx.player.hasChute = s.gear.chute;
+      ctx.player.hasRope = s.gear.rope;
+    }
     ctx.shop.load(s.shop);
     ctx.progress.load(s.progress);
     ctx.garage.load(s.garage);
