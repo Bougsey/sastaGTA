@@ -28,6 +28,7 @@ export class NewsFlash {
         else if (e.id === 'thievesCaught') this.report('thief', 1);
         else if (e.id === 'bestOver' && (e.value ?? 0) >= 18) this.report('cricket', e.value ?? 0);
         else if (e.id === 'stuntJumps') this.report('stunt', 1);
+        else if (e.id === 'vigilante' && (e.value ?? 0) >= 3) this.report('vigilante', e.value ?? 3);
         else if (e.id === 'carsJacked' && ++this.jacks % 5 === 0) this.report('jacked', this.jacks);
       }),
       bus.on('explosion', (e) => {

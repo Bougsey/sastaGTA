@@ -6,7 +6,7 @@
  */
 import type { CountryId } from '../world/theme';
 
-export type NewsKind = 'escape' | 'bribe' | 'thief' | 'cricket' | 'wrecks' | 'stunt' | 'dance' | 'copKilled' | 'jacked';
+export type NewsKind = 'escape' | 'bribe' | 'thief' | 'cricket' | 'wrecks' | 'stunt' | 'dance' | 'copKilled' | 'jacked' | 'vigilante';
 
 export const NEWS_GAP = 75;
 /** how long after the event the story airs */
@@ -41,11 +41,12 @@ export function headline(item: NewsItem, city: string, country: CountryId, r: nu
     case 'stunt': return pick([`Daredevil jump stuns ${city}. Physics teachers "furious".`, `Car seen flying over ${city}. "Not a bird, not a plane," confirms witness.`]);
     case 'dance': return desi ? `Street dancer draws crowd of ${v} in ${city}. "Better than the hero of my favourite film."` : `Viral street dancer draws ${v} onlookers in ${city}. Influencers "threatened".`;
     case 'copKilled': return `${city} police on high alert after officer down. Commissioner vows swift justice.`;
+    case 'vigilante': return desi ? `Masked "driver" in a police jeep stops ${v} getaway cars in ${city}. Police: "Not one of ours."` : `Mystery driver in a squad car busts ${v} fleeing suspects in ${city}. Department "investigating".`;
     case 'jacked': return desi ? `Car-jackings on the rise in ${city}. Owners told: "lock it, and maybe don't stop at signals".` : `Carjacking spree in ${city}. Experts recommend "just walking".`;
   }
 }
 
 /** keeps the most newsworthy pending story (bigger events win) */
 export function priority(k: NewsKind): number {
-  return { copKilled: 9, escape: 7, cricket: 6, thief: 5, stunt: 5, bribe: 4, wrecks: 4, dance: 3, jacked: 2 }[k];
+  return { copKilled: 9, escape: 7, cricket: 6, vigilante: 6, thief: 5, stunt: 5, bribe: 4, wrecks: 4, dance: 3, jacked: 2 }[k];
 }
