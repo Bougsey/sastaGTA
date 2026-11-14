@@ -525,6 +525,13 @@ export class AudioSystem {
     this.noiseBurst(pos, { gain: blade ? 0.22 : 0.16, dur: blade ? 0.16 : 0.2, type: 'bandpass', freq: blade ? 2400 : 900, q: blade ? 3 : 1.2, sweepTo: blade ? 5200 : 1800, range: 25 });
   }
 
+  /** A round snapping past close by: a sharp supersonic crack and a falling zip. */
+  whiz(pos: THREE.Vector3, closeness: number): void {
+    const k = 0.4 + 0.6 * Math.max(0, Math.min(1, closeness));
+    this.noiseBurst(pos, { gain: 0.5 * k, dur: 0.035, type: 'highpass', freq: 4500, range: 12 });
+    this.noiseBurst(pos, { gain: 0.35 * k, dur: 0.16, type: 'bandpass', freq: 5200, q: 4, sweepTo: 1400, range: 12 });
+  }
+
   /** A car rushing past inches away (near miss): a doppler-ish air swoosh, high to low. */
   passBy(): void {
     this.noiseBurst(null, { gain: 0.28, dur: 0.45, type: 'bandpass', freq: 2200, q: 1.4, sweepTo: 500, range: 30 });

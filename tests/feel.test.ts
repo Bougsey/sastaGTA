@@ -90,6 +90,15 @@ describe('street reverb', () => {
   });
 });
 
+import { bulletPassDistance } from '../src/core/feelLogic';
+describe('bullet whiz', () => {
+  it('measures how close a round passes, only if it gets that far', () => {
+    expect(bulletPassDistance(0, 0, 0, 0, 0, 1, 1.5, 0, 20, 100)).toBeCloseTo(1.5);
+    expect(bulletPassDistance(0, 0, 0, 0, 0, 1, 1.5, 0, 20, 10)).toBe(Infinity); // stopped by a wall at 10 m
+    expect(bulletPassDistance(0, 0, 0, 0, 0, 1, 0, 0, -5, 100)).toBe(Infinity); // behind the shooter
+  });
+});
+
 describe('drift cam', () => {
   it('swings toward the slide, capped, and not when straight or slow', () => {
     expect(driftCamOffset(0.6, 20)).toBeGreaterThan(0.1);

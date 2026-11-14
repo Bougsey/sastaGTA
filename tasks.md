@@ -425,3 +425,4 @@ Still open from the wishlist:
 - [x] Kill marker (big red X); death plays out in slow motion while the screen greys
 - [x] Settings → "Camera feel" turns all of it off
 - [x] Street reverb: procedural impulse (facade slap-backs + tail) on a shared send; 6 probe rays around the camera set the level (open ≈ 0.06 → alley/room ≈ 0.6); shots, blasts, horns
+- [x] Bullet whiz: enemy misses passing within 3 m crack past (closest-approach point, louder the closer) + a tiny flinch

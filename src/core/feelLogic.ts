@@ -75,6 +75,22 @@ export function hitIndicatorAngle(camYaw: number, px: number, pz: number, sx: nu
   return Math.atan2(Math.sin(rel), Math.cos(rel));
 }
 
+/**
+ * How close a shot from (ox,oy,oz) along the unit direction (dx,dy,dz) passes to point
+ * (px,py,pz): perpendicular distance, or Infinity if the point is behind the muzzle or
+ * beyond `reach` metres down the line (the round hit something first).
+ */
+export function bulletPassDistance(
+  ox: number, oy: number, oz: number, dx: number, dy: number, dz: number,
+  px: number, py: number, pz: number, reach: number,
+): number {
+  const vx = px - ox, vy = py - oy, vz = pz - oz;
+  const along = vx * dx + vy * dy + vz * dz;
+  if (along <= 0 || along > reach) return Infinity;
+  const cx = vx - dx * along, cy = vy - dy * along, cz = vz - dz * along;
+  return Math.hypot(cx, cy, cz);
+}
+
 /** Camera roll (rad) from sideways acceleration (m/s²): a little lean into a hard corner. */
 export function cornerRoll(lateralAccel: number): number {
   const r = -lateralAccel * 0.0045;

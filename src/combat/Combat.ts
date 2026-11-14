@@ -13,6 +13,7 @@ export const isMelee = (s: Slot): s is MeleeId => (MELEE_ORDER as string[]).incl
 
 import { cabinZone, occupantDamage } from './windowLogic';
 import { copTyreChance, hitsWheel } from './tyreLogic';
+import { bulletPassDistance } from '../core/feelLogic';
 /** shot-out car glass: frosted, crazed, half see-through */
 const SMASHED = new THREE.MeshStandardMaterial({ color: 0x9fb2bd, roughness: 0.55, metalness: 0.2, transparent: true, opacity: 0.45, depthWrite: false });
 const _cabin = new THREE.Vector3();
@@ -23,6 +24,7 @@ const _p = new THREE.Vector3();
 const _n = new THREE.Vector3();
 const _muzzle = new THREE.Vector3();
 const _tmp = new THREE.Vector3();
+const _tmp2 = new THREE.Vector3();
 const _aim = new THREE.Vector3();
 const _hitOut: { collider: Collider | null } = { collider: null };
 /** Bullets damage vehicles less than people. */
@@ -526,6 +528,17 @@ export class Combat {
     const blockedByOther = wd >= 0 && wd < dist - 1.2;
     const end = _tmp.copy(from).addScaledVector(_d, wd >= 0 ? wd : dist + 30);
     ctx.effects.tracer(from, end, 0xffb070);
+    // a miss that snaps past your head: you hear it go by (and flinch a little)
+    if (!willHit) {
+      const reach = wd >= 0 ? wd : dist + 30;
+      const pass = bulletPassDistance(from.x, from.y, from.z, _d.x, _d.y, _d.z, _p.x, _p.y, _p.z, reach);
+      if (pass < 3) {
+        const along = _tmp2.subVectors(_p, from).dot(_d);
+        _tmp2.copy(from).addScaledVector(_d, along);
+        ctx.audio.whiz(_tmp2, 1 - pass / 3);
+        if (!player.inVehicle) ctx.cameraRig.shake(0.05 * (1 - pass / 3));
+      }
+    }
     let carAlreadyHit = false;
     if (blockedByOther || wd >= 0) {
       const owner = _hitOut.collider ? ctx.physics.owners.get(_hitOut.collider.handle) : undefined;

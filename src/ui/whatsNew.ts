@@ -7,7 +7,7 @@ const SEEN_KEY = 'sasta.news.seen';
 
 const NOTES: [string, string][] = [
   ['💥 Hits that land', 'Headshots, kills, big crashes and blasts you set off get a split-second freeze-frame, kills flash a red X, and red arcs show which way the shots are coming from. Turn the camera effects off under Settings, Camera feel.'],
-  ['🔊 Gunfire that echoes', 'Shots, blasts and horns now ring off the buildings: a sharp slap-back in narrow streets and alleys, almost nothing out in the open.'],
+  ['🔊 Gunfire that echoes', 'Shots, blasts and horns now ring off the buildings: a sharp slap-back in narrow streets and alleys, almost nothing out in the open. Rounds that just miss you crack past your head.'],
   ['🏎️ Drift cam & near misses', 'In a slide the camera swings toward where you are really going, and leans into hard corners. Scrape past moving traffic at speed without touching it for NEAR MISS cash; chain them for a combo.'],
   ['🏃 New walk and run', 'Heel-to-toe walking with a hip sway, driving arms when you run, high knees when you sprint. You lean into turns and into the push-off, and look around while standing.'],
   ['🏠 A real safehouse', 'Sleep till morning (saves and heals), raid the fridge, restock from the weapon locker once a day, change your look at the wardrobe, or watch TV.'],
