@@ -412,6 +412,7 @@ Done + deployed + live-checked:
 - [x] Real-size doors (house 1.0×2.15, shop 1.6×2.35), houses 17% lower; traffic +30%
 - [x] Stylish NPCs: bold fitted outfits, short skirts, heels, shades, quiffs, open jackets, gold chains (~22% of young adults in western wear)
 Still open from the wishlist:
-- [ ] Car drift inertia pass (needs hands-on feel testing)
-- [ ] Safehouse upgrades (heli storage already exists via penthouse helipads)
-- [ ] Late-night nightlife expansion beyond the current clubs/pubs
+- [x] Car drift momentum: releasing the handbrake keeps ~83% of speed (was ~65%)
+- [x] Safehouse: sleep till 7 am, fridge, weapon locker (daily), wardrobe, TV, furniture
+- [x] Nightlife: DJ requests, VIP bottle service (XP), pub arm-wrestling bets, drunk-driving wobble
+- [x] Player gait: heel strike, hip sway, sprint form, lean into turns/acceleration, idle weight shift + look-around

@@ -2,10 +2,13 @@
  * "What's new" (lazy chunk): shown once on the title screen after an update with new things to
  * try, and any time from the ✨ button. `NEWS_ID` goes up with each batch of notes.
  */
-export const NEWS_ID = 38;
+export const NEWS_ID = 39;
 const SEEN_KEY = 'sasta.news.seen';
 
 const NOTES: [string, string][] = [
+  ['🏃 New walk and run', 'Heel-to-toe walking with a hip sway, driving arms when you run, high knees when you sprint. You lean into turns and into the push-off, and look around while standing.'],
+  ['🏠 A real safehouse', 'Sleep till morning (saves and heals), raid the fridge, restock from the weapon locker once a day, change your look at the wardrobe, or watch TV.'],
+  ['🍸 Nights out', 'Clubs: ask the DJ for another track, or book a VIP booth. Pubs: arm-wrestle the regulars for a bet. A few drinks and the steering wheel has a mind of its own.'],
   ['⭐ Seven stars & the army', 'Wanted levels now go to 7. At 6-7 stars army squads hunt you on foot. Fly your own plane or helicopter into a country without a visa and you arrive over the city with the army already scrambled.'],
   ['👀 People notice things', 'Point a gun at someone facing you and they panic (or pull their own); backs turned, they never see it. People in the path of your car dive left or right, and a few vault the bonnet and roll over the windscreen.'],
   ['🚁 Helicopters with weight', 'Lift off before you can fly forward; it takes a few seconds to reach top speed and keeps drifting when you let go.'],

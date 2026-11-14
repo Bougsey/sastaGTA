@@ -264,6 +264,10 @@ class SkinnedCharacter implements CharacterVisual {
     this.current = k;
   }
 
+  /** whole-body lean (gaitLogic) */
+  leanX = 0;
+  bankZ = 0;
+
   setWeapon(kind: WeaponId): void {
     this.gunKind = kind;
   }
@@ -276,7 +280,8 @@ class SkinnedCharacter implements CharacterVisual {
 
   update(x: number, y: number, z: number, yaw: number, _phase: number, speed: number, aiming: boolean, _aimPitch: number, lying: number, dt: number): void {
     this.root.position.set(x, y, z);
-    this.root.rotation.set(0, yaw, 0);
+    this.root.rotation.order = 'YXZ';
+    this.root.rotation.set(lying > 0 ? 0 : this.leanX, yaw, lying > 0 ? 0 : this.bankZ);
     let key: ClipKey = 'idle';
     const swinging = !!this.melee && this.melee.t >= 0;
     if (lying > 0) key = 'death';

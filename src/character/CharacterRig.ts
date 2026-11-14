@@ -220,6 +220,8 @@ export interface PoseParams {
   panic?: boolean;
   /** rifle = two-handed long gun */
   rifle?: boolean;
+  /** hip sway when walking (1 = default) */
+  sway?: number;
 }
 
 /** Procedural dance (for the box-rig humans): bouncing knees, hip sway, arms pumping overhead. */
@@ -267,27 +269,37 @@ export function computePose(out: Pose, p: PoseParams): Pose {
   const amp = Math.min(1, p.speed / 2.2) * (0.42 + run * 0.38);
   const s = Math.sin(p.phase), c = Math.cos(p.phase);
 
-  // legs
-  r.hipL.x = -s * amp;
-  r.hipR.x = s * amp;
-  r.kneeL.x = amp * (0.15 + 1.25 * Math.max(0, c)) + run * 0.25 * Math.max(0, c);
-  r.kneeR.x = amp * (0.15 + 1.25 * Math.max(0, -c)) + run * 0.25 * Math.max(0, -c);
-  r.ankleL.x = -(r.hipL.x + r.kneeL.x) * 0.55 + 0.05;
-  r.ankleR.x = -(r.hipR.x + r.kneeR.x) * 0.55 + 0.05;
-  // pelvis sway / bob, torso counter-twist and forward lean
+  // sprint: a proper athletic stride (high knees, strong arm drive, chest forward)
+  const sprint = THREE.MathUtils.clamp((p.speed - 6) / 2.2, 0, 1);
+  // legs (the leg swinging forward lifts its knee; the stance leg pushes back)
+  r.hipL.x = -s * amp - sprint * 0.38 * Math.max(0, s);
+  r.hipR.x = s * amp - sprint * 0.38 * Math.max(0, -s);
+  r.kneeL.x = amp * (0.15 + 1.25 * Math.max(0, c)) + run * 0.25 * Math.max(0, c) + sprint * 0.45 * Math.max(0, s);
+  r.kneeR.x = amp * (0.15 + 1.25 * Math.max(0, -c)) + run * 0.25 * Math.max(0, -c) + sprint * 0.45 * Math.max(0, -s);
+  // heel strike on the leading foot, toe-off on the trailing one
+  r.ankleL.x = -(r.hipL.x + r.kneeL.x) * 0.55 + 0.05 - Math.max(0, s) * amp * 0.25 * (1 - run);
+  r.ankleR.x = -(r.hipR.x + r.kneeR.x) * 0.55 + 0.05 - Math.max(0, -s) * amp * 0.25 * (1 - run);
+  // pelvis: twist with the stride and a side-to-side hip drop; torso counter-twists
+  const sway = p.sway ?? 1;
   r.pelvis.y = s * amp * 0.12;
-  r.spine.y = -s * amp * 0.22;
-  r.spine.x = 0.04 + run * 0.18;
-  r.neck.x = -run * 0.12;
-  out.bob = -Math.abs(c) * amp * 0.045 + amp * 0.02;
-  // arms
-  const armAmp = amp * (0.75 + run * 0.3);
+  r.pelvis.z = c * amp * 0.07 * sway * (1 - run * 0.6);
+  r.spine.y = -s * amp * (0.22 + sprint * 0.08);
+  r.spine.z = -r.pelvis.z * 0.6;
+  r.spine.x = 0.04 + run * 0.16 + sprint * 0.12;
+  // eyes stay on the road: the head cancels most of the twist and the lean
+  r.neck.x = -run * 0.12 - sprint * 0.1;
+  r.neck.y = -(r.spine.y + r.pelvis.y) * 0.7;
+  out.bob = -Math.abs(c) * amp * (0.045 + sprint * 0.02) + amp * 0.02;
+  // arms: relaxed swing walking, bent and driving when running, pumping hard sprinting
+  const armAmp = amp * (0.75 + run * 0.3 + sprint * 0.35);
   r.shoulderL.x = s * armAmp;
   r.shoulderR.x = -s * armAmp;
   r.shoulderL.z = 0.07;
   r.shoulderR.z = -0.07;
-  r.elbowL.x = -(0.18 + run * 1.15 + Math.max(0, -s) * amp * 0.4);
-  r.elbowR.x = -(0.18 + run * 1.15 + Math.max(0, s) * amp * 0.4);
+  r.shoulderL.y = -run * 0.15;
+  r.shoulderR.y = run * 0.15;
+  r.elbowL.x = -(0.18 + run * 1.15 + sprint * 0.2 + Math.max(0, -s) * amp * 0.4);
+  r.elbowR.x = -(0.18 + run * 1.15 + sprint * 0.2 + Math.max(0, s) * amp * 0.4);
 
   // idle breathing
   if (p.speed < 0.2) {
@@ -296,6 +308,16 @@ export function computePose(out: Pose, p: PoseParams): Pose {
     r.shoulderL.z = 0.09 + b * 0.01;
     r.shoulderR.z = -0.09 - b * 0.01;
     r.elbowL.x = r.elbowR.x = -0.12;
+    // weight shifts from foot to foot, and a look around now and then
+    const w = Math.sin(p.time * 0.45);
+    r.pelvis.z = w * 0.035;
+    r.spine.z = -w * 0.025;
+    r.kneeL.x = Math.max(0, w) * 0.12;
+    r.kneeR.x = Math.max(0, -w) * 0.12;
+    r.ankleL.x = -r.kneeL.x * 0.5;
+    r.ankleR.x = -r.kneeR.x * 0.5;
+    const look = Math.sin(p.time * 0.23) * Math.sin(p.time * 0.61);
+    r.head.y = look * 0.45;
   }
 
   if (p.panic && run > 0.3) {
@@ -492,6 +514,9 @@ export interface CharacterVisual {
   setMelee?(anim: MeleeAnim | null): void;
   /** optional: recolour a clothing/skin slot (shop outfits). Skinned .glb models may ignore it. */
   recolor?(slot: ColorSlot, color: number): void;
+  /** optional whole-body lean (rad): forward pitch / roll, from gaitLogic */
+  leanX?: number;
+  bankZ?: number;
   /** `tumble` (rad): head-over-heels rotation while flying through the air (thrown off a bike) */
   update(x: number, y: number, z: number, yaw: number, phase: number, speed: number, aiming: boolean, aimPitch: number, lying: number, dt: number, tumble?: number): void;
   muzzle(out: THREE.Vector3): THREE.Vector3;
@@ -560,6 +585,8 @@ export function makeKnife(steel: THREE.Material, handle: THREE.Material): THREE.
 const _gm = new THREE.Matrix4();
 const _gq = new THREE.Quaternion();
 const _gp = new THREE.Vector3();
+const _leanM = new THREE.Matrix4();
+const _le = new THREE.Euler();
 const GUN_ROT = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0));
 
 /** The procedural player model (non-instanced). */
@@ -578,6 +605,9 @@ export class CharacterModel implements CharacterVisual {
   private materials: THREE.Material[] = [];
   private time = 0;
   private charPose: CharPose = 'none';
+  /** whole-body lean (gaitLogic): forward pitch and bank roll, rad */
+  leanX = 0;
+  bankZ = 0;
 
   setPose(pose: CharPose): void {
     this.charPose = pose;
@@ -636,6 +666,7 @@ export class CharacterModel implements CharacterVisual {
   update(x: number, y: number, z: number, yaw: number, phase: number, speed: number, aiming: boolean, aimPitch: number, lying: number, dt: number, tumble = 0): void {
     this.time += dt;
     baseMatrix(this.base, x, y, z, yaw, lying, tumble);
+    if (lying === 0 && tumble === 0 && (this.leanX !== 0 || this.bankZ !== 0)) this.base.multiply(_leanM.makeRotationFromEuler(_le.set(this.leanX, 0, this.bankZ)));
     const mk = this.melee?.kind ?? null;
     computePose(this.pose, { phase, speed: lying > 0 ? 0 : speed, aiming: aiming && lying === 0 && !mk, aimPitch, time: this.time, rifle: WEAPONS[this.gunKind].longGun });
     // melee: guard / punches / slashes while fighting (attacking or blocking)

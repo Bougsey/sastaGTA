@@ -10,7 +10,7 @@ import { GUN_SHOP_NAME } from '../shop/gunShopLogic';
 import type { WorshipKind } from './india/buildingGen';
 
 export type RoomId = 'shop' | 'safehouse' | 'gunshop' | WorshipKind | 'club' | 'pub';
-export type InteriorAction = 'exit' | 'ammo' | 'save' | 'heal' | 'buyShotgun' | 'gunCounter' | 'worship' | 'bar' | 'dance';
+export type InteriorAction = 'exit' | 'ammo' | 'save' | 'heal' | 'buyShotgun' | 'gunCounter' | 'worship' | 'bar' | 'dance' | 'fridge' | 'locker' | 'wardrobe' | 'tv' | 'dj' | 'vip' | 'arm';
 
 export interface Room {
   id: RoomId;
@@ -23,6 +23,16 @@ export interface Room {
 }
 
 const ROOM_Y = -80;
+const FRIDGE = ['Cold pizza. Breakfast of champions.', 'Leftover biryani. Even better the next day.', 'A sandwich and a cold drink. Back in business.', 'Instant noodles, 2 minutes, as promised.'];
+const TV = [
+  'Weather: clear skies tonight, rain likely by the weekend.',
+  'Sports: the city team wins a thriller in the final over.',
+  'Breaking: police say the recent car thefts are "definitely not connected".',
+  'Ad: Sasta Insurance. When your car explodes, we look the other way.',
+  'Cooking show: today, how to burn toast like a professional.',
+  'Late-night movie: a man in a car drives very fast for two hours.',
+];
+const pickLine = (a: string[]) => a[Math.floor(Math.random() * a.length)];
 const W = 14, D = 10, H = 4;
 
 /**
@@ -106,10 +116,33 @@ export class Interiors {
     } else {
       add(new THREE.MeshStandardMaterial({ color: 0xc8c0b0 }), -4.5, 0.35, -2.5, 2.2, 0.7, 3.2);
       add(propMat, -4.5, 0.75, -3.9, 2.2, 0.8, 0.3);
-      add(propMat, 3.5, 0.4, -2, 2.5, 0.8, 1.4);
+      add(propMat, -1.6, 0.4, -4.1, 2.5, 0.8, 1.2); // desk
       add(new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xaa2222, emissiveIntensity: 0.6 }), 5.8, 1.2, 1, 0.3, 0.5, 0.6, false);
-      spots.push({ pos: new THREE.Vector3(o.x - 4.5, o.y, o.z - 0.6), action: 'save', label: 'Sleep (save game)' });
+      spots.push({ pos: new THREE.Vector3(o.x - 4.5, o.y, o.z - 0.6), action: 'save', label: 'Sleep till morning (save game)' });
       spots.push({ pos: new THREE.Vector3(o.x + 5.3, o.y, o.z + 1), action: 'heal', label: 'Use first-aid kit' });
+      // a proper home: pillows, a rug, sofa facing a TV, fridge, weapon locker, wardrobe, plants, a lamp
+      const M = (color: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) => {
+        const m = new THREE.MeshStandardMaterial({ color, roughness: 0.75, ...extra });
+        this.disposables.push(m);
+        return m;
+      };
+      add(M(0xf2efe8), -4.5, 0.78, -3.55, 1.8, 0.16, 0.5, false); // pillow
+      add(M(0x3d5a80), -4.5, 0.72, -1.7, 2.24, 0.06, 1.6, false); // blanket
+      add(M(0x7a3b2e), 4.0, 0.01, 0.8, 3.6, 0.02, 2.6, false); // rug
+      add(M(0x40434a), 4.0, 0.35, 2.1, 3.0, 0.7, 0.9); // sofa
+      add(M(0x40434a), 4.0, 0.85, 2.5, 3.0, 0.6, 0.22, false); // sofa back
+      add(M(0x2a2a2e), 4.0, 0.35, -0.6, 1.6, 0.7, 0.45); // TV stand
+      add(M(0x111111, { roughness: 0.3 }), 4.0, 1.35, -0.65, 2.0, 1.15, 0.08, false); // TV
+      add(new THREE.MeshBasicMaterial({ color: 0x3a6ea5, toneMapped: false }), 4.0, 1.35, -0.6, 1.85, 1.0, 0.02, false); // screen
+      add(M(0xdfe3e6, { metalness: 0.4, roughness: 0.35 }), 6.2, 0.95, -3.9, 1.0, 1.9, 0.8); // fridge
+      add(M(0x3b4a3a, { metalness: 0.5, roughness: 0.5 }), -6.4, 1.0, 2.2, 0.7, 2.0, 1.4); // weapon locker
+      add(M(0x6b4a2e), 3.0, 1.1, -4.5, 2.2, 2.2, 0.6); // wardrobe
+      add(M(0x2e7d32), -6.3, 0.5, -4.3, 0.6, 1.0, 0.6, false); // plant
+      add(new THREE.MeshBasicMaterial({ color: 0xffe2a8, toneMapped: false }), -2.9, 1.2, -4.4, 0.35, 0.35, 0.35, false); // lamp
+      spots.push({ pos: new THREE.Vector3(o.x + 6.2, o.y, o.z - 2.9), action: 'fridge', label: 'Fridge: grab something to eat' });
+      spots.push({ pos: new THREE.Vector3(o.x - 5.5, o.y, o.z + 2.2), action: 'locker', label: 'Weapon locker: restock ammo + vest' });
+      spots.push({ pos: new THREE.Vector3(o.x + 3.0, o.y, o.z - 3.6), action: 'wardrobe', label: 'Wardrobe: change your look' });
+      spots.push({ pos: new THREE.Vector3(o.x + 4.0, o.y, o.z + 1.0), action: 'tv', label: 'Watch TV' });
     }
     return { id, origin: o, spawn: new THREE.Vector3(o.x, o.y, o.z + D / 2 - 1.8), spots };
   }
@@ -159,6 +192,10 @@ export class Interiors {
     return this.inside ? this.returnDoor : null;
   }
 
+  /** opens the character creator (Game wires it to the pause menu's Profile tab) */
+  onWardrobe: (() => void) | null = null;
+  private lockerDay = -1;
+
   enter(door: DoorInfo): void {
     if (this.pending) return;
     if ((door.interior === 'club' || door.interior === 'pub') && !this.ctx.nightlife?.admit(door)) return;
@@ -197,6 +234,8 @@ export class Interiors {
       ctx.nightlife?.bar();
     } else if (action === 'dance') {
       ctx.nightlife?.dance();
+    } else if (action === 'dj' || action === 'vip' || action === 'arm') {
+      ctx.nightlife?.extra(action);
     } else if (action === 'worship') {
       ctx.worship?.act();
     } else if (action === 'gunCounter') {
@@ -205,8 +244,32 @@ export class Interiors {
       ctx.player.health = ctx.player.maxHealth;
       ctx.hud.toast('Health restored', 'info');
     } else if (action === 'save') {
+      // sleep: wake up at 7 the next morning, rested and healed
+      const env = ctx.env;
+      env.timeOfDay = 7;
+      ctx.player.health = ctx.player.maxHealth;
+      ctx.hud.fade(0.6, 0.8);
       const ok = this.onSave?.() ?? false;
-      ctx.hud.toast(ok ? 'Game saved' : 'Could not save (storage unavailable)', ok ? 'info' : 'warn');
+      ctx.hud.toast(ok ? 'You slept till 7 am. Game saved.' : 'You slept till 7 am (could not save: storage unavailable)', ok ? 'info' : 'warn');
+    } else if (action === 'fridge') {
+      ctx.player.hunger = 100;
+      ctx.player.health = Math.min(ctx.player.maxHealth, ctx.player.health + 10);
+      ctx.hud.toast(pickLine(FRIDGE), 'info');
+    } else if (action === 'locker') {
+      const day = Math.floor(ctx.travel.state.day);
+      if (this.lockerDay === day) {
+        ctx.hud.toast('The locker is empty until tomorrow. Restock at a gun shop.', 'info');
+        return;
+      }
+      this.lockerDay = day;
+      for (const id of WEAPON_ORDER) if (ctx.combat.owned[id]) addAmmo(ctx.combat.states[id], WEAPONS[id], Math.ceil(WEAPONS[id].maxReserve / 2));
+      ctx.player.armor = Math.max(ctx.player.armor, 50);
+      ctx.hud.toast('Locker: ammo restocked and a vest on (once a day)', 'info');
+      ctx.audio.reload();
+    } else if (action === 'wardrobe') {
+      this.onWardrobe?.();
+    } else if (action === 'tv') {
+      ctx.hud.toast(`📺 ${pickLine(TV)}`, 'info');
     }
   }
 

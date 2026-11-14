@@ -8,6 +8,7 @@ import { randomAppearance } from '../character/CharacterRig';
 import { mulberry } from './india/buildingGen';
 import { formatMoney } from './travelLogic';
 import { STATIONS } from '../audio/radioLogic';
+import { ARM_BET, armWrestle, VIP_PRICE, VIP_XP } from './nightlifeLogic';
 import { barMenu, DANCE_TIME, DANCE_XP, doorCheck, drink, isOpen, VENUES, type Venue, type VenueKind } from './nightlifeLogic';
 
 const CURB = 0.18;
@@ -231,6 +232,8 @@ export class Nightlife {
         { pos: new THREE.Vector3(o.x, o.y, o.z + D / 2 - 1.2), action: 'exit', label: 'Leave' },
         { pos: new THREE.Vector3(o.x + W / 2 - 2.6, o.y, o.z + 4.4), action: 'bar', label: 'Bar' },
         { pos: new THREE.Vector3(o.x, o.y, o.z - 1.5), action: 'dance', label: 'Dance' },
+        { pos: new THREE.Vector3(o.x + 1.9, o.y, o.z - D / 2 + 3.4), action: 'dj', label: 'Ask the DJ for another track' },
+        { pos: new THREE.Vector3(o.x - W / 2 + 2.6, o.y, o.z), action: 'vip', label: 'VIP booth: bottle service' },
       ],
     };
     this.ctx.interiors.addRoom(room);
@@ -281,6 +284,7 @@ export class Nightlife {
       spots: [
         { pos: new THREE.Vector3(o.x, o.y, o.z + D / 2 - 1.2), action: 'exit', label: 'Leave' },
         { pos: new THREE.Vector3(o.x + 3.3, o.y, o.z - D / 2 + 2.6), action: 'bar', label: 'Bar' },
+        { pos: new THREE.Vector3(o.x + 4, o.y, o.z + 1.6), action: 'arm', label: 'Arm-wrestle a regular (bet)' },
       ],
     };
     this.ctx.interiors.addRoom(room);
@@ -332,11 +336,44 @@ export class Nightlife {
   get musicStation(): number {
     const h = this.here;
     if (!h) return -1;
+    if (this.djPick >= 0) return this.djPick;
     const want = h.kind === 'club' ? 'techno' : 'lofi';
     return Math.max(0, STATIONS.findIndex((s) => s.style === want));
   }
 
+  private djPick = -1;
+  private vipNight = -1;
+
+  /** The DJ, the VIP booth (club) and arm-wrestling (pub). */
+  extra(action: 'dj' | 'vip' | 'arm'): void {
+    const ctx = this.ctx;
+    const country = ctx.theme.country;
+    if (action === 'dj') {
+      const cur = this.musicStation;
+      this.djPick = (cur + 1) % STATIONS.length;
+      ctx.hud.toast(`DJ: "${STATIONS[this.djPick].name}, coming up!"`, 'info');
+      ctx.audio.click();
+    } else if (action === 'vip') {
+      const night = Math.floor(ctx.travel.state.day);
+      if (this.vipNight === night) return ctx.hud.toast('Your table is already popping. Enjoy it.', 'info');
+      if (ctx.player.money < VIP_PRICE) return ctx.hud.toast(`Bottle service is ${formatMoney(VIP_PRICE, country)}.`, 'warn');
+      ctx.player.money -= VIP_PRICE;
+      this.vipNight = night;
+      ctx.player.tipsy = Math.min(1, ctx.player.tipsy + 0.25);
+      ctx.bus.emit('xp', { amount: VIP_XP, label: 'VIP night' });
+      ctx.hud.toast(`Sparklers, a bottle, the whole club looking your way (−${formatMoney(VIP_PRICE, country)})`, 'info');
+    } else {
+      if (ctx.player.money < ARM_BET) return ctx.hud.toast(`The bet is ${formatMoney(ARM_BET, country)}.`, 'warn');
+      const won = armWrestle(ctx.player.health / ctx.player.maxHealth, ctx.player.tipsy, Math.random());
+      ctx.player.money += won ? ARM_BET : -ARM_BET;
+      ctx.cameraRig.shake(0.15);
+      ctx.audio.grunt(ctx.player.position, false);
+      ctx.hud.toast(won ? `Slammed it! +${formatMoney(ARM_BET, country)}` : `He folded your arm like a napkin. −${formatMoney(ARM_BET, country)}`, won ? 'info' : 'warn');
+    }
+  }
+
   onEnter(): void {
+    this.djPick = -1;
     this.danced = false;
     this.danceT = 0;
     this.sel = 0;

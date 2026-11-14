@@ -390,6 +390,10 @@ export class Game {
       },
     });
     ctx.interiors.onSave = () => this.save();
+    ctx.interiors.onWardrobe = () => {
+      this.setPaused(true);
+      this.menu.showTab('profile');
+    };
     ctx.properties.onSave = () => this.save();
     ctx.cheats.onOpenMenu = () => {
       this.setPaused(true);

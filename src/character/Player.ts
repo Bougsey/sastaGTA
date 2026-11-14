@@ -18,6 +18,7 @@ import type { DoorInfo } from '../world/City';
 import type { InteriorAction } from '../world/Interiors';
 import { dryPoint, inSea, SWIM_Y, WATER_Y } from '../world/harborLogic';
 import { absorbDamage } from '../combat/armorLogic';
+import { createGait, gaitStep } from './gaitLogic';
 import { bailDamage, BAIL_CARRY, BAIL_MIN_SPEED, ROPE_LIP_SEARCH, ROPE_RANGE, ropeDuration } from './gearLogic';
 import { canOpenChute, CHUTE_GLIDE, chuteVelY, dropHeight, fallDamage, FALL_STAGGER_HEIGHT } from './fallLogic';
 import { canClimb, climbDuration, climbPath, CLIMB_MAX, CLIMB_REACH } from './climbLogic';
@@ -113,6 +114,7 @@ export class Player {
   private jackPending: Vehicle | null = null;
   private thrownAt = -99;
   private jumpedAt = -99;
+  private readonly gait = createGait();
   private jamCheck = 0;
   private leftVehicle: Vehicle | null = null;
   private leftAt = -99;
@@ -712,6 +714,8 @@ export class Player {
     v.controls.throttle = input.throttle;
     v.controls.brake = input.brake;
     v.controls.steer = input.steer;
+    // a few drinks in: the wheel drifts on its own (drunk driving is a bad idea)
+    if (this.tipsy > 0.3 && !v.cfg.heli && !v.cfg.plane) v.controls.steer = Math.max(-1, Math.min(1, v.controls.steer + Math.sin(ctx.time * 1.3) * Math.sin(ctx.time * 0.47 + 1) * (this.tipsy - 0.3) * 0.5));
     v.controls.handbrake = input.isHeld('handbrake');
     v.controls.stunt = input.isHeld('stunt');
     // helicopters: Space climbs, Shift descends; mouse flight (nose follows the camera), A/D strafe
@@ -1157,6 +1161,11 @@ export class Player {
       _v.z += Math.cos(this.yaw) * fwd;
       _v.y += 0.9 * (1 - Math.cos(t));
     }
+    // whole-body lean: bank into turns, lean into the push-off (on foot, upright, not aiming)
+    const leanOk = m === 'onFoot' && this.grounded && !this.swimming && !this.climb.active && lying === 0 && t === 0 && !this.aiming && !this.firing;
+    gaitStep(this.gait, this.yaw, leanOk ? this.moveSpeed : 0, dt);
+    this.model.leanX = leanOk ? this.gait.lean : 0;
+    this.model.bankZ = leanOk ? -this.gait.bank : 0;
     this.model.setPose?.(this.swimming ? 'swim' : this.ctx.nightlife?.dancing || this.emoteT > 0 ? 'dance' : this.ctx.chat.open ? 'talk' : 'none');
     this.model.update(_v.x, _v.y, _v.z, this.yaw, this.walkPhase, this.downed > 0 ? 0 : this.moveSpeed, this.aiming || this.firing, aimPitch, lying, dt, t);
   }

@@ -94,3 +94,18 @@ export function soberStep(tipsy: number, dt: number): number {
 /** seconds on the floor to earn the dance XP, and how much */
 export const DANCE_TIME = 8;
 export const DANCE_XP = 40;
+
+// ------------------------------------------------------------------ more to do inside
+
+/** VIP bottle service in the club: price (internal $), XP once a night */
+export const VIP_PRICE = 60;
+export const VIP_XP = 120;
+
+/** Arm-wrestling at the pub: the bet (internal $) and your chance, from how fit you are right now. */
+export const ARM_BET = 10;
+export function armWrestleChance(healthFrac: number, tipsy: number): number {
+  return Math.max(0.15, Math.min(0.7, 0.35 + healthFrac * 0.25 - tipsy * 0.25));
+}
+export function armWrestle(healthFrac: number, tipsy: number, r: number): boolean {
+  return r < armWrestleChance(healthFrac, tipsy);
+}
