@@ -398,3 +398,20 @@ Remaining gameplay (owner asked repeatedly): eat/drink + hunger/energy + clinics
 
 ## Batch 35 (Nov 14)
 - [x] In-game phone (N, 📱 on touch): call mechanic (repair stopped car, no cops), lawyer (−1 star, ≤3★), doctor (full health, ≤1★); fees + cooldowns; 1-3 keys pick while open. What's new entry added.
+
+## Batch 36 (Nov 14, owner wishlist)
+Done + deployed + live-checked:
+- [x] Gear: parachute must be owned (gun shop / phone courier / under an aircraft seat); grappling rope (Z) hauls you onto roofs; climb up to 3.1 m + mid-air ledge grab
+- [x] Diving out of a fast car (F above ~29 km/h): momentum + tumble + damage (66 km/h ≈ 34 hp)
+- [x] Exits never wedge you (capsule-overlap clear spot) + on-foot unjam
+- [x] Bikes: Space = rear brake lock → powerslide with squeal; wild slide throws you; rider hangs off / tucks / leans into wheelies
+- [x] Bazooka (rockets, 7) + Marksman Rifle (6); gun shops in every city; toughness applies to bullets/blasts (tank: 30 rifle hits ≈ 4 hp, ~4 rockets)
+- [x] Helicopter momentum: lift off first, ~9 s to top speed, drifts when released
+- [x] Peds: aimed gun scares only those facing you; cops who see it engage; peds dive aside from your car, agile ones vault the bonnet and smash the windscreen
+- [x] Up to 7 stars, army squads at 6-7; flying your own plane/heli into a country without a visa = arrive over the city at 6★ (checked: Mumbai, heli at 55 m, soldiers spawning)
+- [x] Real-size doors (house 1.0×2.15, shop 1.6×2.35), houses 17% lower; traffic +30%
+- [x] Stylish NPCs: bold fitted outfits, short skirts, heels, shades, quiffs, open jackets, gold chains (~22% of young adults in western wear)
+Still open from the wishlist:
+- [ ] Car drift inertia pass (needs hands-on feel testing)
+- [ ] Safehouse upgrades (heli storage already exists via penthouse helipads)
+- [ ] Late-night nightlife expansion beyond the current clubs/pubs
