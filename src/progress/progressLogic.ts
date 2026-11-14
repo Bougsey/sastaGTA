@@ -56,7 +56,13 @@ export type StatId =
   /** highest vigilante level completed */
   | 'vigilante'
   /** stray dogs adopted */
-  | 'dogsAdopted';
+  | 'dogsAdopted'
+  /** auto fares haggled down */
+  | 'haggles'
+  /** puddles ploughed through */
+  | 'splashes'
+  /** street-dance tips collected */
+  | 'tips';
 
 /** Stats that keep the best value rather than adding up. */
 export const MAX_STATS: ReadonlySet<StatId> = new Set<StatId>(['escapeStars', 'bestDrift', 'bestAir', 'fiveStarTime', 'partsLost', 'stuntJumps', 'maxWanted', 'topSpeed', 'longestChase', 'bestOver', 'vigilante']);
@@ -114,6 +120,9 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'gullylegend', name: 'Gully Legend', desc: 'Score 24 runs in one over of street cricket.', hint: 'The kids on the side street need a batter.', xp: 300, coins: 80, stat: 'bestOver', need: 24 },
   { id: 'longarm', name: 'Long Arm of the Law', desc: 'Reach vigilante level 6.', hint: 'Police cars come with a radio. Press J.', xp: 400, coins: 100, stat: 'vigilante', need: 6 },
   { id: 'goodboy', name: 'Who\'s a Good Boy?', desc: 'Adopt a street dog.', hint: 'Some of the strays are friendlier than they look.', xp: 120, coins: 30, stat: 'dogsAdopted', need: 1 },
+  { id: 'bargain', name: 'Bargain Hunter', desc: 'Haggle 5 auto fares down.', hint: 'Meter se? Not if you can help it.', xp: 150, coins: 40, stat: 'haggles', need: 5 },
+  { id: 'monsoon', name: 'Monsoon Rider', desc: 'Plough through 25 flooded patches of road.', hint: 'When it pours, the roads fill up.', xp: 200, coins: 50, stat: 'splashes', need: 25 },
+  { id: 'performer', name: 'Street Performer', desc: 'Collect 10 tips dancing in the street.', hint: 'Give the people a show.', xp: 200, coins: 50, stat: 'tips', need: 10 },
   { id: 'stuntdouble', name: 'Stunt Double', desc: `Complete all ${STUNT_JUMP_COUNT} unique stunt jumps.`, hint: 'Some ramps have flags. Hit them fast, land clean.', xp: 600, coins: 150, stat: 'stuntJumps', need: STUNT_JUMP_COUNT },
 ];
 

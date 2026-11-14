@@ -15,6 +15,8 @@ export class Waterlogging {
   private geo = new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2);
   private level = 0;
   private splashCd = 0;
+  /** the puddle we're in (counts each new one once) */
+  private inside: Puddle | null = null;
 
   constructor(private ctx: GameContext) {
     this.spots = puddleSpots(ctx.layout.nodes, 22, ctx.theme.seed ?? 7);
@@ -42,10 +44,13 @@ export class Waterlogging {
     this.splashCd = Math.max(0, this.splashCd - dt);
     if (this.level < 0.2) return;
     const v = ctx.player.mode === 'driving' ? ctx.player.vehicle : null;
-    if (!v || v.cfg.heli || v.cfg.plane || v.cfg.boat) return;
+    if (!v || v.cfg.heli || v.cfg.plane || v.cfg.boat) { this.inside = null; return; }
     const sp = Math.abs(v.speed);
+    let now: Puddle | null = null;
     for (const s of this.spots) {
       if (!inPuddle(s, v.position.x, v.position.z, this.level)) continue;
+      now = s;
+      if (this.inside !== s && sp > 5) ctx.bus.emit('stat', { id: 'splashes' });
       const k = waterDrag(sp, this.level) * dt;
       if (k > 0) {
         const lv = v.body.linvel();
@@ -59,6 +64,7 @@ export class Waterlogging {
       }
       break;
     }
+    this.inside = now;
   }
 
   render(): void {

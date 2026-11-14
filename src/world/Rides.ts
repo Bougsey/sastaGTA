@@ -141,6 +141,7 @@ export class Rides {
     if (kind === 'auto' && deal === undefined && ctx.input.consume('horn')) {
       const h = haggle(fare(kind, dist), Math.random(), Math.random());
       this.haggled.set(v, h.kind === 'discount' ? h.fare : h.kind === 'refuse' ? -1 : fare(kind, dist));
+      if (h.kind === 'discount') ctx.bus.emit('stat', { id: 'haggles' });
       ctx.hud.toast(h.kind === 'discount' ? `${h.line} ${this.money(h.fare)}` : h.line, h.kind === 'refuse' ? 'warn' : 'info');
       return;
     }

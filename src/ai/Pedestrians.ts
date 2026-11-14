@@ -1009,6 +1009,7 @@ export class Pedestrians {
       sh.tips++;
       const amt = tipAmount(Math.random());
       this.ctx.player.money += amt;
+      this.ctx.bus.emit('stat', { id: 'tips' });
       this.ctx.bus.emit('toast', { text: `Someone tossed you a tip: +${formatMoney(amt, this.ctx.theme.country)}`, kind: 'info' });
       this.ctx.audio.pickup('cash');
     }
