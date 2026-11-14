@@ -94,6 +94,33 @@ function geometryFor(kind: ExtraKind): THREE.BufferGeometry {
       return new THREE.SphereGeometry(0.0075, 6, 4).scale(1, 1, 0.4).translate(0, 0.152, 0.103);
     case 'tilak':
       return new THREE.BoxGeometry(0.009, 0.032, 0.004).translate(0, 0.164, 0.1);
+    case 'sunglasses':
+      return mergeGeometries([
+        new THREE.BoxGeometry(0.046, 0.026, 0.01).translate(0.036, 0.135, 0.108).toNonIndexed(),
+        new THREE.BoxGeometry(0.046, 0.026, 0.01).translate(-0.036, 0.135, 0.108).toNonIndexed(),
+        new THREE.BoxGeometry(0.03, 0.006, 0.008).translate(0, 0.142, 0.11).toNonIndexed(),
+        new THREE.BoxGeometry(0.006, 0.006, 0.1).translate(0.075, 0.14, 0.06).toNonIndexed(),
+        new THREE.BoxGeometry(0.006, 0.006, 0.1).translate(-0.075, 0.14, 0.06).toNonIndexed(),
+      ])!;
+    case 'skirtShort':
+      return skirt([[0.15, 0.08], [0.178, 0.0], [0.198, -0.12], [0.215, -0.25]], 0.9);
+    case 'jacket': {
+      // an open jacket: a shell round the torso with the front left open, plus lapels
+      const open = 0.75;
+      const shell = new THREE.CylinderGeometry(0.185, 0.17, 0.52, 18, 1, true, open / 2 + Math.PI / 2 - Math.PI, Math.PI * 2 - open).scale(1, 1, 0.78).translate(0, 0.25, -0.005);
+      return mergeGeometries([
+        shell.toNonIndexed(),
+        strip([0.1, 0.48, 0.1], [0.06, 0.2, 0.15], 0.05),
+        strip([-0.1, 0.48, 0.1], [-0.06, 0.2, 0.15], 0.05),
+      ])!;
+    }
+    case 'quiff':
+      return new THREE.SphereGeometry(0.105, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1.02, 0.75, 1.12).translate(0, 0.19, 0.012);
+    case 'chain':
+      return mergeGeometries([
+        strip([0.06, 0.48, 0.07], [0.0, 0.4, 0.125], 0.012, 0.006),
+        strip([-0.06, 0.48, 0.07], [0.0, 0.4, 0.125], 0.012, 0.006),
+      ])!;
     case 'sindoor':
       return new THREE.BoxGeometry(0.008, 0.006, 0.07).rotateX(-0.45).translate(0, 0.252, 0.03);
   }

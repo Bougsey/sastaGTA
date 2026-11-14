@@ -424,7 +424,7 @@ export class City {
           const hm = hk.models[mi];
           const alongX = !!lot.door && lot.door.nx !== 0; // front faces +-X: the model's width runs along Z
           _q.setFromAxisAngle(UP, lot.door ? Math.atan2(lot.door.nx, lot.door.nz) : 0);
-          _s.set((alongX ? lot.d : lot.w) / hm.w, (lot.h * (lot.kind === 'house' ? 1.45 : 1)) / hm.h, (alongX ? lot.w : lot.d) / hm.d);
+          _s.set((alongX ? lot.d : lot.w) / hm.w, (lot.h * (lot.kind === 'house' ? 1.2 : 1)) / hm.h, (alongX ? lot.w : lot.d) / hm.d);
           (houseModels[mi] ??= []).push(new THREE.Matrix4().compose(_p.set(lot.x, CURB_H, lot.z), _q, _s));
         } else byKind[lot.kind].push({ m: new THREE.Matrix4().compose(_p.set(lot.x, CURB_H, lot.z), _q.identity(), _s.set(lot.w, lot.h, lot.d)), color });
         world.createCollider(R.ColliderDesc.cuboid(lot.w / 2, lot.h / 2, lot.d / 2).setTranslation(lot.x, CURB_H + lot.h / 2, lot.z).setCollisionGroups(staticGroups));
@@ -492,7 +492,7 @@ export class City {
         if (lot.door) {
           const n = lot.door;
           _q.setFromAxisAngle(UP, Math.atan2(n.nx, n.nz));
-          doors.push(new THREE.Matrix4().compose(_p.set(n.x + n.nx * 0.05, CURB_H, n.z + n.nz * 0.05), _q, _s.set(1.8, 2.6, 0.12)));
+          doors.push(new THREE.Matrix4().compose(_p.set(n.x + n.nx * 0.05, CURB_H, n.z + n.nz * 0.05), _q, lot.kind === 'house' ? _s.set(1.0, 2.15, 0.1) : _s.set(1.6, 2.35, 0.12)));
           if (!style && (lot.kind === 'shop' || (lot.kind === 'tower' && rand() < 0.4))) {
             _p.set(n.x + n.nx * 1.0, CURB_H + 3.0, n.z + n.nz * 1.0);
             awnings.push({ m: new THREE.Matrix4().compose(_p, _q, _s.set(4.5, 0.15, 2)), color: NEON_COLORS[Math.floor(rand() * NEON_COLORS.length)] });

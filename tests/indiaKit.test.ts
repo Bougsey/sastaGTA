@@ -76,7 +76,8 @@ describe('India kit: people', () => {
       return t;
     };
     const us = tally('us'), west = tally('india-west'), south = tally('india-south');
-    expect(Object.keys(us).length).toBe(0); // the US pool is unchanged: no extras
+    // the US pool only gets street-style extras (no traditional wear)
+    for (const k of Object.keys(us)) expect(['sunglasses', 'skirtShort', 'jacket', 'quiff', 'chain']).toContain(k);
     for (const t of [west, south]) {
       for (const k of ['saree', 'salwar', 'western', 'burqa', 'kurta', 'turban', 'bindi', 'pallu', 'dupatta', 'moustache']) expect(t[k] ?? 0).toBeGreaterThan(0);
       expect(t.western).toBeGreaterThan(300);

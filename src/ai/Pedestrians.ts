@@ -5,7 +5,7 @@ import { formatMoney } from '../world/travelLogic';
 import type { GameContext } from '../core/GameContext';
 import { G, groups } from '../core/Physics';
 import { insideBuilding, type Block } from '../world/CityGen';
-import { applyFlinch, applyMeleePose, baseMatrix, computePose, copAppearance, newPartMatrices, newPose, PART_COLOR, PARTS, partGeometry, PLAYER_APPEARANCE, randomAppearance, RigEvaluator, type Appearance, type CharacterVisual, type PartName } from '../character/CharacterRig';
+import { applyFlinch, applyMeleePose, baseMatrix, computePose, copAppearance, newPartMatrices, newPose, PART_COLOR, PARTS, partGeometry, PLAYER_APPEARANCE, RigEvaluator, type Appearance, type CharacterVisual, type PartName } from '../character/CharacterRig';
 import { createNpcVisual, hasCharacterModel } from '../character/CharacterAssets';
 import { applyDancePose } from '../character/CharacterRig';
 import { explosionDamage } from '../vehicles/damage';
@@ -254,7 +254,7 @@ export class Pedestrians {
     if (!this.skinned) {
       for (const p of PARTS) if (p !== 'hair') this.meshes[p] = makeMesh(partGeometry(p));
       for (const style of [0, 1]) this.hairMeshes.push(makeMesh(partGeometry('hair', style)));
-      if (this.pool !== 'us') {
+      {
         this.extraMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, side: THREE.DoubleSide });
         for (const k of EXTRA_KINDS) this.extraMeshes[k] = makeMesh(extraGeometry(k), this.extraMat);
       }
@@ -336,7 +336,7 @@ export class Pedestrians {
     p.agile = Math.random() < 0.18;
     p.dodge = 0;
     p.dodgeT = 0;
-    p.app = this.pool === 'us' ? randomAppearance() : generateAppearance(this.pool, Math.random);
+    p.app = generateAppearance(this.pool, Math.random);
     p.speed = 1.2 + Math.random() * 0.5;
     p.phase = Math.random() * 6;
     this.setAppearance(i, p, this.peds[i]);

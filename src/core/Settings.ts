@@ -72,9 +72,9 @@ export interface QualityProfile {
 }
 
 export const QUALITY_PROFILES: Record<Quality, QualityProfile> = {
-  low: { pixelRatio: 1, shadows: false, shadowMapSize: 512, bloom: false, envReflections: false, pedCount: 18, trafficCount: 6, drawDistance: 260 },
-  medium: { pixelRatio: 1.25, shadows: true, shadowMapSize: 1024, bloom: true, envReflections: true, pedCount: 32, trafficCount: 10, drawDistance: 380 },
-  high: { pixelRatio: 2, shadows: true, shadowMapSize: 2048, bloom: true, envReflections: true, pedCount: 48, trafficCount: 14, drawDistance: 520 },
+  low: { pixelRatio: 1, shadows: false, shadowMapSize: 512, bloom: false, envReflections: false, pedCount: 18, trafficCount: 8, drawDistance: 260 },
+  medium: { pixelRatio: 1.25, shadows: true, shadowMapSize: 1024, bloom: true, envReflections: true, pedCount: 32, trafficCount: 13, drawDistance: 380 },
+  high: { pixelRatio: 2, shadows: true, shadowMapSize: 2048, bloom: true, envReflections: true, pedCount: 48, trafficCount: 18, drawDistance: 520 },
 };
 
 const KEY = 'sastacity.settings.v1';

@@ -38,3 +38,26 @@ describe('flying in without a visa', () => {
     expect(airspaceViolation(t, 'mumbai', 'bengaluru')).toBe(false); // same country
   });
 });
+
+import { applyGlam, generateAppearance } from '../src/character/appearance';
+import { EXTRA_KINDS, EXTRA_PART } from '../src/character/extraKinds';
+describe('street style', () => {
+  it('dresses women and men up differently', () => {
+    let s = 1;
+    const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    const w = generateAppearance('us', r);
+    applyGlam(w, true, r);
+    expect(w.hairStyle).toBe(1);
+    const m = generateAppearance('us', r);
+    applyGlam(m, false, r);
+    expect(m.extras?.some((e) => e.kind === 'quiff')).toBe(true);
+  });
+  it('a share of every crowd is styled, and every extra has a rig part', () => {
+    let s = 7;
+    const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    let glam = 0;
+    for (let i = 0; i < 400; i++) if (generateAppearance('india-west', r).extras?.some((e) => e.kind === 'quiff' || e.kind === 'skirtShort' || e.kind === 'chain' || e.kind === 'sunglasses')) glam++;
+    expect(glam).toBeGreaterThan(10);
+    for (const k of EXTRA_KINDS) expect(EXTRA_PART[k]).toBeTruthy();
+  });
+});

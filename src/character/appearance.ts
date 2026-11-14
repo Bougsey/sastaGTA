@@ -86,9 +86,57 @@ function usAppearance(r: Rand): Appearance {
   };
 }
 
+const GLAM_TOPS = [0xd81b60, 0x111111, 0xffffff, 0xc62828, 0x6a1b9a, 0xff6f00, 0x00897b, 0xf8bbd0];
+const GLAM_SKIRTS = [0x111111, 0x1a237e, 0x880e4f, 0xf5f5f5, 0x3e2723];
+const JACKETS = [0x111111, 0x263238, 0x4e342e, 0x1a237e, 0x8d6e63, 0xeeeeee, 0x37474f];
+const GOLD = 0xd4af37;
+
+/**
+ * Street style for young adults in western wear: fitted, bold colours, shades. Women: a bold
+ * top, a short skirt or slim jeans, heels, a gold chain; men: a styled quiff, an open jacket,
+ * a slimmer build. Mutates `a`.
+ */
+export function applyGlam(a: Appearance, female: boolean, r: Rand): void {
+  const extras = (a.extras ??= []);
+  if (female) {
+    a.shirt = pickFrom(r, GLAM_TOPS);
+    a.sleeve = r() < 0.7 ? a.skin : a.shirt;
+    a.hairStyle = 1;
+    a.height = 0.95 + r() * 0.06;
+    a.width = 0.84 + r() * 0.06;
+    a.shoes = r() < 0.5 ? 0x111111 : 0xb71c1c;
+    if (r() < 0.55) {
+      const c = pickFrom(r, GLAM_SKIRTS);
+      a.pants = a.skin; // bare legs below the skirt
+      extras.push({ kind: 'skirtShort', color: c });
+    } else a.pants = pickFrom(r, [0x111111, 0x1f2a3a, 0x2b3a55]);
+    if (r() < 0.6) extras.push({ kind: 'chain', color: GOLD });
+  } else {
+    a.shirt = pickFrom(r, [0xffffff, 0x111111, 0x1a237e, 0x263238, 0xb0bec5]);
+    a.sleeve = a.shirt;
+    a.pants = pickFrom(r, [0x111111, 0x1f2a3a, 0x37474f, 0xc8b89a]);
+    a.height = 1.0 + r() * 0.06;
+    a.width = 0.98 + r() * 0.08;
+    a.hairStyle = 0;
+    for (let i = extras.length - 1; i >= 0; i--) if (extras[i].kind === 'moustache' || extras[i].kind === 'tilak') extras.splice(i, 1);
+    extras.push({ kind: 'quiff', color: a.hair });
+    if (r() < 0.7) extras.push({ kind: 'jacket', color: pickFrom(r, JACKETS) });
+    if (r() < 0.25) extras.push({ kind: 'chain', color: GOLD });
+  }
+  if (r() < 0.5) extras.push({ kind: 'sunglasses', color: 0x0c0c0c });
+}
+
+/** about this share of young adults in western wear dress up */
+export const GLAM_SHARE = 0.22;
+
 /** Pick a look from a pool; `r` is a [0,1) random source (e.g. mulberry32) so it's reproducible. */
 export function generateAppearance(pool: PeoplePool, r: Rand): Appearance & { outfit?: Outfit; female?: boolean } {
-  if (pool === 'us') return usAppearance(r);
+  if (pool === 'us') {
+    const a = usAppearance(r);
+    const female = a.hairStyle === 1;
+    if (r() < GLAM_SHARE) applyGlam(a, female, r);
+    return a;
+  }
   const P = POOLS[pool];
   const female = r() < 0.5;
   // skew toward the deeper end of the range by `deep`
@@ -190,6 +238,7 @@ export function generateAppearance(pool: PeoplePool, r: Rand): Appearance & { ou
     if (!extras.some((e) => e.kind === 'skullcap')) extras.push({ kind: 'tilak', color: pickFrom(r, TILAK) });
   }
   if (outfit !== 'burqa' && r() < 0.05) extras.push({ kind: 'pendant', color: CROSS });
+  if (outfit === 'western' && !elder && r() < GLAM_SHARE * 1.4) applyGlam(a, female, r);
   return a;
 }
 

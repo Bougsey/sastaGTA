@@ -13,7 +13,7 @@ describe('advanced graphics settings', () => {
     expect(p.bloom).toBe(false);
     expect(p.pixelRatio).toBe(1.5);
     expect(p.pedCount).toBe(9);
-    expect(p.trafficCount).toBe(3);
+    expect(p.trafficCount).toBe(4);
     expect(p.drawDistance).toBe(390);
   });
   it('sanitizes bad values', () => {
