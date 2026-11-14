@@ -238,16 +238,16 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done (verified: typecheck + tes
 
 ## Ideas players would like (backlog, roughly by fun-per-effort)
 - [x] Coin shop: spend coins on car paint, neon underglow, character outfits (cosmetic only, Roblox-style). Hats/accessories still to do.
-- [ ] Garage at the safehouse: save a car you stole and respawn it later
+- [x] Garage at the safehouse: save a car you stole and respawn it later (done; closed 2026-11-14)
 - [ ] Phone menu (Tab): jobs list, map with waypoint, stats (best drift, best air, cops escaped)
-- [ ] Waypoint on the minimap (click the big map) with a GPS line along roads
-- [ ] Daily challenges: "collect 30 coins", "2 s of air", "lose a 3★ chase" for bonus coins
+- [x] Waypoint on the minimap (click the big map) with a GPS line along roads (done; closed 2026-11-14)
+- [x] Daily challenges: "collect 30 coins", "2 s of air", "lose a 3★ chase" for bonus coins (done; closed 2026-11-14)
 - [x] Motorbike + boats in the harbor (BMX/wheelies still to do)
 - [x] Car radio: 3 synthesized stations (synthwave / lo-fi / techno), R to switch while driving
-- [ ] Police helicopter with a searchlight at 5★
-- [ ] Destructible fire hydrants (water fountain particle), bins, benches
+- [x] Police helicopter with a searchlight at 5★ (done; closed 2026-11-14)
+- [x] Destructible fire hydrants (water fountain particle), bins, benches (done; closed 2026-11-14)
 - [x] Photo mode (pause + free camera + filters)
-- [ ] Character creator before the first spawn (procedural rig params: skin, hair, height, clothes)
+- [x] Character creator before the first spawn (procedural rig params: skin, hair, height, clothes) (done; closed 2026-11-14)
 - [ ] Online play (see the multiplayer notes above): free-roam lobby first, then races/stunt contests
 
 ## Next up
@@ -255,7 +255,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done (verified: typecheck + tes
 - [ ] Polish: the debug panel covers the mission panel (top-left) when it's open.
 - [x] Mission chains / unlocks, plus a "Jobs" page in the pause menu (Batch 11)
 - [x] Milestone 8: chunked city streaming (Batch 12)
-- [ ] Motorbike (lean model)
+- [x] Motorbike (lean model) (done; closed 2026-11-14)
 - [ ] Mid-distance cheap ped LOD rig
 - [ ] Re-verify everything once the user's `.glb` model lands (gun attach, clip mapping, ped perf at 90 m)
 
