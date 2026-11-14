@@ -544,7 +544,8 @@ export class Animals {
   interact(): void {
     const ctx = this.ctx;
     this.prompt = '';
-    if (ctx.player.mode !== 'onFoot' || ctx.interiors.inside) return;
+    // a car door / building door right here wins over the dog (F is "get in" first)
+    if (ctx.player.mode !== 'onFoot' || ctx.interiors.inside || ctx.player.interaction) return;
     const pp = ctx.player.position;
     let best = -1, bd = PET_REACH;
     for (let i = 0; i < this.list.length; i++) {
