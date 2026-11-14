@@ -66,6 +66,7 @@ import { Food } from './world/Food';
 import { Worship } from './world/Worship';
 import { Nightlife } from './world/Nightlife';
 import { Rides } from './world/Rides';
+import { Phone } from './ui/Phone';
 import { Properties } from './world/Properties';
 import { Cheats } from './core/Cheats';
 import { SideJobs } from './missions/SideJobs';
@@ -261,6 +262,7 @@ export class Game {
     ctx.worship = new Worship(ctx);
     ctx.nightlife = new Nightlife(ctx);
     ctx.rides = new Rides(ctx, container);
+    ctx.phone = new Phone(ctx, container);
     ctx.harbor = new HarborSystem(ctx);
     ctx.stuntPark = new StuntPark(ctx);
     ctx.travel = new Travel(ctx);
@@ -757,6 +759,7 @@ export class Game {
     ctx.races.update(dt);
     // property doors consume F before the player does
     ctx.properties.update(dt);
+    ctx.phone.update(dt);
     ctx.bribe.update(dt);
     ctx.cricket.update(dt);
     ctx.animals.interact();
@@ -926,6 +929,7 @@ export class Game {
     c.worship.dispose();
     c.nightlife.dispose();
     c.rides.dispose();
+    c.phone.dispose();
     c.cheats.dispose();
     c.sideJobs.dispose();
     c.bribe.dispose();

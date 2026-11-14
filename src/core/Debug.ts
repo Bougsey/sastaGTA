@@ -39,7 +39,7 @@ export class Debug {
           .map((k) => `<label><input type="checkbox" data-flag="${k}"> ${k}</label>`)
           .join('')}</div>
         <div class="debug-row">Spawn: ${Object.keys(VEHICLE_CONFIGS).map((k) => `<button data-spawn="${k}">${k}</button>`).join('')}</div>
-        <div class="debug-row">Wanted: <button data-w="+">+★</button><button data-w="0">clear</button> Events: <button data-thief="1">thief</button><button data-fw="1">fireworks</button><button data-meet="1">car meet</button>
+        <div class="debug-row">Wanted: <button data-w="+">+★</button><button data-w="0">clear</button> Events: <button data-thief="1">thief</button><button data-phone="1">phone</button><button data-fw="1">fireworks</button><button data-meet="1">car meet</button>
           Weather: <button data-weather="clear">clear</button><button data-weather="rain">rain</button><button data-weather="fog">fog</button><button data-strike="1">lightning</button><button data-flood="1">flood roads</button></div>
         <div class="debug-row">Jobs: ${ctx.missions.defs.map((m) => `<button data-mission="${m.id}">${m.title}</button>`).join('')}<button data-mission-skip>skip obj</button><button data-mission-fail>fail</button></div>
         <div class="debug-row">Races: <button data-race>start race</button><button data-race-abort>abort race</button></div>
@@ -124,6 +124,10 @@ export class Debug {
       }
       if (b.dataset.fw) {
         ctx.fireworks.showFor = 20;
+        return;
+      }
+      if (b.dataset.phone) {
+        ctx.phone.toggle();
         return;
       }
       if (b.dataset.thief) {

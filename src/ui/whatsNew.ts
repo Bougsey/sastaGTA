@@ -2,7 +2,7 @@
  * "What's new" (lazy chunk): shown once on the title screen after an update with new things to
  * try, and any time from the ✨ button. `NEWS_ID` goes up with each batch of notes.
  */
-export const NEWS_ID = 35;
+export const NEWS_ID = 36;
 const SEEN_KEY = 'sasta.news.seen';
 
 const NOTES: [string, string][] = [

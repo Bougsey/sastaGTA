@@ -27,6 +27,7 @@ import type { Food } from '../world/Food';
 import type { Worship } from '../world/Worship';
 import type { Nightlife } from '../world/Nightlife';
 import type { Rides } from '../world/Rides';
+import type { Phone } from '../ui/Phone';
 import type { Cheats } from './Cheats';
 import type { SideJobs } from '../missions/SideJobs';
 import type { HarborSystem } from '../world/HarborSystem';
@@ -115,6 +116,7 @@ export interface GameContext {
   nightlife: Nightlife;
   /** passenger rides in cabs / autos, rental stands */
   rides: Rides;
+  phone: Phone;
   /** typed cheat codes + the pause menu's Cheats tab */
   cheats: Cheats;
   /** taxi / auto / app-cab fares and deliveries (J in the right vehicle) */
