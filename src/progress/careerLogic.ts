@@ -22,6 +22,8 @@ export interface LocalProfile {
   look: Look;
   /** daily play streak (streakLogic) */
   streak: Streak;
+  /** what your adopted dog is called ('' = the city default: Sheru / Buddy) */
+  petName: string;
 }
 
 export function defaultProfile(now: number, rand = Math.random()): LocalProfile {
@@ -32,6 +34,7 @@ export function defaultProfile(now: number, rand = Math.random()): LocalProfile 
     since: now,
     look: { ...DEFAULT_LOOK },
     streak: { ...NO_STREAK },
+    petName: '',
   };
 }
 
@@ -45,6 +48,7 @@ export function validateProfile(o: unknown, fallback: LocalProfile): LocalProfil
     since: typeof r.since === 'number' && Number.isFinite(r.since) && r.since > 0 ? r.since : fallback.since,
     look: r.look ? validateLook(r.look) : fallback.look,
     streak: r.streak ? validateStreak(r.streak) : fallback.streak,
+    petName: r.petName === '' ? '' : cleanDisplayName(r.petName) ?? fallback.petName,
   };
 }
 

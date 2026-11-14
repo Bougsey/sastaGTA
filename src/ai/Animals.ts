@@ -1,4 +1,6 @@
 import { animalModel } from '../vehicles/vehicleModels';
+import { loadProfile } from '../progress/profileStore';
+import { safeStorage } from '../core/Settings';
 import { fleeFrom, honkReaches } from './animalLogic';
 import { BITE_COOLDOWN, BITE_DAMAGE, BITE_REACH, LOST_DIST, PET_REACH, petMove, petName, THREAT_RADIUS } from './petLogic';
 import * as THREE from 'three';
@@ -537,7 +539,7 @@ export class Animals {
     const i = this.spawn('dog', pp.x + 1.5, pp.z - 1.5);
     if (i < 0) return;
     this.pet = i;
-    this.petLabel = petName(this.ctx.theme.country);
+    this.petLabel = loadProfile(safeStorage()).petName || petName(this.ctx.theme.country);
   }
 
   /** F next to a dog (on foot): it's yours now. Runs before the player in the fixed step. */
@@ -564,7 +566,7 @@ export class Animals {
       return;
     }
     this.pet = best;
-    this.petLabel = petName(ctx.theme.country);
+    this.petLabel = loadProfile(safeStorage()).petName || petName(ctx.theme.country);
     a.leader = -1;
     a.lounge = false;
     a.perchY = 0;

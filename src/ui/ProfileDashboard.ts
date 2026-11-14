@@ -227,6 +227,7 @@ export function renderDashboard(panel: HTMLElement, opts: DashboardOpts): void {
           <div class="pd-row"><span class="pd-lbl">sleeves</span><button class="pd-btn${!L.longSleeves ? ' on' : ''}" data-sl="0">Short</button><button class="pd-btn${L.longSleeves ? ' on' : ''}" data-sl="1">Long</button></div>
           ${sw('pants', LOOK_PANTS)}${sw('shoes', LOOK_SHOES)}
           <div class="pd-row"><button class="pd-btn" data-rand="1">🎲 Random</button></div>
+          <form class="pd-row" data-f="pet"><span class="pd-lbl">dog</span><input name="pet" value="${esc(profile.petName)}" placeholder="Sheru / Buddy" maxlength="24" style="flex:1;min-width:120px"><button class="pd-btn">Name</button></form>
         </div>
       </div>
       <p class="pd-note">${opts.onLook ? 'Colours change right away; body type and hair style apply the next time the city loads.' : 'Applied the next time you play.'} Shop outfits still cover your shirt and trousers while you wear them.</p>`;
@@ -241,6 +242,16 @@ export function renderDashboard(panel: HTMLElement, opts: DashboardOpts): void {
     body.querySelectorAll<HTMLButtonElement>('[data-hs]').forEach((b) => (b.onclick = () => set({ hairStyle: Number(b.dataset.hs) as Look['hairStyle'] })));
     body.querySelectorAll<HTMLButtonElement>('[data-sl]').forEach((b) => (b.onclick = () => set({ longSleeves: b.dataset.sl === '1' })));
     body.querySelector<HTMLButtonElement>('[data-rand]')!.onclick = () => set(randomLook(Math.random));
+    const pf = body.querySelector<HTMLFormElement>('[data-f="pet"]')!;
+    pf.onsubmit = (e) => {
+      e.preventDefault();
+      const raw = String(new FormData(pf).get('pet') ?? '').trim();
+      const n = raw === '' ? '' : cleanDisplayName(raw);
+      if (n === null) return;
+      profile = { ...profile, petName: n };
+      saveProfile(opts.storage, profile);
+      draw();
+    };
   };
 
   const drawAccount = (body: HTMLElement) => {
