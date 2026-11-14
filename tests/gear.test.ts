@@ -70,3 +70,22 @@ describe('vehicle toughness', () => {
     expect(WEAPONS.sniper.adsFov).toBeLessThan(25);
   });
 });
+
+import { groundEffect, heliApproach, HELI_ACCEL } from '../src/vehicles/heliLogic';
+describe('helicopter momentum', () => {
+  it('takes seconds to reach top speed and coasts when the stick is released', () => {
+    const v = { x: 0, z: 0 };
+    let t = 0;
+    while (Math.hypot(v.x, v.z) < 40 && t < 20) {
+      heliApproach(v.x, v.z, 0, 44, 0.05, 1 / 60, v);
+      t += 1 / 60;
+    }
+    expect(t).toBeGreaterThan(40 / HELI_ACCEL * 0.95);
+    heliApproach(0, 40, 0, 0, 0.5, 1 / 60, v);
+    expect(v.z).toBeGreaterThan(39.9); // can't stop on a dime
+  });
+  it('no forward flight on the skids', () => {
+    expect(groundEffect(0)).toBe(0);
+    expect(groundEffect(5)).toBe(1);
+  });
+});

@@ -6,6 +6,7 @@ import type { VehicleConfig } from './configs';
 import { buildVehicleMesh, dentBody, disposeVehicleMesh, resetBody, type VehicleMeshParts } from './VehicleMesh';
 import { BURN_TIME, enginePowerFactor, escYawRate, impactDamage, PLAYER_CAR_DAMAGE_SCALE, SMOKE_THRESHOLD, VEHICLE_MAX_HEALTH, damageTaken, type DamageKind } from './damage';
 import { createParts, hitParts, partHealth, partsLost, PARTS, PART_IDS, type PartId, type PartsState } from './parts';
+import { groundEffect, heliApproach } from './heliLogic';
 import { heliBlend, heliStep, heliTargetVelocity, landingVy, touchedDown, type HeliState, liftFactor, ROTOR_LIFT, rotorStep } from './heliLogic';
 import { boatStep, buoyancyVy, inSea, waveHeight, WATER_Y, type BoatState } from '../world/harborLogic';
 import { BRAKE_FRONT, BRAKE_REAR, handbrakeRecovery, HANDBRAKE_RECOVERY, rearGripBias, slideDamping } from './gripLogic';
@@ -31,6 +32,7 @@ export interface VehicleControls {
 }
 
 // Sign conventions, verified in-browser: with this wheel setup, +engine force drives toward +Z.
+const _hv = { x: 0, z: 0 };
 const ENGINE_SIGN = 1;
 // Positive Rapier steering rotates the wheel about +Y (toward +X = left side), so right input = negative angle.
 const STEER_SIGN = -1;
@@ -379,8 +381,14 @@ export class Vehicle {
       // just off the ground the rotor is still winding up: a gentle climb
       if (_v.y > 0) _v.y *= 0.3 + 0.7 * liftFactor(this.rotor);
       _v.y = landingVy(_v.y, this.agl, this.autoLand);
-      const kh = heliBlend(h.response, dt), kv = heliBlend(3, dt);
-      this.body.setLinvel({ x: lv.x + (_v.x - lv.x) * kh, y: lv.y + (_v.y - lv.y) * kv, z: lv.z + (_v.z - lv.z) * kh }, true);
+      // lift off before flying anywhere: no sideways/forward flight while still on the skids
+      const ge = this.driver === 'player' ? groundEffect(this.agl) : 1;
+      _v.x *= ge;
+      _v.z *= ge;
+      const kh = heliBlend(h.response * 1.6, dt), kv = heliBlend(3, dt);
+      // momentum: acceleration-limited, so it takes time to get going and drifts when you let go
+      heliApproach(lv.x, lv.z, _v.x, _v.z, kh, dt, _hv);
+      this.body.setLinvel({ x: _hv.x, y: lv.y + (_v.y - lv.y) * kv, z: _hv.z }, true);
       const s = this.heliState;
       _q.setFromEuler(_e.set(s.pitch, s.yaw, s.roll, 'YXZ'));
       this.body.setRotation({ x: _q.x, y: _q.y, z: _q.z, w: _q.w }, true);

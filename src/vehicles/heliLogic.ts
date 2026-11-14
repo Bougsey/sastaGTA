@@ -118,3 +118,33 @@ export function rotorStep(rotor: number, powered: boolean, dt: number): number {
 export function liftFactor(rotor: number): number {
   return Math.min(1, Math.max(0, (rotor - ROTOR_LIFT) / (1 - ROTOR_LIFT)));
 }
+
+// ------------------------------------------------------------------ momentum
+/**
+ * Horizontal acceleration limit (m/s²): a helicopter tilts its rotor to speed up, so it takes
+ * several seconds to reach top speed and keeps drifting when you let go (inertia).
+ */
+export const HELI_ACCEL = 5;
+export const HELI_DECEL = 4;
+
+/**
+ * Ease horizontal velocity (vx, vz) toward the target, but never change it faster than the
+ * airframe can accelerate (speeding up) or shed speed (slowing down). Writes into `out`.
+ */
+export function heliApproach(vx: number, vz: number, tx: number, tz: number, k: number, dt: number, out: { x: number; z: number }): void {
+  let dx = (tx - vx) * k, dz = (tz - vz) * k;
+  const speeding = tx * tx + tz * tz > vx * vx + vz * vz;
+  const max = (speeding ? HELI_ACCEL : HELI_DECEL) * dt;
+  const m = Math.hypot(dx, dz);
+  if (m > max) {
+    dx *= max / m;
+    dz *= max / m;
+  }
+  out.x = vx + dx;
+  out.z = vz + dz;
+}
+
+/** Just off the skids the helicopter can't fly sideways yet: it climbs out first. */
+export function groundEffect(agl: number): number {
+  return Math.min(1, Math.max(0, (agl - 0.3) / 2.5));
+}

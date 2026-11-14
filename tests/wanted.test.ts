@@ -12,7 +12,7 @@ describe('wanted level', () => {
     expect(starsForHeat(0)).toBe(0);
     expect(starsForHeat(STAR_THRESHOLDS[1])).toBe(1);
     expect(starsForHeat(STAR_THRESHOLDS[3] - 0.01)).toBe(2);
-    expect(starsForHeat(9999)).toBe(5);
+    expect(starsForHeat(9999)).toBe(7);
   });
 
   it('a few shots alone do not trigger a star, but killing does', () => {
@@ -29,10 +29,10 @@ describe('wanted level', () => {
     expect(w.stars).toBe(2);
   });
 
-  it('escalates with repeated crimes and caps at 5', () => {
+  it('escalates with repeated crimes and caps at 7 (the army)', () => {
     const w = createWanted();
     for (let i = 0; i < 50; i++) addCrime(w, 'copKilled');
-    expect(w.stars).toBe(5);
+    expect(w.stars).toBe(7);
   });
 
   it('does not decay while seen', () => {
@@ -74,15 +74,16 @@ describe('wanted level', () => {
     expect(w.stars).toBe(0);
   });
 
-  it('police budget ramps gently and never exceeds 4 cars', () => {
+  it('police budget ramps gently; the cap of police cars is 6 at 7 stars', () => {
     expect(policeBudget(0).cars).toBe(0);
-    for (let s = 1; s <= 5; s++) {
+    for (let s = 1; s <= 7; s++) {
       expect(policeBudget(s).cars).toBeGreaterThanOrEqual(policeBudget(s - 1).cars);
       expect(policeBudget(s).officers).toBeGreaterThan(policeBudget(s - 1).officers);
     }
     expect(policeBudget(1).cars).toBe(1);
     expect(policeBudget(2).cars).toBe(1);
-    expect(policeBudget(99).cars).toBe(4);
+    expect(policeBudget(5).cars).toBe(4);
+    expect(policeBudget(99).cars).toBe(6);
     expect(policeBudget(3).driveBy).toBe(false);
     expect(policeBudget(4).driveBy).toBe(true);
     expect(policeBudget(1).lethal).toBe(false);

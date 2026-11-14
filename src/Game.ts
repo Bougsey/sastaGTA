@@ -37,6 +37,9 @@ import { CameraRig } from './character/CameraRig';
 import { VehicleManager } from './vehicles/VehicleManager';
 import { Pedestrians } from './ai/Pedestrians';
 import { Traffic } from './ai/Traffic';
+import { Army } from './ai/Army';
+import { airArrival } from './ai/armyLogic';
+import { AIRSPACE_STARS, heatFor } from './ai/wanted';
 import { Police } from './ai/Police';
 import { Combat } from './combat/Combat';
 import { WEAPONS, WEAPON_ORDER } from './combat/weapons/configs';
@@ -240,6 +243,7 @@ export class Game {
     ctx.chat = new NpcChat(ctx, container);
     ctx.traffic = new Traffic(ctx);
     ctx.police = new Police(ctx);
+    ctx.army = new Army(ctx);
     ctx.missions = new MissionManager(ctx);
     ctx.pickups = new Pickups(ctx);
     ctx.stunts = new StuntSystem(ctx);
@@ -629,6 +633,36 @@ export class Game {
       p.yaw = spot.yaw;
       ctx.cameraRig.setMode('foot');
       ctx.cameraRig.yaw = spot.yaw;
+    } else if (how === 'plane' || how === 'heli') {
+      // flew yourself in: over the edge of the city, still flying
+      const heli = how === 'heli';
+      const a = airArrival(ctx.layout.half, heli);
+      const v = ctx.vehicles.spawn(heli ? 'heli' : 'plane', a.x, a.z, a.yaw);
+      v.body.setTranslation({ x: a.x, y: a.y, z: a.z }, true);
+      const fx = Math.sin(a.yaw), fz = Math.cos(a.yaw);
+      if (heli) {
+        v.rotor = 1;
+        v.body.setLinvel({ x: fx * 15, y: 0, z: fz * 15 }, true);
+      } else {
+        const s = v.planeState;
+        s.airborne = true;
+        s.speed = 52;
+        s.gearDown = false;
+        s.gear = 0;
+        v.body.setLinvel({ x: fx * 52, y: 0, z: fz * 52 }, true);
+      }
+      this.putPlayerIn(v);
+      ctx.cameraRig.yaw = a.yaw;
+      if (ctx.travel.state.illegal[ctx.theme.country]) {
+        // no visa, no clearance: the army is scrambled
+        ctx.wanted.heat = heatFor(AIRSPACE_STARS);
+        ctx.wanted.stars = AIRSPACE_STARS;
+        ctx.wanted.lkpX = a.x;
+        ctx.wanted.lkpZ = a.z;
+        ctx.wanted.seen = true;
+        ctx.hud.toast(`Unauthorised aircraft in ${ctx.theme.name} airspace! The army is scrambled.`, 'warn');
+        ctx.bus.emit('wantedChanged', { stars: AIRSPACE_STARS });
+      }
     } else if (how === 'boat') {
       const H = ctx.city.harbor;
       const boat = ctx.vehicles.spawn('boat', H.island.x - 70, H.maxZ - 60, Math.PI);
@@ -782,6 +816,7 @@ export class Game {
     ctx.combat.update(dt);
     ctx.traffic.update(dt);
     ctx.police.update(dt);
+    ctx.army.update(dt);
     ctx.emergency.update(dt);
     ctx.peds.update(dt);
     ctx.militaryBase?.update(dt);
@@ -960,6 +995,7 @@ export class Game {
     c.shop.dispose();
     c.progress.dispose();
     c.police.dispose();
+    c.army.dispose();
     c.traffic.dispose();
     c.chat.dispose();
     c.peds.dispose();

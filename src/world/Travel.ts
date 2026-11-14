@@ -15,7 +15,7 @@ import { airportStyle, buildAirfield, buildTerminalRoof, type AirportKit, type A
 import { WATER_Y } from './harborLogic';
 import {
   advanceDay, AMNESTY_FINE, BOARD_MESSAGES, buyVisa, canBoard, completeTrip, createTravel, formatMoney, grantAllVisas, hasValidVisa,
-  payAmnesty, routesFrom, smuggleTarget, validateTravel, visaDaysLeft, visaNeeded, VISA_DAYS, VISA_PRICE,
+  airspaceViolation, payAmnesty, routesFrom, smuggleTarget, validateTravel, visaDaysLeft, visaNeeded, VISA_DAYS, VISA_PRICE,
   type ArrivalKind, type Route, type TravelMode, type TravelState,
 } from './travelLogic';
 import { buildFerry, signTexture } from './travelMeshes';
@@ -40,6 +40,8 @@ interface Cinematic {
   length: number;
   /** fade-out started (real time) */
   leaving: number;
+  /** flew yourself (plane / heli): arrive in the air over the next city */
+  arrive?: ArrivalKind;
 }
 
 /**
@@ -354,12 +356,12 @@ export class Travel {
     if (p.mode === 'dead' || ctx.interiors.inside) return;
     // flying a plane out past the edge of the map takes you to the next city
     const fp = p.inVehicle ? p.vehicle : null;
-    if (fp && fp.cfg.plane && fp.planeState.airborne) {
-      const lim = ctx.layout.half + 320;
+    if (fp && ((fp.cfg.plane && fp.planeState.airborne) || (fp.cfg.heli && fp.agl > 20))) {
+      const lim = ctx.layout.half + (fp.cfg.heli ? 260 : 320);
       const px = fp.currPos.x, pz = fp.currPos.z;
       if (Math.abs(px) > lim || pz < -lim || pz > ctx.city.harbor.maxZ + 160) {
         const here = ctx.theme.id;
-        this.flyOut(here === 'sasta' ? 'mumbai' : here === 'bengaluru' ? 'mumbai' : px < 0 ? 'sasta' : 'bengaluru');
+        this.flyOut(here === 'sasta' ? 'mumbai' : here === 'bengaluru' ? 'mumbai' : px < 0 ? 'sasta' : 'bengaluru', fp.cfg.heli ? 'heli' : 'plane');
         return;
       }
     }
@@ -624,7 +626,7 @@ export class Travel {
     window.removeEventListener('keydown', this.onSkip);
     this.overlay.classList.add('fading');
     const to = c.to;
-    const how: ArrivalKind = c.kind === 'flight' ? 'airport' : c.kind === 'ferry' ? 'ferry' : 'boat';
+    const how: ArrivalKind = c.arrive ?? (c.kind === 'flight' ? 'airport' : c.kind === 'ferry' ? 'ferry' : 'boat');
     setTimeout(() => {
       completeTrip(this.state, this.ctx.theme.id, to, how);
       this.onDepart?.(to, how);
@@ -740,10 +742,11 @@ export class Travel {
   }
 
   /** Flew a (stolen) plane out of the city's airspace: you come down at the next city's airport. */
-  flyOut(to: CityId): void {
+  flyOut(to: CityId, arrive: ArrivalKind = 'plane'): void {
     if (this.cine || to === this.ctx.theme.id) return;
     this.closeMenu();
-    this.cine = { kind: 'flight', to, t: 0, length: 1, leaving: -1 };
+    this.cine = { kind: 'flight', to, t: 0, length: 1, leaving: -1, arrive };
+    if (airspaceViolation(this.state, this.ctx.theme.id, to)) this.ctx.hud.toast(`No visa for ${CITIES[to].name}: entering without clearance. Expect the army.`, 'warn');
     this.ctx.input.enabled = false;
     this.ctx.input.clearLatched();
     this.overlay.querySelector('.cap')!.textContent = `Leaving ${this.ctx.theme.name} airspace: next stop ${CITIES[to].name}`;

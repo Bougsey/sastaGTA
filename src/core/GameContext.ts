@@ -49,6 +49,7 @@ import type { VehicleManager } from '../vehicles/VehicleManager';
 import type { Pedestrians } from '../ai/Pedestrians';
 import type { Traffic } from '../ai/Traffic';
 import type { Police } from '../ai/Police';
+import type { Army } from '../ai/Army';
 import type { Combat } from '../combat/Combat';
 import type { AdManager } from '../ads/AdManager';
 import type { MissionManager } from '../missions/MissionManager';
@@ -152,6 +153,7 @@ export interface GameContext {
   peds: Pedestrians;
   traffic: Traffic;
   police: Police;
+  army: Army;
   combat: Combat;
   ads: AdManager;
   missions: MissionManager;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { aimedAt, carThreat, dodgeMove, inView, noticesCar, vaultDamage } from './awarenessLogic';
 import { AUDIENCE_RADIUS, MAX_TIPS, tipAmount, tipChancePerSec } from '../world/buskLogic';
 import { formatMoney } from '../world/travelLogic';
 import type { GameContext } from '../core/GameContext';
@@ -19,6 +20,7 @@ import { DRAG_OUT_DELAY, DRAG_SPEED, dragStep, type JackReaction } from './jackL
 import type { Vehicle } from '../vehicles/Vehicle';
 
 type PedState = 'wander' | 'idle' | 'flee' | 'fight' | 'dead';
+const _fwdC = new THREE.Vector3();
 const CURB_Y = 0.18;
 
 /** One pedestrian slot (index = the ped's id for combat, dialogue, ...). */
@@ -54,6 +56,11 @@ export interface Ped {
   hasLos: boolean;
   /** unarmed civilian who fights back with fists when punched */
   fists: boolean;
+  /** quick on their feet: vaults a bonnet instead of diving aside */
+  agile: boolean;
+  /** car-dodge: 0 none, 1 decided to vault (waiting for the car), 2 done; and its cooldown */
+  dodge: number;
+  dodgeT: number;
   /** hit-reaction timer (s), and a punch in progress (s since it started, 0 = none) */
   flinch: number;
   punchT: number;
@@ -264,7 +271,7 @@ export class Pedestrians {
       active: false, role: 'civ', state: 'wander', x: 0, z: 0, y: CURB_Y, px: 0, pz: 0, py: CURB_Y, yaw: 0, speed: 0, health: 40,
       armed: false, brave: false, block: 0, corner: 0, dir: 1, tx: 0, tz: 0, crossing: false, timer: 0, fireCd: 0,
       threatX: 0, threatZ: 0, phase: 0, deadTime: 0, vx: 0, vz: 0, vy: 0, tumble: 0, tumbleVel: 0, roll: 0, hitCd: 0, reportTimer: -1, losTimer: 0, hasLos: false,
-      fists: false, flinch: 0, punchT: 0, watching: false, thief: false, punchHit: false, punchMove: 0,
+      fists: false, agile: false, dodge: 0, dodgeT: 0, flinch: 0, punchT: 0, watching: false, thief: false, punchHit: false, punchMove: 0,
       app: PLAYER_APPEARANCE, visual: null, seed: (Math.random() * 0x7fffffff) | 0, postX: 0, postZ: 0, postYaw: 0, lane: 1.75,
     };
   }
@@ -326,6 +333,9 @@ export class Pedestrians {
     p.armed = Math.random() < 0.12;
     p.brave = p.armed || Math.random() < 0.05;
     p.fists = !p.armed && Math.random() < 0.35;
+    p.agile = Math.random() < 0.18;
+    p.dodge = 0;
+    p.dodgeT = 0;
     p.app = this.pool === 'us' ? randomAppearance() : generateAppearance(this.pool, Math.random);
     p.speed = 1.2 + Math.random() * 0.5;
     p.phase = Math.random() * 6;
@@ -394,6 +404,7 @@ export class Pedestrians {
 
   private dragT = 0;
   private dragNear = false;
+  private aimT = 0;
   private dragBy: Ped | null = null;
 
   /** Driver's door of a car (outside, on its +X side) into `out`. */
@@ -801,6 +812,8 @@ export class Pedestrians {
     } else this.dragT = 0;
     this.dragNear = false;
     this.dragBy = null;
+    this.carDodges(dt);
+    this.aimFear(dt);
 
     // Population management
     this.spawnTimer -= dt;
@@ -1077,6 +1090,123 @@ export class Pedestrians {
       this.cornerOf(L.blocks[p.block], p.corner, _v, p.lane);
       p.tx = _v.x;
       p.tz = _v.z;
+    }
+  }
+
+  /**
+   * People in the player's path see (or hear) the car coming and dive left or right out of
+   * the way; agile ones vault the bonnet, smash into the windscreen and roll off hurt.
+   */
+  private carDodges(dt: number): void {
+    const ctx = this.ctx;
+    const v = ctx.player.mode === 'driving' ? ctx.player.vehicle : null;
+    for (const p of this.peds) if (p.dodgeT > 0) p.dodgeT -= dt;
+    if (!v || v.cfg.heli || v.cfg.plane || v.cfg.boat || v.exploded) return;
+    const sp = Math.abs(v.speed);
+    if (sp < 4 || v.currPos.y - v.cfg.halfExtents[1] > 1.9) return;
+    v.forward(_fwdC);
+    const fl = Math.hypot(_fwdC.x, _fwdC.z) || 1;
+    const fx = (_fwdC.x / fl) * Math.sign(v.speed), fz = (_fwdC.z / fl) * Math.sign(v.speed);
+    const hw = v.cfg.halfExtents[0], hz = v.cfg.halfExtents[2];
+    for (let i = 0; i < this.peds.length; i++) {
+      const p = this.peds[i];
+      if (!p.active || p.state === 'dead' || p.role !== 'civ' || p.vy !== 0 || p.thief) continue;
+      const dx = p.x - v.currPos.x, dz = p.z - v.currPos.z;
+      if (dx * dx + dz * dz > 40 * 40) continue;
+      // measured from the front bumper
+      const t = carThreat(v.currPos.x + fx * hz, v.currPos.z + fz * hz, fx, fz, sp, hw, p.x, p.z);
+      if (t.tti === Infinity) {
+        if (p.dodge === 1) p.dodge = 0;
+        continue;
+      }
+      if (p.dodge === 0 && p.dodgeT <= 0 && t.tti < 1.1) {
+        p.dodgeT = 4;
+        const sees = inView(p.x, p.z, p.yaw, v.currPos.x, v.currPos.z);
+        if (!noticesCar(sees, sp, Math.random())) continue;
+        const move = dodgeMove(p.agile, sp, Math.random());
+        if (move === 'freeze') {
+          p.speed = 0;
+          p.flinch = 1.2;
+          continue;
+        }
+        if (move === 'vault') {
+          p.dodge = 1;
+          p.yaw = Math.atan2(v.currPos.x - p.x, v.currPos.z - p.z);
+          continue;
+        }
+        // dive sideways, away from the car's centre line
+        const ox = fz * t.side, oz = -fx * t.side;
+        p.vx = ox * 6.5 + fx * 0.8;
+        p.vz = oz * 6.5 + fz * 0.8;
+        p.vy = 2.6;
+        p.roll = t.side * 1.1;
+        p.hitCd = 0.25;
+        p.yaw = Math.atan2(ox, oz);
+        ctx.audio.grunt(_v.set(p.x, 1, p.z), false);
+        this.flee(p, v.currPos.x, v.currPos.z, 6);
+        p.dodge = 2;
+      } else if (p.dodge === 1 && t.tti < 0.28) {
+        // up onto the bonnet, over the windscreen and off the roof, carried along by the car
+        p.dodge = 2;
+        const lv = v.body.linvel();
+        p.vx = lv.x * 0.85;
+        p.vz = lv.z * 0.85;
+        p.vy = 6.8;
+        p.tumbleVel = 7 * (Math.random() < 0.5 ? 1 : -1);
+        p.roll = (Math.random() - 0.5) * 0.6;
+        p.hitCd = 1.4;
+        const byPlayer = v.driver === 'player';
+        // the windscreen takes it
+        if (!v.cfg.bike && v.glassBroken < 4) {
+          v.glassBroken++;
+          _v.set(p.x, v.currPos.y + v.cfg.halfExtents[1], p.z);
+          ctx.effects.glass(_v, _fwdC);
+          ctx.audio.glass(_v);
+        }
+        ctx.audio.impact(_v.set(p.x, 1, p.z), Math.min(1, sp / 25));
+        ctx.cameraRig.shake(0.18);
+        v.body.applyImpulse({ x: -fx * 40 * sp, y: 0, z: -fz * 40 * sp }, true);
+        this.damage(i, vaultDamage(sp), _fwdC, byPlayer);
+        if (byPlayer && (p.state as string) !== 'dead') ctx.bus.emit('crime', { type: 'hitPedWithCar', position: v.currPos });
+      }
+    }
+  }
+
+  /**
+   * Pointing a gun at people: those who can see you (facing you, close enough) panic; armed
+   * tough guys pull their own; cops who see it come for you. Backs turned: nobody notices.
+   */
+  private aimFear(dt: number): void {
+    const ctx = this.ctx;
+    this.aimT -= dt;
+    if (this.aimT > 0) return;
+    this.aimT = 0.15;
+    const pl = ctx.player;
+    if (pl.mode !== 'onFoot' || !pl.aiming || ctx.combat.melee || ctx.paused) return;
+    const yaw = ctx.cameraRig.yaw;
+    const ax = Math.sin(yaw), az = Math.cos(yaw);
+    const sx = pl.position.x, sz = pl.position.z;
+    for (const p of this.peds) {
+      if (!p.active || p.state === 'dead' || p.state === 'fight') continue;
+      if (!aimedAt(sx, sz, ax, az, p.x, p.z)) continue;
+      if (!inView(p.x, p.z, p.yaw, sx, sz)) continue;
+      if (p.role === 'cop') {
+        p.state = 'fight';
+        p.timer = 15;
+        ctx.bus.emit('crime', { type: 'pedAssault', position: pl.position });
+        continue;
+      }
+      if (p.role !== 'civ' || p.state === 'flee') continue;
+      if (p.armed && p.brave && Math.random() < 0.6) {
+        p.state = 'fight';
+        p.timer = 12;
+        p.fireCd = 0.5 + Math.random() * 0.6;
+        continue;
+      }
+      p.flinch = 0.8;
+      ctx.audio.grunt(_v.set(p.x, 1.4, p.z), false);
+      this.flee(p, sx, sz, 8);
+      if (p.reportTimer < 0 && Math.random() < 0.35) p.reportTimer = 4 + Math.random() * 4;
     }
   }
 

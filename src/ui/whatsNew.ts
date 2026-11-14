@@ -2,10 +2,13 @@
  * "What's new" (lazy chunk): shown once on the title screen after an update with new things to
  * try, and any time from the ✨ button. `NEWS_ID` goes up with each batch of notes.
  */
-export const NEWS_ID = 37;
+export const NEWS_ID = 38;
 const SEEN_KEY = 'sasta.news.seen';
 
 const NOTES: [string, string][] = [
+  ['⭐ Seven stars & the army', 'Wanted levels now go to 7. At 6-7 stars army squads hunt you on foot. Fly your own plane or helicopter into a country without a visa and you arrive over the city with the army already scrambled.'],
+  ['👀 People notice things', 'Point a gun at someone facing you and they panic (or pull their own); backs turned, they never see it. People in your car's path dive left or right, and a few vault the bonnet and roll over the windscreen.'],
+  ['🚁 Helicopters with weight', 'Lift off before you can fly forward; it takes a few seconds to reach top speed and keeps drifting when you let go.'],
   ['🚀 Bazooka & marksman rifle', 'Gun shops in every city now sell a Bazooka (7) that fires real rockets and a Marksman Rifle (6) with a deep scope, plus parachutes and a grappling rope. Tanks laugh at bullets; it takes rockets.'],
   ['🧗 Climb, rope, parachute', 'Climb walls up to 3 m, grab ledges mid-jump, and with a rope press Z at a roof edge to get hauled up. You only have a parachute if you bought one or took the one under an aircraft seat.'],
   ['🏍️ Bikes feel alive', 'Space locks the rear wheel: it squeals and slides out (overdo it and you go down). The rider hangs off in corners and tucks at speed. Diving out of a fast car hurts.'],

@@ -10,7 +10,8 @@ import { CITIES, COUNTRIES, type CityId, type CountryId } from './theme';
 
 export type TravelMode = 'flight' | 'ferry';
 /** how the player arrived in the current city (boat = smuggled in on your own boat) */
-export type ArrivalKind = 'airport' | 'ferry' | 'boat';
+/** 'plane' / 'heli': you flew yourself in over the city (no passport control) */
+export type ArrivalKind = 'airport' | 'ferry' | 'boat' | 'plane' | 'heli';
 
 export interface TravelState {
   /** passport country */
@@ -202,7 +203,7 @@ export const BOARD_MESSAGES: Record<Exclude<BoardResult, 'ok'>, string> = {
 export function completeTrip(t: TravelState, from: CityId, to: CityId, how: ArrivalKind): void {
   const a = CITIES[from].country, b = CITIES[to].country;
   if (a !== b) delete t.illegal[a];
-  if (how === 'boat' && b !== t.home && a !== b) t.illegal[b] = true;
+  if ((how === 'boat' || how === 'plane' || how === 'heli') && b !== t.home && a !== b && !hasValidVisa(t, b)) t.illegal[b] = true;
   t.trips++;
   if (!t.visited.includes(to)) t.visited.push(to);
 }
@@ -215,4 +216,10 @@ export function smuggleTarget(from: CityId): CityId | null {
 /** Debug: a valid visa for every foreign country. */
 export function grantAllVisas(t: TravelState): void {
   for (const c of Object.keys(COUNTRIES) as CountryId[]) if (visaNeeded(t, c)) t.visas[c] = Math.floor(t.day) + VISA_DAYS;
+}
+
+/** Flying yourself into `to` without a valid visa (and not coming home) is an airspace violation. */
+export function airspaceViolation(t: TravelState, from: CityId, to: CityId): boolean {
+  const a = CITIES[from].country, b = CITIES[to].country;
+  return a !== b && b !== t.home && visaNeeded(t, b) && !hasValidVisa(t, b);
 }

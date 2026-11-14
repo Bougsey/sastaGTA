@@ -29,9 +29,10 @@ export const CRIME_HEAT: Record<CrimeType, number> = {
 };
 
 /** Heat needed to reach star N (index = stars). */
-export const STAR_THRESHOLDS = [0, 10, 60, 150, 300, 480] as const;
-export const MAX_STARS = 5;
-export const MAX_HEAT = 600;
+/** 6 and 7 stars are the army: an airspace violation, or a city-wide rampage */
+export const STAR_THRESHOLDS = [0, 10, 60, 150, 300, 480, 720, 1000] as const;
+export const MAX_STARS = 7;
+export const MAX_HEAT = 1100;
 
 export interface WantedState {
   heat: number;
@@ -165,17 +166,28 @@ export interface PoliceBudget {
   driveBy: boolean;
   /** police helicopter with a searchlight (its gunner opens fire at 5 stars) */
   heli: boolean;
+  /** army soldiers hunting you on foot (6-7 stars) */
+  soldiers: number;
 }
 
 export function policeBudget(stars: number): PoliceBudget {
   const s = Math.max(0, Math.min(MAX_STARS, Math.floor(stars)));
   return {
-    cars: [0, 1, 1, 2, 3, 4][s],
-    officers: [0, 2, 3, 4, 6, 8][s],
-    accuracy: [0, 0.08, 0.12, 0.16, 0.2, 0.24][s],
+    cars: [0, 1, 1, 2, 3, 4, 5, 6][s],
+    officers: [0, 2, 3, 4, 6, 8, 9, 10][s],
+    accuracy: [0, 0.08, 0.12, 0.16, 0.2, 0.24, 0.26, 0.28][s],
     lethal: s >= 2,
-    roadblocks: [0, 0, 0, 0, 1, 1][s],
+    roadblocks: [0, 0, 0, 0, 1, 1, 2, 2][s],
     driveBy: s >= 4,
     heli: s >= 4,
+    soldiers: [0, 0, 0, 0, 0, 0, 6, 10][s],
   };
+}
+
+/** Flying your own aircraft into a country you have no visa for: the army is scrambled. */
+export const AIRSPACE_STARS = 6;
+/** Heat that puts you at exactly `stars` (just over the threshold). */
+export function heatFor(stars: number): number {
+  const s = Math.max(0, Math.min(MAX_STARS, Math.floor(stars)));
+  return s === 0 ? 0 : STAR_THRESHOLDS[s] + 1;
 }

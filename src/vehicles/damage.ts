@@ -89,6 +89,6 @@ export type DamageKind = 'raw' | 'bullet' | 'blast';
 export function damageTaken(amount: number, toughness: number, kind: DamageKind): number {
   const t = Math.max(0.7, toughness);
   if (kind === 'bullet') return amount / Math.pow(t, 1.4);
-  if (kind === 'blast') return amount / Math.sqrt(t);
+  if (kind === 'blast') return amount / Math.pow(t, 0.4);
   return amount;
 }
