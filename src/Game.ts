@@ -230,8 +230,8 @@ export class Game {
     ctx.breakables = new Breakables(ctx);
     progress(0.82, 'Loading characters');
     // detailed skinned humans only on High (each one is its own animated mesh); Medium / Low keep the instanced ones
-    // realistic animated player from medium up; skinned crowds only on high
-    await preloadCharacterModel(opts.settings.quality !== 'low', opts.settings.quality === 'high');
+    // the player always gets the real skinned model (one character is cheap); crowds only on High
+    await preloadCharacterModel(true, opts.settings.quality === 'high');
     await preloadVehicleModels();
     progress(0.85, 'Spawning citizens');
     ctx.cameraRig = new CameraRig(ctx);

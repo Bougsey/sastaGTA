@@ -715,7 +715,7 @@ export class Player {
     v.controls.brake = input.brake;
     v.controls.steer = input.steer;
     // a few drinks in: the wheel drifts on its own (drunk driving is a bad idea)
-    if (this.tipsy > 0.3 && !v.cfg.heli && !v.cfg.plane) v.controls.steer = Math.max(-1, Math.min(1, v.controls.steer + Math.sin(ctx.time * 1.3) * Math.sin(ctx.time * 0.47 + 1) * (this.tipsy - 0.3) * 0.5));
+    if (this.tipsy > 0.3 && !v.cfg.heli && !v.cfg.plane) v.controls.steer = Math.max(-1, Math.min(1, v.controls.steer + Math.sin(ctx.time * 1.3) * Math.sin(ctx.time * 0.47 + 1) * (this.tipsy - 0.3) * 1.3));
     v.controls.handbrake = input.isHeld('handbrake');
     v.controls.stunt = input.isHeld('stunt');
     // helicopters: Space climbs, Shift descends; mouse flight (nose follows the camera), A/D strafe
