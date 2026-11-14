@@ -15,7 +15,8 @@ export interface GameEvents {
   /** skill XP with a label for the popup */
   xp: { amount: number; label: string };
   stashFound: { index: number };
-  playerDamaged: { amount: number };
+  /** fromX/fromZ: where the hit came from (a shooter), for the HUD direction arc */
+  playerDamaged: { amount: number; fromX?: number; fromZ?: number };
   playerDied: Record<string, never>;
   toast: { text: string; kind?: 'info' | 'district' | 'warn' };
   wantedChanged: { stars: number };

@@ -1340,7 +1340,7 @@ export class Pedestrians {
         dy = Math.atan2(Math.sin(target - p.yaw), Math.cos(target - p.yaw));
         if (!pl.inVehicle && dpl < NPC_PUNCH.range + 0.2 && Math.abs(dy) < 0.9 && Math.abs(pp.y - p.y) < 1.2) {
           const blocking = ctx.combat.blocking;
-          pl.damage(blockedDamage(NPC_PUNCH.damage, blocking));
+          pl.damage(blockedDamage(NPC_PUNCH.damage, blocking), false, p);
           _v.set(pp.x - p.x, 0, pp.z - p.z).normalize();
           if (!blocking) pl.knockback(_v, NPC_PUNCH.knockback);
           ctx.audio.punch(_v2.set(pp.x, pp.y + 1.5, pp.z), false);

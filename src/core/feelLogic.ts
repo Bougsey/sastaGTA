@@ -64,6 +64,17 @@ export function driftCamOffset(slip: number, speed: number): number {
   return Math.sign(slip) * off;
 }
 
+/**
+ * Damage direction arc: where on screen (radians clockwise from straight up) to point at a
+ * shooter at (sx, sz), for a camera at yaw `camYaw` (forward = (sin yaw, cos yaw)) and the
+ * player at (px, pz). 0 = in front, +π/2 = to the right, ±π = behind.
+ */
+export function hitIndicatorAngle(camYaw: number, px: number, pz: number, sx: number, sz: number): number {
+  const a = Math.atan2(sx - px, sz - pz);
+  const rel = -(a - camYaw);
+  return Math.atan2(Math.sin(rel), Math.cos(rel));
+}
+
 /** Camera roll (rad) from sideways acceleration (m/s²): a little lean into a hard corner. */
 export function cornerRoll(lateralAccel: number): number {
   const r = -lateralAccel * 0.0045;

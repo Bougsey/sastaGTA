@@ -22,6 +22,8 @@ export interface NearMissState {
   tracks: Map<number, Track>;
   combo: number;
   comboT: number;
+  /** ids of the cars just scraped past this step (they honk at you) */
+  missed: number[];
 }
 
 export interface Nearby {
@@ -33,7 +35,7 @@ export interface Nearby {
 }
 
 export function createNearMiss(): NearMissState {
-  return { tracks: new Map(), combo: 0, comboT: 0 };
+  return { tracks: new Map(), combo: 0, comboT: 0, missed: [] };
 }
 
 /** One step. Returns the combo count if a near miss just happened, else 0. */
@@ -58,10 +60,14 @@ export function nearMissStep(s: NearMissState, dt: number, crashed: boolean, nea
     } else s.tracks.set(n.id, { best: n.gap, rel: n.rel, seen: true });
   }
   let got = 0;
+  s.missed.length = 0;
   for (const [id, t] of s.tracks) {
     if (t.seen) continue;
     s.tracks.delete(id);
-    if (t.best > 0.02 && t.best < MISS_GAP && t.rel >= MISS_REL) got++;
+    if (t.best > 0.02 && t.best < MISS_GAP && t.rel >= MISS_REL) {
+      got++;
+      s.missed.push(id);
+    }
   }
   if (got === 0) return 0;
   s.combo += got;

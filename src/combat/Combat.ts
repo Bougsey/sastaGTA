@@ -547,9 +547,9 @@ export class Combat {
           pv.puncture();
           if (pv.flat) ctx.hud.toast('They shot out your tyres! Get them fixed at a Spray & Go', 'warn');
         }
-        if (Math.random() < 0.35) player.damage(damage * 0.5);
+        if (Math.random() < 0.35) player.damage(damage * 0.5, false, from);
       } else {
-        player.damage(damage);
+        player.damage(damage, false, from);
         ctx.effects.blood(_p, _d);
       }
     }

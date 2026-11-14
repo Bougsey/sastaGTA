@@ -1089,13 +1089,13 @@ export class Player {
   }
 
   // ------------------------------------------------------------------ health
-  damage(amount: number, bypassArmor = false): void {
+  damage(amount: number, bypassArmor = false, from?: { x: number; z: number }): void {
     if (this.state.mode === 'dead' || this.ctx.debug.godMode || amount <= 0) return;
     const split = absorbDamage(this.armor, amount, bypassArmor);
     this.armor = split.armor;
     this.health -= split.health;
     this.lastDamageTime = this.ctx.time;
-    this.ctx.bus.emit('playerDamaged', { amount });
+    this.ctx.bus.emit('playerDamaged', { amount, fromX: from?.x, fromZ: from?.z });
     if (this.health <= 0) {
       this.health = 0;
       if (this.vehicle && this.inVehicle) {

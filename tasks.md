@@ -416,3 +416,11 @@ Still open from the wishlist:
 - [x] Safehouse: sleep till 7 am, fridge, weapon locker (daily), wardrobe, TV, furniture
 - [x] Nightlife: DJ requests, VIP bottle service (XP), pub arm-wrestling bets, drunk-driving wobble
 - [x] Player gait: heel strike, hip sway, sprint form, lean into turns/acceleration, idle weight shift + look-around
+
+## Batch 37 (Nov 14, game feel, researched "juice": short hit-stop, scaled shake, layered feedback)
+- [x] Hit-stop (≤110 ms, cooldown so sprays don't stall): your headshots and kills, blasts you set off within 45 m, crashes from dv ≥ 14 m/s
+- [x] Drift cam (swings ≤20° toward the velocity in a slide), corner roll from lateral g, speed rumble above ~110 km/h
+- [x] Near misses: pass moving traffic within 1.3 m at ≥14 m/s closing speed: cash + XP, combo within 4 s, a swoosh, and they honk
+- [x] Damage direction arcs on the HUD (gunfire, punches, blasts), rotate with the camera
+- [x] Kill marker (big red X); death plays out in slow motion while the screen greys
+- [x] Settings → "Camera feel" turns all of it off

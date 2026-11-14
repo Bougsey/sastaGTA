@@ -138,6 +138,8 @@ export class Game {
   private saves = new SaveSystem(safeStorage());
   private offs: (() => void)[] = [];
   private deathShown = false;
+  /** the canvas is greyed out for the death moment */
+  private deathGrey = false;
   private autosaveTimer = 90;
   private pendingFixed: (() => void)[] = [];
   private running = false;
@@ -446,7 +448,7 @@ export class Game {
         if (dmg > 0 && !p.inVehicle) {
           _v.subVectors(p.position, e.position).setY(0).normalize();
           p.knockback(_v, 12 * (1 - d / e.radius));
-          p.damage(dmg);
+          p.damage(dmg, false, e.position);
         }
         if (e.byPlayer) bus.emit('crime', { type: 'vehicleDestroyed', position: e.position });
         bus.emit('noise', { position: e.position, radius: 70, byPlayer: e.byPlayer });
@@ -876,7 +878,18 @@ export class Game {
     // weapon wheel (slow motion while it's open); the full map freezes the game
     const frozen = ctx.paused || ctx.map.open || ctx.photo.open || ctx.travel.menuOpen;
     // (+ hit-stop: a few frames of near-freeze on a headshot, a kill or a big crash)
-    const timeScale = ctx.weaponWheel.update() * ctx.stunts.timeScale * (frozen ? 1 : ctx.cameraRig.feelScale(dt));
+    // (+ the moment you die plays out in slow motion while the colour drains away)
+    const dead = ctx.player.mode === 'dead';
+    const deathSlow = dead && ctx.settings.cameraFx && ctx.player.deadTime < 0.7 ? 0.3 : 1;
+    if (dead !== this.deathGrey && !ctx.photo.open) {
+      this.deathGrey = dead;
+      if (!dead) ctx.renderer.domElement.style.filter = '';
+    }
+    if (dead && !ctx.photo.open) {
+      const k = Math.min(1, ctx.player.deadTime / 1.5);
+      ctx.renderer.domElement.style.filter = `grayscale(${(k * 0.85).toFixed(2)}) contrast(${(1 + k * 0.15).toFixed(2)})`;
+    }
+    const timeScale = ctx.weaponWheel.update() * ctx.stunts.timeScale * deathSlow * (frozen ? 1 : ctx.cameraRig.feelScale(dt));
     if (!frozen) {
       ctx.alpha = this.loop.advance(dt * timeScale, this.fixedStep);
     }

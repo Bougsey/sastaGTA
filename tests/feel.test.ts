@@ -35,6 +35,10 @@ describe('near misses', () => {
   };
   it('counts a close, fast pass', () => {
     expect(pass(0.6, 20)).toBe(1);
+    const s = createNearMiss();
+    nearMissStep(s, 0.016, false, [{ id: 7, gap: 0.4, rel: 20 }]);
+    nearMissStep(s, 0.016, false, []);
+    expect(s.missed).toEqual([7]);
   });
   it('not a wide pass, a slow one, or one that hit', () => {
     expect(pass(2.5, 20)).toBe(0);
@@ -49,6 +53,19 @@ describe('near misses', () => {
     expect(nearMissCash(2)).toBeGreaterThan(nearMissCash(1));
     nearMissStep(s, 5, false, []);
     expect(s.combo).toBe(0);
+  });
+});
+
+import { hitIndicatorAngle } from '../src/core/feelLogic';
+describe('damage direction arc', () => {
+  it('points at the shooter relative to where the camera looks', () => {
+    // camera yaw 0 looks along +z; its right is -x (see CameraRig)
+    expect(hitIndicatorAngle(0, 0, 0, 0, 10)).toBeCloseTo(0);
+    expect(hitIndicatorAngle(0, 0, 0, -10, 0)).toBeCloseTo(Math.PI / 2);
+    expect(hitIndicatorAngle(0, 0, 0, 10, 0)).toBeCloseTo(-Math.PI / 2);
+    expect(Math.abs(hitIndicatorAngle(0, 0, 0, 0, -10))).toBeCloseTo(Math.PI);
+    // turn to face the shooter and the arc moves to the top
+    expect(hitIndicatorAngle(Math.PI / 2, 0, 0, 10, 0)).toBeCloseTo(0);
   });
 });
 

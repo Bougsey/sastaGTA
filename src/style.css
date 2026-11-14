@@ -56,6 +56,10 @@ button:disabled { opacity: 0.5; cursor: default; }
 /* ---------------- HUD ---------------- */
 .hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; user-select: none; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
 .hud-vignette { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 45%, rgba(170, 0, 0, 0.75) 100%); }
+/* damage direction arcs: a wedge on a ring around the centre, rotated toward the shooter */
+.hud-hitdir { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; opacity: 0; }
+.hud-hitdir::before { content: ''; position: absolute; left: -70px; top: -175px; width: 140px; height: 40px; border-radius: 50% 50% 0 0 / 100% 100% 0 0; border-top: 7px solid rgba(255, 40, 30, 0.9); filter: drop-shadow(0 0 6px rgba(255, 0, 0, 0.8)); }
+@media (max-width: 700px) { .hud-hitdir::before { top: -120px; left: -50px; width: 100px; } }
 .hud-crosshair { --gap: 8px; position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
 .hud-crosshair i { position: absolute; background: #fff; box-shadow: 0 0 2px #000; }
 .hud-crosshair i:nth-child(1) { width: 2px; height: 9px; left: -1px; top: calc(-1 * var(--gap) - 9px); }
@@ -70,6 +74,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .hud-hitmarker i:nth-child(3) { transform: rotate(225deg) translateY(-11px); }
 .hud-hitmarker i:nth-child(4) { transform: rotate(315deg) translateY(-11px); }
 .hud-hitmarker.head i { background: #ff4a4a; }
+.hud-hitmarker.kill i { background: #ff2a2a; width: 3px; height: 14px; left: -1.5px; top: -7px; box-shadow: 0 0 4px rgba(0, 0, 0, 0.7); }
 
 .hud-tr { position: absolute; top: 18px; right: 22px; text-align: right; }
 .hud-stars { font-size: 34px; letter-spacing: 2px; }

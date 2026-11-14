@@ -1,4 +1,5 @@
 import { GUN_SHOP_NAME } from '../shop/gunShopLogic';
+import { hitIndicatorAngle } from '../core/feelLogic';
 import { WORSHIP } from '../world/worshipLogic';
 import type { GameContext } from '../core/GameContext';
 import { districtAt, type DistrictId } from '../world/CityGen';
@@ -84,6 +85,8 @@ export class HUD {
   }
   private hitTimer = 0;
   private damageFlash = 0;
+  /** damage direction arcs (pooled): shooter position + seconds left */
+  private hitDirs: { el: HTMLDivElement; x: number; z: number; t: number }[] = [];
   private lastDistrict: DistrictId | null = null;
   /** Mayanagri: inside the Daravi Street settlement (its own name on the banner) */
   private inDaravi = false;
@@ -98,6 +101,7 @@ export class HUD {
   constructor(private ctx: GameContext, container: HTMLElement) {
     this.root = el('div', 'hud', container);
     this.vignette = el('div', 'hud-vignette', this.root);
+    for (let i = 0; i < 4; i++) this.hitDirs.push({ el: el('div', 'hud-hitdir', this.root), x: 0, z: 0, t: 0 });
     this.crosshair = el('div', 'hud-crosshair', this.root, '<i></i><i></i><i></i><i></i><b></b>');
     this.hitmarker = el('div', 'hud-hitmarker', this.root, '<i></i><i></i><i></i><i></i>');
     const tr = el('div', 'hud-tr', this.root);
@@ -168,12 +172,29 @@ export class HUD {
         if (e.byPlayer && e.target !== 'world') {
           // shotgun pellets land in the same step: one sound per volley
           if (this.hitTimer < 0.12) ctx.audio.hitmarker();
-          this.hitTimer = 0.15;
+          this.hitTimer = Math.max(this.hitTimer, 0.15);
           this.hitmarker.classList.toggle('head', !!e.headshot);
         }
       }),
+      // a kill: the marker goes big and red and lingers a beat
+      ctx.bus.on('pedKilled', (e) => {
+        if (!e.byPlayer) return;
+        this.hitTimer = 0.4;
+        this.hitmarker.classList.add('kill');
+      }),
       ctx.bus.on('playerDamaged', (e) => {
         this.damageFlash = Math.min(1, this.damageFlash + e.amount / 30);
+        if (e.fromX !== undefined && e.fromZ !== undefined) {
+          // reuse the arc already pointing near this shooter, else the oldest one
+          let slot = this.hitDirs[0];
+          for (const h of this.hitDirs) {
+            if (h.t > 0 && Math.hypot(h.x - e.fromX, h.z - e.fromZ) < 4) { slot = h; break; }
+            if (h.t < slot.t) slot = h;
+          }
+          slot.x = e.fromX;
+          slot.z = e.fromZ;
+          slot.t = 1.4;
+        }
       }),
       ctx.bus.on('toast', (e) => this.toast(e.text, e.kind)),
     );
@@ -316,6 +337,7 @@ export class HUD {
     }
     this.hitTimer -= dt;
     this.hitmarker.style.opacity = this.hitTimer > 0 ? '1' : '0';
+    if (this.hitTimer <= 0) this.hitmarker.classList.remove('kill');
 
     // Stars
     const stars = ctx.wanted.stars;
@@ -364,6 +386,15 @@ export class HUD {
     this.damageFlash = Math.max(0, this.damageFlash - dt * 1.2);
     const lowPulse = player.health < 30 && mode !== 'dead' ? 0.25 + Math.sin(performance.now() / 200) * 0.1 : 0;
     this.vignette.style.opacity = String(Math.min(1, this.damageFlash + lowPulse));
+    // damage arcs follow the camera, so turning toward the shooter brings the arc to the top
+    const camYaw = this.ctx.cameraRig.forwardYaw;
+    for (const h of this.hitDirs) {
+      if (h.t <= 0) continue;
+      h.t = Math.max(0, h.t - dt);
+      const ang = hitIndicatorAngle(camYaw, player.position.x, player.position.z, h.x, h.z);
+      h.el.style.transform = `rotate(${ang.toFixed(3)}rad)`;
+      h.el.style.opacity = h.t > 0 ? String(Math.min(1, h.t / 0.6)) : '0';
+    }
 
     // Weapon / ammo
     const showGun = onFoot || (mode === 'driving' && (player.aiming || player.firing));

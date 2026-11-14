@@ -89,6 +89,11 @@ export class StuntSystem {
       this.show(`NEAR MISS${combo > 1 ? ` x${combo}` : ''}<small>+$${cash} &middot; +${XP_MISS} XP</small>`, true);
       ctx.bus.emit('xp', { amount: XP_MISS, label: 'Near miss' });
       ctx.audio.passBy();
+      // the driver you just scraped past leans on the horn
+      for (const id of this.miss.missed) {
+        const o = ctx.vehicles.list.find((x) => x.id === id);
+        if (o && o.driver === 'traffic' && Math.random() < 0.7) ctx.audio.horn(o.position);
+      }
     }
     // a big, fast jump: time slows for a cinematic moment (once per jump)
     if (v.wheelsInContact > 0) this.jumpSlowed = false;
