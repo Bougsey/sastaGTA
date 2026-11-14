@@ -28,7 +28,8 @@ export class Phone {
   toggle(): void {
     this.open = !this.open;
     this.el.style.display = this.open ? 'block' : 'none';
-    this.redraw = 0;
+    this.redraw = 0.25;
+    if (this.open) this.draw();
   }
 
   private situation(id: ContactId): PhoneSituation {
