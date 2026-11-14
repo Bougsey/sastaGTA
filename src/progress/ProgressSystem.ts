@@ -85,7 +85,8 @@ export class ProgressSystem {
     for (const a of recordStat(this.state, id, value)) this.unlock(a);
     // daily challenges listen to the same stats
     const kind: ChallengeKind | null = id === 'bestDrift' ? 'drift' : id === 'bestAir' ? 'air' : id === 'escapeStars' ? 'escape'
-      : id === 'hydrants' ? 'hydrant' : id === 'carsWrecked' ? 'wreck' : id === 'gunsSnatched' ? 'snatch' : null;
+      : id === 'hydrants' ? 'hydrant' : id === 'carsWrecked' ? 'wreck' : id === 'gunsSnatched' ? 'snatch'
+      : id === 'tips' ? 'tips' : id === 'carsJacked' ? 'jack' : id === 'thievesCaught' ? 'thief' : null;
     if (kind) this.challenge(kind, value);
   }
 

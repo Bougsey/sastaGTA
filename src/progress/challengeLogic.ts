@@ -5,7 +5,7 @@
  */
 import { mulberry32 } from '../world/CityGen';
 
-export type ChallengeKind = 'drift' | 'air' | 'escape' | 'hydrant' | 'wreck' | 'distance' | 'bikeSpeed' | 'stash' | 'snatch';
+export type ChallengeKind = 'drift' | 'air' | 'escape' | 'hydrant' | 'wreck' | 'distance' | 'bikeSpeed' | 'stash' | 'snatch' | 'tips' | 'jack' | 'thief';
 
 interface Template {
   kind: ChallengeKind;
@@ -27,6 +27,9 @@ export const CHALLENGE_TEMPLATES: Template[] = [
   { kind: 'distance', targets: [3000, 6000, 10000], mode: 'sum', text: (t) => `Drive ${(t / 1000).toFixed(0)} km`, coins: 30, xp: 100 },
   { kind: 'bikeSpeed', targets: [150, 180, 200], mode: 'max', text: (t) => `Hit ${t} km/h on a motorbike`, coins: 45, xp: 150 },
   { kind: 'snatch', targets: [2, 3, 5], mode: 'sum', text: (t) => `Grab ${t} guns off the street`, coins: 30, xp: 100 },
+  { kind: 'tips', targets: [3, 5, 8], mode: 'sum', text: (t) => `Collect ${t} tips street-dancing (B)`, coins: 30, xp: 100 },
+  { kind: 'jack', targets: [3, 5, 8], mode: 'sum', text: (t) => `Pull ${t} drivers out of their cars`, coins: 35, xp: 120 },
+  { kind: 'thief', targets: [1, 2], mode: 'sum', text: (t) => `Catch ${t === 1 ? 'a bag snatcher' : `${t} bag snatchers`}`, coins: 45, xp: 150 },
 ];
 
 export interface Challenge {
