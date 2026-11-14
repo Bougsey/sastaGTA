@@ -69,6 +69,27 @@ describe('damage direction arc', () => {
   });
 });
 
+import { fillImpulse, reverbLevel } from '../src/audio/reverbLogic';
+describe('street reverb', () => {
+  it('echoes more between close walls than in the open', () => {
+    const open = reverbLevel([-1, -1, -1, -1]);
+    const street = reverbLevel([8, 9, -1, -1]);
+    const alley = reverbLevel([3, 3, 4, 5]);
+    expect(open).toBeLessThan(street);
+    expect(street).toBeLessThan(alley);
+    expect(alley).toBeLessThanOrEqual(0.6);
+  });
+  it('impulse has early slaps and a decaying tail', () => {
+    const sr = 8000, n = sr;
+    const l = new Float32Array(n), r = new Float32Array(n);
+    let s = 3;
+    fillImpulse(l, r, sr, () => ((s = (s * 16807) % 2147483647) / 2147483647));
+    const energy = (a: number, b: number) => { let e = 0; for (let i = a; i < b; i++) e += l[i] * l[i]; return e / (b - a); };
+    expect(energy(Math.floor(0.07 * sr), Math.floor(0.07 * sr) + 80)).toBeGreaterThan(energy(Math.floor(0.6 * sr), Math.floor(0.6 * sr) + 80));
+    expect(l.every(Number.isFinite)).toBe(true);
+  });
+});
+
 describe('drift cam', () => {
   it('swings toward the slide, capped, and not when straight or slow', () => {
     expect(driftCamOffset(0.6, 20)).toBeGreaterThan(0.1);

@@ -424,3 +424,4 @@ Still open from the wishlist:
 - [x] Damage direction arcs on the HUD (gunfire, punches, blasts), rotate with the camera
 - [x] Kill marker (big red X); death plays out in slow motion while the screen greys
 - [x] Settings → "Camera feel" turns all of it off
+- [x] Street reverb: procedural impulse (facade slap-backs + tail) on a shared send; 6 probe rays around the camera set the level (open ≈ 0.06 → alley/room ≈ 0.6); shots, blasts, horns

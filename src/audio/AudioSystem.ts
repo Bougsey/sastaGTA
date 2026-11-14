@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { GameContext } from '../core/GameContext';
 import { Radio } from './Radio';
+import { fillImpulse, reverbLevel, VERB_PROBE } from './reverbLogic';
+import { G, groups } from '../core/Physics';
 import { STATIONS } from './radioLogic';
 import { driveCurveData, engineRpm, engineVoice, firingHz, pulseHarmonics, screechLevel } from './engineLogic';
 
@@ -78,6 +80,19 @@ export class AudioSystem {
     this.master = ac.createGain();
     this.master.gain.value = this.ctx.settings.volume;
     this.master.connect(ac.destination);
+    // street reverb: a shared send (level follows how enclosed the listener is) into a
+    // procedural impulse response (slap-backs off the facades + a diffuse tail)
+    try {
+      const ir = ac.createBuffer(2, Math.floor(ac.sampleRate * 1.6), ac.sampleRate);
+      fillImpulse(ir.getChannelData(0), ir.getChannelData(1), ac.sampleRate);
+      const conv = ac.createConvolver();
+      conv.buffer = ir;
+      this.verbSend = ac.createGain();
+      this.verbSend.gain.value = 0.2;
+      this.verbSend.connect(conv).connect(this.master);
+    } catch {
+      this.verbSend = null;
+    }
     // white noise buffer
     const len = ac.sampleRate * 2;
     this.noise = ac.createBuffer(1, len, ac.sampleRate);
@@ -271,7 +286,34 @@ export class AudioSystem {
     const p = this.ac.createStereoPanner();
     p.pan.value = pan;
     g.connect(p).connect(this.master);
+    if (this.wetNow > 0 && this.verbSend) {
+      const w = this.ac.createGain();
+      w.gain.value = this.wetNow;
+      p.connect(w).connect(this.verbSend);
+    }
     return g;
+  }
+
+  /** reverb send for the one-shots being made right now (loud ones only: shots, blasts, horns) */
+  private wetNow = 0;
+  private verbSend: GainNode | null = null;
+  private verbTimer = 0;
+  private verbHits: number[] = [-1, -1, -1, -1, -1, -1];
+
+  /** Re-probe the surroundings a few times a second and ease the reverb level to match. */
+  private updateReverb(): void {
+    if (!this.verbSend || !this.ac) return;
+    const now = this.ac.currentTime;
+    if (now < this.verbTimer) return;
+    this.verbTimer = now + 0.3;
+    const c = this.ctx.camera.position;
+    const ph = this.ctx.physics;
+    const n = this.verbHits.length;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      this.verbHits[i] = ph.castRay(c.x, Math.max(1.5, c.y), c.z, Math.sin(a), 0, Math.cos(a), VERB_PROBE, groups(G.ALL, G.STATIC));
+    }
+    this.verbSend.gain.setTargetAtTime(reverbLevel(this.verbHits), now, 0.4);
   }
 
   private noiseBurst(pos: THREE.Vector3 | null, opts: { gain: number; dur: number; type: BiquadFilterType; freq: number; q?: number; range?: number; sweepTo?: number }): void {
@@ -326,6 +368,12 @@ export class AudioSystem {
   }
 
   gunshot(pos: THREE.Vector3, weapon: string, byPlayer: boolean): void {
+    this.wetNow = weapon === 'smg' ? 0.6 : 1;
+    this.gunshotDry(pos, weapon, byPlayer);
+    this.wetNow = 0;
+  }
+
+  private gunshotDry(pos: THREE.Vector3, weapon: string, byPlayer: boolean): void {
     if (weapon === 'shotgun') {
       this.noiseBurst(pos, { gain: byPlayer ? 1.15 : 0.9, dur: 0.42, type: 'lowpass', freq: 2600, sweepTo: 160, range: 190 });
       this.tone(pos, 75, 0.25, 0.8, 'square', 30);
@@ -351,8 +399,10 @@ export class AudioSystem {
     this.tone(pos, rifle ? 140 : 110, 0.12, 0.5, 'square', 40);
   }
   explosion(pos: THREE.Vector3): void {
+    this.wetNow = 1.2;
     this.noiseBurst(pos, { gain: 1.4, dur: 1.6, type: 'lowpass', freq: 1400, sweepTo: 60, range: 300 });
     this.tone(pos, 70, 0.9, 1, 'sine', 25);
+    this.wetNow = 0;
   }
   /** thunder: a long low rumble (not positional) */
   thunder(gain: number): void {
@@ -397,8 +447,10 @@ export class AudioSystem {
     this.noiseBurst(pos, { gain: 0.15, dur: 0.1, type: 'lowpass', freq: 900 });
   }
   horn(pos: THREE.Vector3): void {
+    this.wetNow = 0.5;
     this.tone(pos, 392, 0.4, 0.25, 'sawtooth');
     this.tone(pos, 494, 0.4, 0.2, 'sawtooth');
+    this.wetNow = 0;
   }
   reload(): void {
     this.tone(null, 600, 0.05, 0.15, 'square', 300);
@@ -492,6 +544,7 @@ export class AudioSystem {
   /** Per-frame: engine/siren/rain loops. */
   update(): void {
     this.budget = 0;
+    this.updateReverb();
     if (!this.ac || !this.engine || !this.siren || !this.rain) return;
     const ctx = this.ctx;
     const t = this.ac.currentTime;
