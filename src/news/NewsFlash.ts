@@ -69,12 +69,32 @@ export class NewsFlash {
     this.delay -= dt;
     if (this.delay > 0 || this.gap > 0 || ctx.interiors.inside) return;
     const city = ctx.theme.name;
-    this.el.innerHTML = `<span style="background:#fff;color:#a00;padding:0 6px;margin-right:8px;border-radius:2px;font-size:13px;letter-spacing:.06em">${channel(ctx.theme.country)} · BREAKING</span>${headline(this.pending, city, ctx.theme.country, Math.random())}`;
+    const text = headline(this.pending, city, ctx.theme.country, Math.random());
+    this.el.innerHTML = `<span style="background:#fff;color:#a00;padding:0 6px;margin-right:8px;border-radius:2px;font-size:13px;letter-spacing:.06em">${channel(ctx.theme.country)} · BREAKING</span>${text}`;
+    // in a car: the radio reads it out (browser text-to-speech; "People speak aloud" setting)
+    if (ctx.player.inVehicle && ctx.settings.npcVoices) this.speak(text);
     this.el.style.opacity = '1';
     this.el.style.transform = 'translate(-50%,0)';
     this.show = 9;
     this.gap = NEWS_GAP;
     this.pending = null;
+  }
+
+  private speak(text: string): void {
+    try {
+      const synth = window.speechSynthesis;
+      if (!synth || synth.speaking) return;
+      const u = new SpeechSynthesisUtterance(`Breaking news. ${text.replace(/"/g, '')}`);
+      const india = this.ctx.theme.country === 'india';
+      const voice = synth.getVoices().find((v) => v.lang === (india ? 'en-IN' : 'en-US')) ?? synth.getVoices().find((v) => v.lang.startsWith('en'));
+      if (voice) u.voice = voice;
+      u.rate = 1.08;
+      u.pitch = 0.9;
+      u.volume = Math.min(1, this.ctx.settings.volume + 0.2);
+      synth.speak(u);
+    } catch {
+      /* no speech on this browser */
+    }
   }
 
   dispose(): void {
