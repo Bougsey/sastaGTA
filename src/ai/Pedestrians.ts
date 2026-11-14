@@ -852,7 +852,7 @@ export class Pedestrians {
             continue;
           }
           if (p.state !== 'dead') {
-            if (byPlayer && sp > 6) ctx.bus.emit('crime', { type: 'hitPedWithCar', position: v.currPos });
+            if (byPlayer && sp > 6 && !p.thief) ctx.bus.emit('crime', { type: 'hitPedWithCar', position: v.currPos });
             this.damage(i, sp * 9, _hitDir, byPlayer);
           }
           // thrown: forward with the car, up over the bonnet at speed, flipping end over end
