@@ -25,7 +25,7 @@ describe('gear', () => {
     const items = gunShopCatalog();
     const chute = items.find((i) => i.id === 'gear:chute')!;
     const rope = items.find((i) => i.id === 'gear:rope')!;
-    const b: Buyer = { money: 5000, stars: 0, owned: { pistol: true, rifle: false, shotgun: false, smg: false }, reserve: { pistol: 0, rifle: 0, shotgun: 0, smg: 0 }, armor: 0, chute: false, rope: false };
+    const b: Buyer = { money: 5000, stars: 0, owned: { pistol: true, rifle: false, shotgun: false, smg: false, sniper: false, rpg: false }, reserve: { pistol: 0, rifle: 0, shotgun: 0, smg: 0, sniper: 0, rpg: 0 }, armor: 0, chute: false, rope: false };
     expect(canBuy(chute, b)).toBe('ok');
     expect(canBuy(chute, { ...b, chute: true })).toBe('owned');
     expect(canBuy(rope, { ...b, rope: true })).toBe('owned');
@@ -53,5 +53,20 @@ describe('bike rear brake', () => {
     expect(right.roll).toBeGreaterThan(0);
     expect(right.hang).toBeGreaterThan(0);
     expect(riderPose(0, 0.5, 8, 0, 0, false).pitch).toBeGreaterThan(riderPose(0, 0, 8, 0, 0, false).pitch);
+  });
+});
+
+import { damageTaken } from '../src/vehicles/damage';
+import { WEAPONS } from '../src/combat/weapons/configs';
+describe('vehicle toughness', () => {
+  it('a tank shrugs off bullets but rockets still hurt it', () => {
+    expect(damageTaken(10, 14, 'bullet')).toBeLessThan(0.3);
+    expect(damageTaken(100, 14, 'blast')).toBeGreaterThan(20);
+    expect(damageTaken(10, 1, 'bullet')).toBe(10);
+    expect(damageTaken(10, 14, 'raw')).toBe(10);
+  });
+  it('the bazooka fires rockets, the marksman rifle zooms deep', () => {
+    expect(WEAPONS.rpg.explosive?.damage).toBeGreaterThan(100);
+    expect(WEAPONS.sniper.adsFov).toBeLessThan(25);
   });
 });

@@ -19,7 +19,7 @@ const sample: SaveData = {
   version: SAVE_VERSION,
   savedAt: 123,
   player: { x: 1, y: 2, z: 3, yaw: 0.5, health: 80 },
-  weapons: { pistol: { owned: true, mag: 10, reserve: 40 }, rifle: { owned: true, mag: 30, reserve: 90 }, shotgun: { owned: true, mag: 4, reserve: 12 }, smg: { owned: false, mag: 0, reserve: 0 } },
+  weapons: { pistol: { owned: true, mag: 10, reserve: 40 }, rifle: { owned: true, mag: 30, reserve: 90 }, shotgun: { owned: true, mag: 4, reserve: 12 }, smg: { owned: false, mag: 0, reserve: 0 }, sniper: { owned: false, mag: 0, reserve: 0 }, rpg: { owned: false, mag: 0, reserve: 0 } },
   currentWeapon: 'rifle',
   timeOfDay: 21.5,
   weather: 'rain',

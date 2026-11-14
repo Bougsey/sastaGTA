@@ -331,6 +331,16 @@ export class AudioSystem {
       this.tone(pos, 75, 0.25, 0.8, 'square', 30);
       return;
     }
+    if (weapon === 'rpg') {
+      this.noiseBurst(pos, { gain: byPlayer ? 1.1 : 0.9, dur: 0.9, type: 'bandpass', freq: 900, sweepTo: 260, range: 220 });
+      this.tone(pos, 55, 0.4, 0.9, 'sawtooth', 30);
+      return;
+    }
+    if (weapon === 'sniper') {
+      this.noiseBurst(pos, { gain: byPlayer ? 1.25 : 1, dur: 0.5, type: 'lowpass', freq: 7000, sweepTo: 200, range: 320 });
+      this.tone(pos, 95, 0.3, 0.9, 'square', 28);
+      return;
+    }
     if (weapon === 'smg') {
       this.noiseBurst(pos, { gain: byPlayer ? 0.7 : 0.55, dur: 0.11, type: 'lowpass', freq: 6200, sweepTo: 420, range: 140 });
       this.tone(pos, 170, 0.07, 0.35, 'square', 60);

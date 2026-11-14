@@ -504,6 +504,18 @@ export function makeGun(kind: WeaponId, mat: THREE.Material): THREE.Mesh {
   if (kind === 'pistol') {
     parts.push(new THREE.BoxGeometry(0.035, 0.05, 0.19).translate(0, 0.02, 0.06));
     parts.push(new THREE.BoxGeometry(0.03, 0.1, 0.045).rotateX(0.25).translate(0, -0.03, 0));
+  } else if (kind === 'sniper') {
+    parts.push(new THREE.BoxGeometry(0.045, 0.07, 0.5).translate(0, 0.02, 0.1)); // stock + receiver
+    parts.push(new THREE.CylinderGeometry(0.012, 0.014, 0.6, 8).rotateX(Math.PI / 2).translate(0, 0.04, 0.62)); // long barrel
+    parts.push(new THREE.CylinderGeometry(0.022, 0.022, 0.26, 10).rotateX(Math.PI / 2).translate(0, 0.1, 0.16)); // scope
+    parts.push(new THREE.BoxGeometry(0.035, 0.11, 0.05).rotateX(0.3).translate(0, -0.05, 0.02));
+    parts.push(new THREE.BoxGeometry(0.05, 0.09, 0.22).translate(0, 0.0, -0.22)); // butt
+  } else if (kind === 'rpg') {
+    parts.push(new THREE.CylinderGeometry(0.055, 0.055, 1.05, 12).rotateX(Math.PI / 2).translate(0, 0.07, 0.2)); // launch tube
+    parts.push(new THREE.CylinderGeometry(0.075, 0.055, 0.14, 12).rotateX(Math.PI / 2).translate(0, 0.07, 0.75)); // flared muzzle
+    parts.push(new THREE.BoxGeometry(0.03, 0.12, 0.05).rotateX(0.25).translate(0, -0.04, 0.0)); // grip
+    parts.push(new THREE.BoxGeometry(0.03, 0.1, 0.04).translate(0, -0.03, 0.3)); // fore grip
+    parts.push(new THREE.BoxGeometry(0.04, 0.06, 0.08).translate(-0.07, 0.11, 0.12)); // sight
   } else if (kind === 'smg') {
     parts.push(new THREE.BoxGeometry(0.04, 0.065, 0.3).translate(0, 0.02, 0.1)); // receiver
     parts.push(new THREE.CylinderGeometry(0.012, 0.012, 0.1, 8).rotateX(Math.PI / 2).translate(0, 0.03, 0.29)); // barrel
@@ -599,7 +611,7 @@ export class CharacterModel implements CharacterVisual {
     }
     const gunMat = new THREE.MeshStandardMaterial({ color: 0x1c1c1e, metalness: 0.75, roughness: 0.35 });
     this.materials.push(gunMat);
-    this.guns = { pistol: makeGun('pistol', gunMat), rifle: makeGun('rifle', gunMat), shotgun: makeGun('shotgun', gunMat), smg: makeGun('smg', gunMat) };
+    this.guns = Object.fromEntries(WEAPON_ORDER.map((w) => [w, makeGun(w, gunMat)])) as Record<WeaponId, THREE.Mesh>;
     for (const g of Object.values(this.guns)) {
       g.matrixAutoUpdate = false;
       this.root.add(g);

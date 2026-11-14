@@ -305,10 +305,14 @@ export class MilitaryBase {
       c.owned.smg = true;
       c.states.smg.mag = WEAPONS.smg.magSize;
     }
-    for (const id of ['rifle', 'smg'] as const) addAmmo(c.states[id], WEAPONS[id], WEAPONS[id].maxReserve);
+    if (!c.owned.rpg) {
+      c.owned.rpg = true;
+      c.states.rpg.mag = 1;
+    }
+    for (const id of ['rifle', 'smg', 'rpg'] as const) addAmmo(c.states[id], WEAPONS[id], WEAPONS[id].maxReserve);
     ctx.player.armor = addArmor(ctx.player.armor, 100);
     ctx.audio.pickup('ammo');
-    ctx.hud.toast('Secret found: an army weapons crate (SMG, ammo, armour)', 'info');
+    ctx.hud.toast('Secret found: an army weapons crate (SMG, bazooka, ammo, armour)', 'info');
     ctx.bus.emit('xp', { amount: 250, label: 'Army crate' });
   }
 

@@ -39,8 +39,8 @@ describe('body armour', () => {
 const buyer = (o: Partial<Buyer> = {}): Buyer => ({
   money: 5000,
   stars: 0,
-  owned: { pistol: true, rifle: true, shotgun: false, smg: false },
-  reserve: { pistol: 10, rifle: 10, shotgun: 0, smg: 0 },
+  owned: { pistol: true, rifle: true, shotgun: false, smg: false, sniper: false, rpg: false },
+  reserve: { pistol: 10, rifle: 10, shotgun: 0, smg: 0, sniper: 0, rpg: 0 },
   armor: 0,
   ...o,
 });
@@ -49,13 +49,13 @@ describe('gun shop', () => {
   const items = gunShopCatalog();
   const get = (id: string) => items.find((i) => i.id === id)!;
 
-  it('sells every gun, ammo for every gun and armour (fits the 1-9, 0 and - keys)', () => {
+  it('sells every gun, ammo for every gun and armour (the first 12 have keys)', () => {
     for (const w of WEAPON_ORDER) {
       expect(get(`gun:${w}`).price).toBeGreaterThan(0);
       expect(get(`ammo:${w}`).amount).toBeGreaterThan(0);
     }
     expect(get('armor')).toBeTruthy();
-    expect(items.length).toBeLessThanOrEqual(11);
+    expect(items.length).toBeLessThanOrEqual(16);
     expect(get('gun:smg').price).toBe(WEAPONS.smg.price);
   });
 
@@ -68,7 +68,7 @@ describe('gun shop', () => {
     expect(canBuy(get('gun:pistol'), buyer())).toBe('owned');
     expect(canBuy(get('gun:smg'), buyer({ money: 10 }))).toBe('broke');
     expect(canBuy(get('ammo:shotgun'), buyer())).toBe('needGun');
-    expect(canBuy(get('ammo:rifle'), buyer({ reserve: { pistol: 0, rifle: WEAPONS.rifle.maxReserve, shotgun: 0, smg: 0 } }))).toBe('full');
+    expect(canBuy(get('ammo:rifle'), buyer({ reserve: { pistol: 0, rifle: WEAPONS.rifle.maxReserve, shotgun: 0, smg: 0, sniper: 0, rpg: 0 } }))).toBe('full');
     expect(canBuy(get('ammo:rifle'), buyer())).toBe('ok');
     expect(canBuy(get('armor'), buyer({ armor: 100 }))).toBe('full');
   });
@@ -159,7 +159,9 @@ describe('military base', () => {
 
   it('only the US city has one', () => {
     expect(CITIES.sasta.landmarks.militaryBase && CITIES.sasta.landmarks.gunShop).toBe(true);
-    expect(CITIES.mumbai.landmarks.militaryBase || CITIES.bengaluru.landmarks.gunShop).toBe(false);
+    expect(CITIES.mumbai.landmarks.militaryBase || CITIES.bengaluru.landmarks.militaryBase).toBe(false);
+    // every city has a gun shop now
+    expect(CITIES.mumbai.landmarks.gunShop && CITIES.bengaluru.landmarks.gunShop).toBe(true);
   });
 });
 

@@ -111,7 +111,7 @@ export const CITIES: Record<CityId, CityTheme> = {
     people: 'india-west', crowd: 2.2,
     animals: { dog: 30, cat: 14, rat: 10, cow: 5 },
     potholes: 0.18, garbage: 1, honk: 4,
-    landmarks: { gunShop: false, militaryBase: false, temples: 4, mosques: 3, churches: 2, gurdwaras: 1, airport: true, ferry: true, trainLine: true, hills: false },
+    landmarks: { gunShop: true, militaryBase: false, temples: 4, mosques: 3, churches: 2, gurdwaras: 1, airport: true, ferry: true, trainLine: true, hills: false },
     climate: 'tropical-humid',
   },
   bengaluru: {
@@ -128,7 +128,7 @@ export const CITIES: Record<CityId, CityTheme> = {
     people: 'india-south', crowd: 1.8,
     animals: { dog: 28, cat: 12, rat: 6, cow: 7 },
     potholes: 0.14, garbage: 0.3, honk: 3,
-    landmarks: { gunShop: false, militaryBase: false, temples: 5, mosques: 2, churches: 2, gurdwaras: 0, airport: true, ferry: false, trainLine: true, hills: true },
+    landmarks: { gunShop: true, militaryBase: false, temples: 5, mosques: 2, churches: 2, gurdwaras: 0, airport: true, ferry: false, trainLine: true, hills: true },
     climate: 'mild-highland',
   },
 };

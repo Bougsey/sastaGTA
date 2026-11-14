@@ -79,3 +79,16 @@ export function escYawRate(yawRate: number, headingRate: number, slip: number, s
   const target = headingRate - slip * 6;
   return yawRate + (target - yawRate) * Math.min(1, dt * 9);
 }
+
+export type DamageKind = 'raw' | 'bullet' | 'blast';
+
+/**
+ * How much of a hit a vehicle actually takes, by its toughness: bullets are stopped by armour
+ * (a tank barely notices a rifle), blasts much less so (rockets and shells still wreck it).
+ */
+export function damageTaken(amount: number, toughness: number, kind: DamageKind): number {
+  const t = Math.max(0.7, toughness);
+  if (kind === 'bullet') return amount / Math.pow(t, 1.4);
+  if (kind === 'blast') return amount / Math.sqrt(t);
+  return amount;
+}

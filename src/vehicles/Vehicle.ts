@@ -4,7 +4,7 @@ import type { GameContext } from '../core/GameContext';
 import { G, groups } from '../core/Physics';
 import type { VehicleConfig } from './configs';
 import { buildVehicleMesh, dentBody, disposeVehicleMesh, resetBody, type VehicleMeshParts } from './VehicleMesh';
-import { BURN_TIME, enginePowerFactor, escYawRate, impactDamage, PLAYER_CAR_DAMAGE_SCALE, SMOKE_THRESHOLD, VEHICLE_MAX_HEALTH } from './damage';
+import { BURN_TIME, enginePowerFactor, escYawRate, impactDamage, PLAYER_CAR_DAMAGE_SCALE, SMOKE_THRESHOLD, VEHICLE_MAX_HEALTH, damageTaken, type DamageKind } from './damage';
 import { createParts, hitParts, partHealth, partsLost, PARTS, PART_IDS, type PartId, type PartsState } from './parts';
 import { heliBlend, heliStep, heliTargetVelocity, landingVy, touchedDown, type HeliState, liftFactor, ROTOR_LIFT, rotorStep } from './heliLogic';
 import { boatStep, buoyancyVy, inSea, waveHeight, WATER_Y, type BoatState } from '../world/harborLogic';
@@ -1052,10 +1052,10 @@ export class Vehicle {
     resetBody(this.parts);
   }
 
-  applyDamage(amount: number, byPlayer: boolean): void {
+  applyDamage(amount: number, byPlayer: boolean, kind: DamageKind = 'raw'): void {
     if (this.exploded || amount <= 0) return;
     if (this.driver === 'player' && this.ctx.debug.godMode) return;
-    this.health = Math.max(0, this.health - amount);
+    this.health = Math.max(0, this.health - damageTaken(amount, this.cfg.toughness, kind));
     if (byPlayer) this.lastDamageByPlayer = true;
   }
 

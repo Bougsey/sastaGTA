@@ -129,7 +129,7 @@ export class VehicleManager {
         v.body.applyImpulse({ x: _d.x * m, y: _d.y * m, z: _d.z * m }, true);
       }
       const dmg = explosionDamage(dist, radius, damage);
-      if (dmg > 0) v.applyDamage(dmg, byPlayer);
+      if (dmg > 0) v.applyDamage(dmg, byPlayer, 'blast');
     }
   }
 

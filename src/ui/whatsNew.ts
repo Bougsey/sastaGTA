@@ -2,10 +2,13 @@
  * "What's new" (lazy chunk): shown once on the title screen after an update with new things to
  * try, and any time from the ✨ button. `NEWS_ID` goes up with each batch of notes.
  */
-export const NEWS_ID = 36;
+export const NEWS_ID = 37;
 const SEEN_KEY = 'sasta.news.seen';
 
 const NOTES: [string, string][] = [
+  ['🚀 Bazooka & marksman rifle', 'Gun shops in every city now sell a Bazooka (7) that fires real rockets and a Marksman Rifle (6) with a deep scope, plus parachutes and a grappling rope. Tanks laugh at bullets; it takes rockets.'],
+  ['🧗 Climb, rope, parachute', 'Climb walls up to 3 m, grab ledges mid-jump, and with a rope press Z at a roof edge to get hauled up. You only have a parachute if you bought one or took the one under an aircraft seat.'],
+  ['🏍️ Bikes feel alive', 'Space locks the rear wheel: it squeals and slides out (overdo it and you go down). The rider hangs off in corners and tucks at speed. Diving out of a fast car hurts.'],
   ['📞 Your phone (N)', 'Press N, then 1-3 to call: the mechanic fixes the car you are sitting in, the lawyer talks one wanted star away (up to 3), the doctor patches you up. Each costs money and needs a breather between calls. On a touch screen, tap 📱.'],
   ['📯 Horns that work', 'Honk (H) and people in the road step aside, strays scatter, and a cow lying in the road gets up and ambles off. On foot next to an auto, H haggles the fare down (or he refuses to go).'],
   ['📱 Play on your phone', 'Touch controls: left thumb moves / steers, drag on the right to look, big buttons for fire, jump, enter and run (resize them in Settings). Install the game (⬇ on the title screen) to play offline like an app.'],

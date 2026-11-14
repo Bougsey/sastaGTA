@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { GameContext } from '../core/GameContext';
 import { G, groups } from '../core/Physics';
 import { makeGun, makeKnife } from './CharacterRig';
-import type { WeaponId } from '../combat/weapons/configs';
+import { WEAPON_ORDER, type WeaponId } from '../combat/weapons/configs';
 
 export type CamMode = 'foot' | 'vehicle' | 'dead';
 
@@ -61,7 +61,7 @@ export class CameraRig {
   private vmBob = 0;
 
   constructor(private ctx: GameContext) {
-    this.vmGuns = { pistol: makeGun('pistol', this.vmMat), rifle: makeGun('rifle', this.vmMat), shotgun: makeGun('shotgun', this.vmMat), smg: makeGun('smg', this.vmMat) };
+    this.vmGuns = Object.fromEntries(WEAPON_ORDER.map((w) => [w, makeGun(w, this.vmMat)])) as Record<WeaponId, THREE.Mesh>;
     for (const g of Object.values(this.vmGuns)) this.viewModel.add(g);
     this.viewModel.add(this.vmKnife);
     this.viewModel.visible = false;

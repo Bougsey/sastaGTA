@@ -101,7 +101,7 @@ export class GunShop {
       money: player.money,
       stars: wanted.stars,
       owned: combat.owned,
-      reserve: { pistol: combat.states.pistol.reserve, rifle: combat.states.rifle.reserve, shotgun: combat.states.shotgun.reserve, smg: combat.states.smg.reserve },
+      reserve: { pistol: combat.states.pistol.reserve, rifle: combat.states.rifle.reserve, shotgun: combat.states.shotgun.reserve, smg: combat.states.smg.reserve, sniper: combat.states.sniper.reserve, rpg: combat.states.rpg.reserve },
       armor: player.armor,
       chute: player.hasChute,
       rope: player.hasRope,
@@ -136,7 +136,7 @@ export class GunShop {
       .map((it, i) => {
         const r = canBuy(it, b);
         const tag = r === 'ok' ? `$${itemPrice(it, b)}` : r === 'owned' ? 'Owned' : r === 'full' ? 'Full' : `$${itemPrice(it, b)}`;
-        const key = `<kbd>${i < 9 ? i + 1 : i === 9 ? 0 : i === 10 ? '-' : ''}</kbd>`;
+        const key = `<kbd>${i < 9 ? i + 1 : i === 9 ? 0 : i === 10 ? '-' : i === 11 ? '=' : ''}</kbd>`;
         return `<button data-i="${i}" class="${r === 'ok' ? '' : 'no'}">${key}<span>${it.label}</span><b>${tag}</b></button>`;
       })
       .join('');
@@ -160,6 +160,7 @@ export class GunShop {
     if (m) this.queued.push(Number(m[1]) - 1);
     else if (e.code === 'Digit0' || e.code === 'Numpad0') this.queued.push(9);
     else if (e.code === 'Minus' || e.code === 'NumpadSubtract') this.queued.push(10);
+    else if (e.code === 'Equal' || e.code === 'NumpadAdd') this.queued.push(11);
   };
 
   /** Fixed step: apply queued purchases (UI clicks only queue them). */

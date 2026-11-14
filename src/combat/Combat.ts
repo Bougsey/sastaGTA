@@ -8,7 +8,7 @@ import { createMeleeState, isFinisher, MELEE, MELEE_ORDER, meleeHits, meleeProgr
 
 /** Everything the player can hold: guns plus fists and the knife. Order = wheel / scroll order. */
 export type Slot = WeaponId | MeleeId;
-export const SLOT_ORDER: Slot[] = ['fists', 'pistol', 'rifle', 'shotgun', 'smg', 'knife'];
+export const SLOT_ORDER: Slot[] = ['fists', 'pistol', 'rifle', 'shotgun', 'smg', 'sniper', 'rpg', 'knife'];
 export const isMelee = (s: Slot): s is MeleeId => (MELEE_ORDER as string[]).includes(s);
 
 import { cabinZone, occupantDamage } from './windowLogic';
@@ -49,7 +49,7 @@ const _result: HitResult = { dist: 0, point: new THREE.Vector3(), kind: 'none' }
 
 export class Combat {
   readonly states: Record<WeaponId, WeaponState>;
-  readonly owned: Record<WeaponId, boolean> = { pistol: true, rifle: true, shotgun: false, smg: false };
+  readonly owned: Record<WeaponId, boolean> = { pistol: true, rifle: true, shotgun: false, smg: false, sniper: false, rpg: false };
   current: WeaponId = 'pistol';
   /** HUD crosshair spread (radians) */
   spread = 0;
@@ -70,6 +70,8 @@ export class Combat {
       rifle: createWeaponState(WEAPONS.rifle, 90),
       shotgun: createWeaponState(WEAPONS.shotgun, 18),
       smg: createWeaponState(WEAPONS.smg, 64),
+      sniper: createWeaponState(WEAPONS.sniper, 10),
+      rpg: createWeaponState(WEAPONS.rpg, 2),
     };
   }
 
@@ -132,6 +134,7 @@ export class Combat {
     const input = ctx.input;
     const player = ctx.player;
     for (const id of WEAPON_ORDER) tickWeapon(this.states[id], WEAPONS[id], dt);
+    this.updateRockets(dt);
     const cfg = this.currentConfig;
     const st = this.currentState;
     this.spread = currentSpread(st, cfg, player.aiming, player.moveSpeed > 0.5);
@@ -148,11 +151,14 @@ export class Combat {
       return;
     }
     if (driving) this.spread *= DRIVEBY_SPREAD;
+    if (driving && this.current === 'rpg') this.switchTo(nextOwned(WEAPON_ORDER.filter((w) => w !== 'rpg'), this.owned, 'rpg'));
     if (input.consume('weapon1')) this.switchTo('pistol');
     if (input.consume('weapon2')) this.switchTo('rifle');
     if (input.consume('weapon3')) this.switchTo('shotgun');
     if (input.consume('weapon4')) this.equip('knife');
     if (input.consume('weapon5')) this.switchTo('smg');
+    if (input.consume('weapon6')) this.switchTo('sniper');
+    if (input.consume('weapon7')) this.switchTo('rpg');
     if (input.consume('weapon0')) this.equip('fists');
     if (driving) {
       // fists/knife can't be used from the seat: drive-by uses the last gun
@@ -276,6 +282,19 @@ export class Combat {
     } else player.model.muzzle(_muzzle);
     ctx.effects.muzzleFlash(_muzzle, _d);
 
+    if (cfg.explosive) {
+      // aim the rocket from the muzzle at whatever the crosshair is on
+      const aimHit = this.hitscan(_o, _aim, cfg.range, true, car);
+      _d.copy(aimHit.point).sub(_muzzle).normalize();
+      this.launchRocket(_muzzle, _d, cfg, true);
+      ctx.audio.gunshot(_muzzle, cfg.id, true);
+      ctx.cameraRig.addRecoil(cfg.recoilPitch, (Math.random() - 0.5) * 2 * cfg.recoilYaw);
+      ctx.cameraRig.shake(0.25);
+      ctx.bus.emit('shot', { origin: _muzzle, byPlayer: true, weapon: cfg.id });
+      ctx.bus.emit('noise', { position: _muzzle, radius: cfg.noiseRadius, byPlayer: true });
+      return;
+    }
+
     // One hitscan per pellet, each inside the spread cone
     const sp = this.spread;
     const pellets = cfg.pellets ?? 1;
@@ -289,6 +308,69 @@ export class Combat {
     ctx.cameraRig.addRecoil(cfg.recoilPitch * (player.aiming ? 0.6 : 1), (Math.random() - 0.5) * 2 * cfg.recoilYaw);
     ctx.bus.emit('shot', { origin: _muzzle, byPlayer: true, weapon: cfg.id });
     ctx.bus.emit('noise', { position: _muzzle, radius: cfg.noiseRadius, byPlayer: true });
+  }
+
+  // ------------------------------------------------------------------ rockets
+  private rockets: { mesh: THREE.Group; pos: THREE.Vector3; dir: THREE.Vector3; dist: number; cfg: WeaponConfig; byPlayer: boolean; active: boolean; smokeT: number }[] = [];
+
+  private rocketMesh(): THREE.Group {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.5, 8).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3d4a2c, roughness: 0.6 }));
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.18, 8).rotateX(Math.PI / 2).translate(0, 0, 0.34), new THREE.MeshStandardMaterial({ color: 0x1d1f1a }));
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.4, 8).rotateX(-Math.PI / 2).translate(0, 0, -0.42), new THREE.MeshBasicMaterial({ color: 0xffb040 }));
+    g.add(body, nose, flame);
+    g.visible = false;
+    this.ctx.scene.add(g);
+    return g;
+  }
+
+  /** Fire a rocket (player bazooka; later maybe army soldiers). */
+  launchRocket(from: THREE.Vector3, dir: THREE.Vector3, cfg: WeaponConfig, byPlayer: boolean): void {
+    let r = this.rockets.find((x) => !x.active);
+    if (!r) {
+      r = { mesh: this.rocketMesh(), pos: new THREE.Vector3(), dir: new THREE.Vector3(), dist: 0, cfg, byPlayer, active: false, smokeT: 0 };
+      this.rockets.push(r);
+    }
+    r.pos.copy(from);
+    r.dir.copy(dir);
+    r.dist = 0;
+    r.cfg = cfg;
+    r.byPlayer = byPlayer;
+    r.active = true;
+    r.mesh.visible = true;
+    r.mesh.position.copy(from);
+    r.mesh.lookAt(_tmp.copy(from).add(dir));
+  }
+
+  private updateRockets(dt: number): void {
+    const ctx = this.ctx;
+    for (const r of this.rockets) {
+      if (!r.active) continue;
+      const ex = r.cfg.explosive!;
+      const step = ex.speed * dt;
+      const hit = this.hitscan(r.pos, r.dir, step, r.byPlayer, r.dist < 3 ? ctx.player.vehicle : null);
+      r.smokeT -= dt;
+      if (r.smokeT <= 0) {
+        r.smokeT = 0.03;
+        ctx.effects.smoke(r.pos, 0.35, false);
+      }
+      if (hit.kind !== 'none' && hit.dist < step) {
+        this.detonate(r, hit.point);
+        continue;
+      }
+      r.pos.addScaledVector(r.dir, step);
+      r.dist += step;
+      r.mesh.position.copy(r.pos);
+      if (r.dist > r.cfg.range) this.detonate(r, r.pos);
+    }
+  }
+
+  private detonate(r: { mesh: THREE.Group; active: boolean; cfg: WeaponConfig; byPlayer: boolean }, at: THREE.Vector3): void {
+    r.active = false;
+    r.mesh.visible = false;
+    const ex = r.cfg.explosive!;
+    this.ctx.bus.emit('explosion', { position: at.clone(), radius: ex.radius, damage: ex.damage, byPlayer: r.byPlayer });
+    if (r.byPlayer) this.ctx.bus.emit('crime', { type: 'shotsFired', position: at });
   }
 
   /** Nearest hit along a ray against world, vehicles and pedestrians. */
@@ -400,7 +482,7 @@ export class Combat {
       ctx.effects.blood(hit.point, dir);
       ctx.bus.emit('hit', { point: hit.point, target: 'ped', damage: dmg, byPlayer, headshot: hit.headshot });
     } else if (hit.kind === 'vehicle' && hit.vehicle) {
-      hit.vehicle.applyDamage(dmg * VEHICLE_BULLET_SCALE, byPlayer);
+      hit.vehicle.applyDamage(dmg * VEHICLE_BULLET_SCALE, byPlayer, 'bullet');
       _n.copy(dir).negate();
       ctx.effects.impact(hit.point, _n);
       ctx.effects.sparks(hit.point, 5);
@@ -448,7 +530,7 @@ export class Combat {
     if (blockedByOther || wd >= 0) {
       const owner = _hitOut.collider ? ctx.physics.owners.get(_hitOut.collider.handle) : undefined;
       if (owner instanceof Vehicle) {
-        owner.applyDamage(damage * VEHICLE_BULLET_SCALE, false);
+        owner.applyDamage(damage * VEHICLE_BULLET_SCALE, false, 'bullet');
         carAlreadyHit = owner === player.vehicle;
       }
       _n.copy(_d).negate();
@@ -458,7 +540,7 @@ export class Combat {
     if (willHit) {
       if (player.inVehicle) {
         // (the ray usually hits the car body first; don't count the same bullet twice)
-        if (!carAlreadyHit) player.vehicle?.applyDamage(damage * VEHICLE_BULLET_SCALE, false);
+        if (!carAlreadyHit) player.vehicle?.applyDamage(damage * VEHICLE_BULLET_SCALE, false, 'bullet');
         // a serious chase: they go for your tyres
         const pv = player.vehicle;
         if (pv && !pv.flat && Math.random() < copTyreChance(ctx.wanted.stars)) {

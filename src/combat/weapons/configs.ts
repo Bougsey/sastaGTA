@@ -1,4 +1,4 @@
-export type WeaponId = 'pistol' | 'rifle' | 'shotgun' | 'smg';
+export type WeaponId = 'pistol' | 'rifle' | 'shotgun' | 'smg' | 'sniper' | 'rpg';
 
 export interface WeaponConfig {
   id: WeaponId;
@@ -33,6 +33,8 @@ export interface WeaponConfig {
   muzzleZ: number;
   /** two-handed long gun (pose) */
   longGun: boolean;
+  /** fires a rocket that explodes on impact instead of a bullet */
+  explosive?: { radius: number; damage: number; speed: number };
 }
 
 export const WEAPONS: Record<WeaponId, WeaponConfig> = {
@@ -65,6 +67,23 @@ export const WEAPONS: Record<WeaponId, WeaponConfig> = {
     recoilPitch: 0.012, recoilYaw: 0.011, range: 90, adsFov: 50, headshotMultiplier: 1.8, noiseRadius: 50,
     price: 600, muzzleZ: 0.3, longGun: false,
   },
+  // gun shop: one-shot-one-kill at range, a deep zoom when aiming
+  sniper: {
+    id: 'sniper', name: 'Marksman Rifle', damage: 95, fireRate: 0.9, automatic: false,
+    magSize: 5, maxReserve: 30, reloadTime: 2.6,
+    spread: 0.025, adsSpread: 0.0004, spreadPerShot: 0.03, maxBloom: 0.05, bloomRecovery: 0.1,
+    recoilPitch: 0.09, recoilYaw: 0.02, range: 450, adsFov: 16, headshotMultiplier: 3, noiseRadius: 110,
+    price: 1500, muzzleZ: 0.85, longGun: true,
+  },
+  // gun shop / army crate: a shoulder-fired rocket (explodes on impact; the only thing that worries a tank)
+  rpg: {
+    id: 'rpg', name: 'Bazooka', damage: 0, fireRate: 0.5, automatic: false,
+    magSize: 1, maxReserve: 8, reloadTime: 2.8,
+    spread: 0.01, adsSpread: 0.003, spreadPerShot: 0, maxBloom: 0, bloomRecovery: 0.1,
+    recoilPitch: 0.12, recoilYaw: 0.02, range: 280, adsFov: 50, headshotMultiplier: 1, noiseRadius: 150,
+    price: 4000, muzzleZ: 0.65, longGun: true,
+    explosive: { radius: 7.5, damage: 180, speed: 65 },
+  },
 };
 
-export const WEAPON_ORDER: WeaponId[] = ['pistol', 'rifle', 'shotgun', 'smg'];
+export const WEAPON_ORDER: WeaponId[] = ['pistol', 'rifle', 'shotgun', 'smg', 'sniper', 'rpg'];

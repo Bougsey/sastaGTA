@@ -23,7 +23,7 @@ describe('city themes', () => {
     expect(mum.animals.dog).toBeGreaterThan(us.animals.dog);
     expect(mum.honk).toBeGreaterThan(us.honk);
     expect(us.landmarks.gunShop && us.landmarks.militaryBase).toBe(true);
-    expect(mum.landmarks.gunShop || mum.landmarks.militaryBase).toBe(false);
+    expect(mum.landmarks.militaryBase).toBe(false);
     expect(CITIES.bengaluru.signs[0]).toBe('kn');
   });
   it('picks traffic by weight', () => {

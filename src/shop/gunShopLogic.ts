@@ -27,12 +27,16 @@ const GUN_PRICES: Record<WeaponId, number> = {
   rifle: 900,
   shotgun: WEAPONS.shotgun.price,
   smg: WEAPONS.smg.price,
+  sniper: WEAPONS.sniper.price,
+  rpg: WEAPONS.rpg.price,
 };
 const AMMO: Record<WeaponId, { price: number; amount: number }> = {
   pistol: { price: 40, amount: 36 },
   rifle: { price: 90, amount: 90 },
   shotgun: { price: 60, amount: 16 },
   smg: { price: 75, amount: 96 },
+  sniper: { price: 120, amount: 10 },
+  rpg: { price: 350, amount: 3 },
 };
 export const ARMOR_PRICE = 250;
 /** a top-up never costs less than this */
@@ -111,7 +115,15 @@ export function gunShopLot<T extends LotLike>(L: { lots: T[]; spawn: { x: number
     }
     if (best) return best;
   }
-  return null;
+  let best: T | null = null;
+  let bd = Infinity;
+  for (const l of L.lots) {
+    if (l.kind !== 'shop' || !l.door || l.door.enterable) continue;
+    const d = Math.hypot(l.door.x - L.spawn.x, l.door.z - L.spawn.z);
+    if (d < 25) continue;
+    if (d < bd) { bd = d; best = l; }
+  }
+  return best;
 }
 
 export const BUY_MESSAGES: Record<Exclude<BuyResult, 'ok'>, string> = {
