@@ -46,3 +46,18 @@ export function slideDamping(slipRad: number, handbrake: boolean, style: Driving
   if (over <= 0) return 0;
   return Math.min(0.5, (1.8 + over * 6) * dt);
 }
+
+/**
+ * Drift momentum (arcade): when a sliding car's tyres bite again (handbrake released, drift
+ * ending), real grip would scrub a lot of speed in a fraction of a second. Hand most of that
+ * scrubbed speed back so the car carries its momentum out of the drift in the new direction.
+ * Returns the horizontal speed to keep (m/s). Real braking and crashes are left alone: only
+ * small per-step losses while sliding count.
+ */
+export function driftCarry(before: number, after: number, slipAbs: number, braking: boolean): number {
+  if (braking || after >= before || slipAbs < 0.08) return after;
+  const lost = before - after;
+  if (lost > 1.2) return after; // a hit, not tyre scrub
+  const keep = 0.8 * Math.min(1, slipAbs / 0.45);
+  return after + lost * keep;
+}

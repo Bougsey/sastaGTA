@@ -9,7 +9,7 @@ import { createParts, hitParts, partHealth, partsLost, PARTS, PART_IDS, type Par
 import { groundEffect, heliApproach } from './heliLogic';
 import { heliBlend, heliStep, heliTargetVelocity, landingVy, touchedDown, type HeliState, liftFactor, ROTOR_LIFT, rotorStep } from './heliLogic';
 import { boatStep, buoyancyVy, inSea, waveHeight, WATER_Y, type BoatState } from '../world/harborLogic';
-import { BRAKE_FRONT, BRAKE_REAR, handbrakeRecovery, HANDBRAKE_RECOVERY, rearGripBias, slideDamping } from './gripLogic';
+import { BRAKE_FRONT, BRAKE_REAR, handbrakeRecovery, HANDBRAKE_RECOVERY, rearGripBias, slideDamping, driftCarry } from './gripLogic';
 import { bodyStep, createBodyMotion, ROAD_CAR, SPORTS_CAR, TALL_VAN, type Suspension } from './bodyMotion';
 import { rearSkidLevel, riderPose, slideCrash } from './bikeLogic';
 import { cleanLanding, createWheelie, trickResult, wheelieStep, type AirTrick } from './bikeLogic';
@@ -608,6 +608,16 @@ export class Vehicle {
       this.ctrl.setWheelSideFrictionStiffness(i, side);
     }
     this.ctrl.updateVehicle(dt, undefined, groups(G.VEHICLE, G.STATIC | G.VEHICLE));
+    // drift momentum: tyres biting again shouldn't kill the speed you slid in with
+    if (!cfg.bike && this.driver === 'player' && !this.exploded && (this.drifting || this.ctx.time - this.handbrakeOffAt < 0.8 || c.handbrake)) {
+      const v1 = this.body.linvel();
+      const before = Math.hypot(lv.x, lv.z), after = Math.hypot(v1.x, v1.z);
+      const keep = driftCarry(before, after, Math.abs(this.slip), c.brake > 0.05 || (c.handbrake && !this.drifting && this.ctx.time - this.handbrakeOffAt > 0.8));
+      if (keep > after && after > 0.5) {
+        const k = keep / after;
+        this.body.setLinvel({ x: v1.x * k, y: v1.y, z: v1.z * k }, true);
+      }
+    }
 
     // an unintended slide (no handbrake, not drifting) is gently straightened out
     if (!cfg.bike && !this.drifting && this.driver !== 'none') {

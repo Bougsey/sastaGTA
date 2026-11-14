@@ -89,3 +89,13 @@ describe('helicopter momentum', () => {
     expect(groundEffect(5)).toBe(1);
   });
 });
+
+import { driftCarry } from '../src/vehicles/gripLogic';
+describe('drift momentum', () => {
+  it('gives back most tyre-scrubbed speed in a slide, not braking or crashes', () => {
+    expect(driftCarry(17, 16.5, 0.7, false)).toBeGreaterThan(16.85);
+    expect(driftCarry(17, 16.5, 0.7, true)).toBe(16.5); // braking
+    expect(driftCarry(17, 12, 0.7, false)).toBe(12); // hit something
+    expect(driftCarry(17, 16.5, 0.02, false)).toBe(16.5); // not sliding
+  });
+});
