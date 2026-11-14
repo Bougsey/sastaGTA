@@ -31,3 +31,27 @@ describe('gear', () => {
     expect(canBuy(rope, { ...b, rope: true })).toBe('owned');
   });
 });
+
+import { rearSkidLevel, riderPose, slideCrash } from '../src/vehicles/bikeLogic';
+describe('bike rear brake', () => {
+  it('a locked rear skids audibly at speed, not when stopped', () => {
+    expect(rearSkidLevel(1, 0.5)).toBe(0);
+    expect(rearSkidLevel(0.3, 20)).toBe(0);
+    expect(rearSkidLevel(1, 20)).toBeGreaterThan(0.5);
+  });
+  it('only a long, wild slide at speed throws the rider', () => {
+    const s = { slideOver: 0 };
+    expect(slideCrash(s, true, 0.6, 20, 1)).toBe(false); // controlled powerslide
+    let crashed = false;
+    for (let i = 0; i < 40 && !crashed; i++) crashed = slideCrash(s, true, 1.3, 20, 1 / 60);
+    expect(crashed).toBe(true);
+    const slow = { slideOver: 0 };
+    for (let i = 0; i < 120; i++) expect(slideCrash(slow, true, 1.5, 5, 1 / 60)).toBe(false);
+  });
+  it('rider hangs into the turn and leans forward on a wheelie', () => {
+    const right = riderPose(0.5, 0, 15, 0, 0, false);
+    expect(right.roll).toBeGreaterThan(0);
+    expect(right.hang).toBeGreaterThan(0);
+    expect(riderPose(0, 0.5, 8, 0, 0, false).pitch).toBeGreaterThan(riderPose(0, 0, 8, 0, 0, false).pitch);
+  });
+});

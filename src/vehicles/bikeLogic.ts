@@ -175,3 +175,52 @@ export const AIR_TRICK_DELAY = 0.3;
 export function isRealJump(airTime: number): boolean {
   return airTime >= AIR_TRICK_DELAY;
 }
+
+// ------------------------------------------------------------------ rear-brake slides
+
+/** a locked rear (Space) slid past this angle (rad) at speed for SLIDE_CRASH_TIME s goes down */
+export const SLIDE_CRASH_ANGLE = 1.0;
+export const SLIDE_CRASH_TIME = 0.45;
+export const SLIDE_CRASH_SPEED = 9;
+
+/** Builds up while the slide is out of control; true when the rider loses it. */
+export function slideCrash(state: { slideOver: number }, rearLocked: boolean, slip: number, speed: number, dt: number): boolean {
+  const over = rearLocked && Math.abs(slip) > SLIDE_CRASH_ANGLE && Math.abs(speed) > SLIDE_CRASH_SPEED;
+  state.slideOver = over ? state.slideOver + dt : Math.max(0, state.slideOver - dt * 2);
+  return state.slideOver > SLIDE_CRASH_TIME;
+}
+
+/** How loud the tyre squeal is (0..1) with the rear locked: skids from walking pace up. */
+export function rearSkidLevel(rearBrake: number, speed: number): number {
+  if (rearBrake < 0.6) return 0;
+  return Math.min(1, Math.max(0, (Math.abs(speed) - 2) / 12)) * 0.8;
+}
+
+export interface RiderPose {
+  /** extra roll into the turn (rad, same sign as lean) */
+  roll: number;
+  /** sideways shift of the hips off the seat (m, same sign as lean) */
+  hang: number;
+  /** forward pitch of the rider relative to the bike (rad, + = chest down) */
+  pitch: number;
+  /** rider height offset (m): crouched tuck at speed, sitting up when slow */
+  rise: number;
+}
+
+/**
+ * Rider body language (visual only): hang off into corners, counter-lean in a rear slide,
+ * lean forward to hold a wheelie, get thrown forward under hard braking, tuck at speed and
+ * sit up when slow.
+ */
+export function riderPose(lean: number, pitch: number, speed: number, decelG: number, slip: number, rearLocked: boolean): RiderPose {
+  const s = Math.abs(speed);
+  const tuck = Math.min(1, Math.max(0, (s - 14) / 20));
+  const slow = Math.max(0, 1 - s / 4);
+  const counter = rearLocked ? -Math.max(-0.5, Math.min(0.5, slip)) * 0.6 : 0;
+  return {
+    roll: lean * 0.45 + counter,
+    hang: Math.max(-0.16, Math.min(0.16, lean * 0.25)),
+    pitch: Math.max(0, pitch) * 0.7 + Math.min(0.35, decelG * 0.3) + tuck * 0.18 - slow * 0.35,
+    rise: -tuck * 0.06 + slow * 0.04,
+  };
+}

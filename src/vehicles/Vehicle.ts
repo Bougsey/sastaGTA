@@ -10,6 +10,7 @@ import { heliBlend, heliStep, heliTargetVelocity, landingVy, touchedDown, type H
 import { boatStep, buoyancyVy, inSea, waveHeight, WATER_Y, type BoatState } from '../world/harborLogic';
 import { BRAKE_FRONT, BRAKE_REAR, handbrakeRecovery, HANDBRAKE_RECOVERY, rearGripBias, slideDamping } from './gripLogic';
 import { bodyStep, createBodyMotion, ROAD_CAR, SPORTS_CAR, TALL_VAN, type Suspension } from './bodyMotion';
+import { rearSkidLevel, riderPose, slideCrash } from './bikeLogic';
 import { cleanLanding, createWheelie, trickResult, wheelieStep, type AirTrick } from './bikeLogic';
 import { bikeBrakeStep, bikeDecel, bikePitch, createBikeBrakes, FRONT_BRAKE_TUCK_YAW, G as GRAV, isRealJump } from './bikeLogic';
 
@@ -80,6 +81,10 @@ export class Vehicle {
   private aglTimer = 0;
   /** bikes: brake lever pressures + front-overload timer (see bikeLogic) */
   readonly bikeBrakes = createBikeBrakes();
+  /** bikes: how long a rear-brake slide has been out of control (bikeLogic.slideCrash) */
+  private readonly slide = { slideOver: 0 };
+  /** bikes: tyre squeal from a locked rear (0..1, read by the audio) */
+  skidLevel = 0;
   private leanBaseY = 0;
   private handbrakeHeld = false;
   private handbrakeOffAt = -99;
@@ -534,6 +539,17 @@ export class Vehicle {
         const av = this.body.angvel();
         const tuck = Math.sign(this.leanAngle) * FRONT_BRAKE_TUCK_YAW * (this.bikeBrakes.front * r.decel / GRAV) * dt * 6;
         this.body.setAngvel({ x: av.x, y: av.y - tuck, z: av.z }, true); // lean right (+) = turning right = yaw down
+      }
+      this.skidLevel = this.wheelsInContact >= 2 ? rearSkidLevel(this.bikeBrakes.rear, this.speed) : 0;
+      // Space at speed: the locked rear steps out (steer to swing it); hold a wild slide too long and you go down
+      if (c.handbrake && this.speed > 6 && Math.abs(c.steer) > 0.2 && this.wheelsInContact >= 2) {
+        const av = this.body.angvel();
+        this.body.setAngvel({ x: av.x, y: av.y + c.steer * 1.4 * dt * Math.min(1, this.speed / 15) * 6 * STEER_SIGN, z: av.z }, true);
+      }
+      if (this.driver === 'player' && slideCrash(this.slide, this.bikeBrakes.rear > 0.6, this.slip, this.speed, dt)) {
+        this.slide.slideOver = 0;
+        this.ctx.hud.toast('Lost the back end!', 'warn');
+        this.crashBike();
       }
       // ABS: a locking front is released a little (it never throws you off; braking in a turn just runs wide)
       if (r.frontOver) this.bikeBrakes.front = Math.max(0, this.bikeBrakes.front - 4 * dt);
@@ -1114,7 +1130,15 @@ export class Vehicle {
       ln.position.y = this.leanBaseY + Math.sin(rx) * pz;
       ln.position.z = pz - Math.cos(rx) * pz;
     }
-    if (this.parts.rider) this.parts.rider.visible = this.driver !== 'none' && !this.exploded && !(this.driver === 'player' && this.ctx.cameraRig.firstPerson);
+    if (this.parts.rider) {
+      const rd = this.parts.rider;
+      rd.visible = this.driver !== 'none' && !this.exploded && !(this.driver === 'player' && this.ctx.cameraRig.firstPerson);
+      if (cfg.bike && rd.visible) {
+        const pose = riderPose(this.leanAngle, this.pitchV, this.speed, this.bikeDecelV / 9.81, this.slip, this.bikeBrakes.rear > 0.6);
+        rd.rotation.set(pose.pitch * 0.6, 0, pose.roll * 0.5);
+        rd.position.set(pose.hang, pose.rise, 0);
+      }
+    }
     // loose panels: fine until ~25% damaged, then they sag/lift more and rattle at speed
     const det = this.parts.detachables;
     const rattle = Math.min(1, Math.abs(this.speed) / 25) * Math.sin(time * 31 + this.id);

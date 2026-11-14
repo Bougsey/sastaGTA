@@ -113,6 +113,7 @@ export class Player {
   private jackPending: Vehicle | null = null;
   private thrownAt = -99;
   private jumpedAt = -99;
+  private jamCheck = 0;
   private leftVehicle: Vehicle | null = null;
   private leftAt = -99;
   private jumpWarnAt = -99;
@@ -456,12 +457,18 @@ export class Player {
         this.teleport(this.currPos.x, this.currPos.z, 0.4);
       }
     } else this.underFor = 0;
+    // inside geometry (exits next to a wall, a car shoved into you): pop out to open ground
+    this.jamCheck -= dt;
+    if (this.jamCheck <= 0 && !wet) {
+      this.jamCheck = 0.3;
+      if (this.unjam()) this.stuckFor = 0;
+    }
     // wedged: pushing but not moving for over a second → step back out the way you came
     const tryMove = Math.hypot(_v.x, _v.z), didMove = Math.hypot(mv.x, mv.z);
     this.stuckFor = tryMove > 0.02 && didMove < 0.002 && !wet ? this.stuckFor + dt : 0;
-    if (this.stuckFor > 1.2) {
+    if (this.stuckFor > 0.6) {
       this.stuckFor = 0;
-      if (!this.tryClimb() && this.lastFree.lengthSq() > 0 && this.lastFree.distanceToSquared(this.currPos) < 25) this.teleport(this.lastFree.x, this.lastFree.z, this.lastFree.y + 0.1);
+      if (!this.tryClimb() && !this.unjam() && this.lastFree.lengthSq() > 0 && this.lastFree.distanceToSquared(this.currPos) < 25) this.teleport(this.lastFree.x, this.lastFree.z, this.lastFree.y + 0.1);
     } else if (didMove > 0.03 && this.grounded) this.lastFree.copy(this.currPos);
     // fell out of the world (interiors live far below the city, so measure from the room's floor there)
     const floorY = ctx.interiors.inside ? ctx.interiors.inside.origin.y : 0;
@@ -585,6 +592,54 @@ export class Player {
     }
     out.y = Math.max(0, v.currPos.y - (v.cfg.suspensionRest + v.cfg.wheelRadius - v.cfg.wheelY));
     return out;
+  }
+
+  /** Is there room for the player standing with feet at (x, y, z)? */
+  private roomAt(x: number, y: number, z: number, margin = 0.03): boolean {
+    return !this.ctx.physics.overlapsCapsule(x, y + FOOT_OFFSET + 0.06, z, HALF_H, RADIUS + margin, groups(G.ALL, G.STATIC | G.VEHICLE), this.body);
+  }
+
+  /**
+   * A spot to stand clear of the vehicle: the preferred door, then the other door, behind,
+   * in front, then further out. Writes it to `out` (feet). Falls back to the plain door point.
+   */
+  private clearSpot(v: Vehicle, out: THREE.Vector3, side: number): THREE.Vector3 {
+    if (v.cfg.boat) return this.doorPoint(v, out, side);
+    const [hx, , hz] = v.cfg.halfExtents;
+    const y0 = Math.max(0, v.currPos.y - (v.cfg.suspensionRest + v.cfg.wheelRadius - v.cfg.wheelY));
+    const cands: [number, number][] = [
+      [side * (hx + 0.55), v.cfg.body.cabinOffsetZ + 0.2], [-side * (hx + 0.55), v.cfg.body.cabinOffsetZ + 0.2],
+      [side * (hx + 1.1), 0], [-side * (hx + 1.1), 0], [0, -(hz + 0.8)], [0, hz + 0.8],
+      [side * (hx + 1.8), -hz], [-side * (hx + 1.8), -hz], [side * (hx + 1.8), hz], [-side * (hx + 1.8), hz],
+    ];
+    for (const [lx, lz] of cands) {
+      out.set(lx, 0, lz).applyQuaternion(v.currQuat).add(v.currPos);
+      // stand on whatever is under that spot (kerb, pavement), never inside it
+      const top = this.ctx.physics.castRay(out.x, y0 + 1.6, out.z, 0, -1, 0, 3, groups(G.ALL, G.STATIC), undefined);
+      out.y = top >= 0 ? y0 + 1.6 - top : y0;
+      if (this.roomAt(out.x, out.y, out.z)) return out;
+    }
+    return this.doorPoint(v, out, side);
+  }
+
+  /** Inside something (a kerb, a car, a wall corner)? Hop to the nearest open spot around. */
+  private unjam(): boolean {
+    const p = this.currPos;
+    // only real penetration counts (leaning on a car or a wall is fine)
+    if (this.roomAt(p.x, p.y + 0.12, p.z, -0.1)) return false;
+    for (const r of [0.6, 1.1, 1.7, 2.5]) {
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        const x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r;
+        const top = this.ctx.physics.castRay(x, p.y + 1.6, z, 0, -1, 0, 3.5, groups(G.ALL, G.STATIC));
+        const y = top >= 0 ? p.y + 1.6 - top : p.y;
+        if (this.roomAt(x, y, z)) {
+          this.teleport(x, z, y);
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   private updateEntering(): void {
@@ -776,7 +831,7 @@ export class Player {
   }
 
   private finishExit(v: Vehicle, side: number): void {
-    this.doorPoint(v, _v, side);
+    this.clearSpot(v, _v, side);
     v.driver = 'none';
     v.controls.throttle = v.controls.brake = v.controls.steer = 0;
     v.controls.handbrake = false;
@@ -853,7 +908,7 @@ export class Player {
     const v = this.vehicle;
     if (!v || this.state.mode !== 'driving') return;
     const ctx = this.ctx;
-    this.doorPoint(v, _v, 1);
+    this.clearSpot(v, _v, 1);
     this.state = transition(this.state, { type: 'thrown' });
     this.thrownFrom = v;
     this.thrownAt = ctx.time;
@@ -880,7 +935,7 @@ export class Player {
   private bailOut(v: Vehicle): void {
     const ctx = this.ctx;
     const side = this.exitSide(v);
-    this.doorPoint(v, _v, side);
+    this.clearSpot(v, _v, side);
     const vel = v.body.linvel();
     const sp = Math.hypot(vel.x, vel.z);
     this.state = transition(this.state, { type: 'thrown' });
@@ -961,7 +1016,7 @@ export class Player {
   }
 
   private exitImmediately(v: Vehicle): void {
-    this.doorPoint(v, _v, 1);
+    this.clearSpot(v, _v, 1);
     v.driver = 'none';
     this.vehicle = null;
     this.teleport(_v.x, _v.z, _v.y);

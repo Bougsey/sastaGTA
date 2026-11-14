@@ -60,6 +60,20 @@ export class Physics {
     return hit ? hit.timeOfImpact : -1;
   }
 
+  private capsules = new Map<string, RAPIER_NS.Capsule>();
+  private static readonly ROT = { x: 0, y: 0, z: 0, w: 1 };
+
+  /** Is an upright capsule (centre x,y,z) overlapping anything solid? */
+  overlapsCapsule(x: number, y: number, z: number, halfH: number, radius: number, filter: number = groups(G.ALL, G.STATIC | G.VEHICLE), excludeBody?: RigidBody): boolean {
+    const key = `${halfH}:${radius}`;
+    let shape = this.capsules.get(key);
+    if (!shape) {
+      shape = new this.R.Capsule(halfH, radius);
+      this.capsules.set(key, shape);
+    }
+    return this.world.intersectionWithShape({ x, y, z }, Physics.ROT, shape, undefined, filter, undefined, excludeBody) !== null;
+  }
+
   dispose(): void {
     this.world.free();
   }

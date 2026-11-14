@@ -553,7 +553,7 @@ export class AudioSystem {
         this.screech!.gain.gain.setTargetAtTime(w * 0.07, t, 0.15);
         this.screech!.filter.frequency.setTargetAtTime(500 + w * 700, t, 0.2);
       } else {
-        const sc = screechLevel(Math.abs(car.slip), Math.abs(car.speed), car.drifting) * (car.wheelsInContact >= 2 ? 1 : 0);
+        const sc = Math.max(screechLevel(Math.abs(car.slip), Math.abs(car.speed), car.drifting) * (car.wheelsInContact >= 2 ? 1 : 0), car.cfg.bike ? car.skidLevel : 0);
         this.screech!.gain.gain.setTargetAtTime(sc * 0.09, t, 0.06);
         this.screech!.filter.frequency.setTargetAtTime(1800 + sc * 900, t, 0.1);
       }
