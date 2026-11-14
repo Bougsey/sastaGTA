@@ -393,5 +393,5 @@ Remaining gameplay (owner asked repeatedly): eat/drink + hunger/energy + clinics
 - [ ] Perf idea: merge per-cell India piece buckets by material (fewer draw calls on phones)
 - [x] Crowd cap follows the preset; Share-my-stats card (share sheet on phones, PNG on PC); What's new panel on the title screen (NEWS_ID in `ui/whatsNew.ts`: bump it with each batch of notes)
 - [x] Touch button size, TALK/HORN touch buttons, horn reactions (people step aside, strays scatter, cows get up), auto haggling (H), full-map blips for live events, vigilante news, news read out on the car radio (TTS)
-- [ ] Waterlogging (monsoon puddles) committed but NOT yet verified live: Vercel deploy cap (100/day) hit at ~06:25; deploy + test when it frees up
-- [x] (committed, awaiting deploy + live check) achievements Bargain Hunter / Monsoon Rider / Street Performer; daily challenges tips / carjacks / thieves; profile Street life stats; name your dog; Vigilante fixes (jacking the suspect, 12 s out-of-car grace); thief run-down no crime; Odd Jobs arc (Wheelman, Wrecking Crew); README; vercel.json no develop previews
+- [x] Waterlogging (monsoon puddles): deployed 06:35 and verified live (spray, 16.7 → 12.3 m/s through a puddle)
+- [x] (deployed 06:35) achievements Bargain Hunter / Monsoon Rider / Street Performer; daily challenges tips / carjacks / thieves; profile Street life stats; name your dog; Vigilante fixes (jacking the suspect, 12 s out-of-car grace); thief run-down no crime; Odd Jobs arc (Wheelman, Wrecking Crew); README; vercel.json no develop previews
