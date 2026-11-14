@@ -297,6 +297,8 @@ export class MapView {
     for (const b of ctx.missions.giverBlips) if (b.active) dot(b.x, b.z, '#ffb02e', 6);
     for (const b of ctx.races.blips) if (b.active) dot(b.x, b.z, b.color, 6);
     if (ctx.races.targetBlip.active) dot(ctx.races.targetBlip.x, ctx.races.targetBlip.z, ctx.races.targetBlip.color, 7);
+    // live targets: a fleeing thief, the vigilante suspect, a car meet
+    for (const b of [ctx.thief?.blip, ctx.vigilante?.blip, ctx.carMeet?.blip]) if (b?.active) dot(b.x, b.z, b.color, 8);
     for (const m of ctx.city.harbor.moorings) dot(m.x, m.z, '#f4f4f0', 4);
     for (const pc of ctx.police.cars) dot(pc.position.x, pc.position.z, '#ff3b3b', 4);
     if (ctx.police.boat) dot(ctx.police.boat.v.position.x, ctx.police.boat.v.position.z, '#ff3b3b', 5);
