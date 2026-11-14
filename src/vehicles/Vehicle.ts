@@ -4,6 +4,7 @@ import type { GameContext } from '../core/GameContext';
 import { G, groups } from '../core/Physics';
 import type { VehicleConfig } from './configs';
 import { buildVehicleMesh, dentBody, disposeVehicleMesh, resetBody, type VehicleMeshParts } from './VehicleMesh';
+import { crashHitStop } from '../core/feelLogic';
 import { BURN_TIME, enginePowerFactor, escYawRate, impactDamage, PLAYER_CAR_DAMAGE_SCALE, SMOKE_THRESHOLD, VEHICLE_MAX_HEALTH, damageTaken, type DamageKind } from './damage';
 import { createParts, hitParts, partHealth, partsLost, PARTS, PART_IDS, type PartId, type PartsState } from './parts';
 import { groundEffect, heliApproach } from './heliLogic';
@@ -792,7 +793,11 @@ export class Vehicle {
         this.ctx.effects.sparks(point, Math.min(24, 4 + dv * 1.5));
       }
       this.ctx.audio.impact(this.currPos, Math.min(1, dv / 20));
-      if (this.driver === 'player') this.ctx.cameraRig.shake(Math.min(0.6, dv * 0.03));
+      if (this.driver === 'player') {
+        this.ctx.cameraRig.shake(Math.min(0.6, dv * 0.03));
+        const hs = crashHitStop(dv);
+        if (hs > 0) this.ctx.cameraRig.hitStop(hs, 0.08);
+      }
       this.impacts++;
       this.applyDamage(dmg, this.driver === 'player');
       // a hard hit on a bike throws the rider off

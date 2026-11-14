@@ -2,10 +2,12 @@
  * "What's new" (lazy chunk): shown once on the title screen after an update with new things to
  * try, and any time from the ✨ button. `NEWS_ID` goes up with each batch of notes.
  */
-export const NEWS_ID = 39;
+export const NEWS_ID = 40;
 const SEEN_KEY = 'sasta.news.seen';
 
 const NOTES: [string, string][] = [
+  ['💥 Hits that land', 'Headshots, kills, big crashes and blasts you set off get a split-second freeze-frame. Turn it off under Settings, Camera feel.'],
+  ['🏎️ Drift cam & near misses', 'In a slide the camera swings toward where you are really going, and leans into hard corners. Scrape past moving traffic at speed without touching it for NEAR MISS cash; chain them for a combo.'],
   ['🏃 New walk and run', 'Heel-to-toe walking with a hip sway, driving arms when you run, high knees when you sprint. You lean into turns and into the push-off, and look around while standing.'],
   ['🏠 A real safehouse', 'Sleep till morning (saves and heals), raid the fridge, restock from the weapon locker once a day, change your look at the wardrobe, or watch TV.'],
   ['🍸 Nights out', 'Clubs: ask the DJ for another track, or book a VIP booth. Pubs: arm-wrestle the regulars for a bet. A few drinks and the steering wheel has a mind of its own.'],

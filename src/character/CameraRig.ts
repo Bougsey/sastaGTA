@@ -3,6 +3,7 @@ import type { GameContext } from '../core/GameContext';
 import { G, groups } from '../core/Physics';
 import { makeGun, makeKnife } from './CharacterRig';
 import { WEAPON_ORDER, type WeaponId } from '../combat/weapons/configs';
+import { cornerRoll, createHitStop, driftCamOffset, stepHitStop, triggerHitStop } from '../core/feelLogic';
 
 export type CamMode = 'foot' | 'vehicle' | 'dead';
 
@@ -67,7 +68,35 @@ export class CameraRig {
     this.viewModel.visible = false;
     ctx.camera.add(this.viewModel);
     if (!ctx.camera.parent) ctx.scene.add(ctx.camera); // camera children only render if it's in the scene
+    // hit-stop on the moments that matter (your headshots and kills, blasts you set off nearby)
+    this.offs.push(
+      ctx.bus.on('hit', (e) => { if (e.byPlayer && e.headshot && e.target === 'ped') this.hitStop(0.06); }),
+      ctx.bus.on('pedKilled', (e) => { if (e.byPlayer) this.hitStop(e.cop ? 0.08 : 0.06); }),
+      ctx.bus.on('explosion', (e) => {
+        const p = ctx.player?.position;
+        if (e.byPlayer && p && e.position.distanceTo(p) < 45) this.hitStop(0.1, 0.04);
+      }),
+    );
   }
+
+  private offs: (() => void)[] = [];
+  private stop = createHitStop();
+  /** drift cam swing and corner roll (smoothed) */
+  private driftOff = 0;
+  private roll = 0;
+  private prevLatV = 0;
+
+  /** Brief near-freeze (seconds of real time) to give a hit weight. Off with the setting. */
+  hitStop(seconds: number, scale = 0.06): void {
+    if (!this.ctx.settings.cameraFx) return;
+    triggerHitStop(this.stop, seconds, scale);
+  }
+
+  /** Time scale for this frame from hit-stop (call once per frame with the real dt). */
+  feelScale(realDt: number): number {
+    return stepHitStop(this.stop, realDt);
+  }
+
 
   /** True while looking through the character's eyes (on foot) or from the driver's seat. */
   get firstPerson(): boolean {
@@ -240,7 +269,25 @@ export class CameraRig {
           }
         }
         if (!v.cfg.heli) this.heliMode = false;
-        const yaw = v.cfg.heli ? this.heliYawV : this.chaseYaw + this.carLookYaw;
+        // drift cam: in a slide, swing partway toward where the car is really going; and a
+        // touch of roll from the sideways g (both eased, both off for helis and boats at rest)
+        let driftT = 0, rollT = 0;
+        if (!v.cfg.heli && dt > 0) {
+          const lv = v.body.linvel();
+          const sp = Math.hypot(lv.x, lv.z);
+          if (sp > 6 && v.speed > 0) {
+            const velYaw = Math.atan2(lv.x, lv.z);
+            driftT = driftCamOffset(Math.atan2(Math.sin(velYaw - carYaw), Math.cos(velYaw - carYaw)), sp);
+          }
+          // sideways velocity in the car's frame -> lateral accel
+          const latV = lv.x * Math.cos(carYaw) - lv.z * Math.sin(carYaw);
+          rollT = cornerRoll((latV - this.prevLatV) / dt) * (this.firstPerson ? 0 : 1);
+          this.prevLatV = latV;
+        }
+        if (!this.ctx.settings.cameraFx) driftT = rollT = 0;
+        this.driftOff += (driftT - this.driftOff) * Math.min(1, dt * 3);
+        this.roll += (rollT - this.roll) * Math.min(1, dt * 4);
+        const yaw = v.cfg.heli ? this.heliYawV : this.chaseYaw + this.carLookYaw + this.driftOff;
         const speed = Math.abs(v.speed);
         const big = v.cfg.halfExtents[2] / 2.2;
         const farCar = this.vehView === 1;
@@ -273,7 +320,14 @@ export class CameraRig {
           _look.copy(_target).addScaledVector(_dir, 4);
           _m.lookAt(cam.position, _look, UP);
           cam.quaternion.setFromRotationMatrix(_m);
+          if (!v.cfg.heli) cam.rotateZ(this.roll);
           fov = s.fov + Math.min(8, speed * 0.16) + (v.boost ? 6 : 0);
+          // speed rumble: a fine, low tremble above ~110 km/h (not on smooth heli flight)
+          if (!v.cfg.heli && speed > 30 && this.ctx.settings.cameraFx) {
+            const k = Math.min(1, (speed - 30) / 30) * (v.boost ? 1.6 : 1);
+            cam.position.y += Math.sin(this.time * 63) * 0.012 * k;
+            cam.position.x += Math.sin(this.time * 47 + 1) * 0.008 * k;
+          }
         } else {
           // hood cam: just above the windscreen, looking where the car points (plus free look)
           const [, hy, hz] = v.cfg.halfExtents;
@@ -352,6 +406,8 @@ export class CameraRig {
   }
 
   dispose(): void {
+    for (const o of this.offs) o();
+    this.offs.length = 0;
     this.ctx.camera.remove(this.viewModel);
     this.vmMat.dispose();
     for (const g of Object.values(this.vmGuns)) g.geometry.dispose();

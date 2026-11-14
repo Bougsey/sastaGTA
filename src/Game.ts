@@ -874,8 +874,9 @@ export class Game {
     if (input.consume('debug')) this.debugUI.toggle();
 
     // weapon wheel (slow motion while it's open); the full map freezes the game
-    const timeScale = ctx.weaponWheel.update() * ctx.stunts.timeScale;
     const frozen = ctx.paused || ctx.map.open || ctx.photo.open || ctx.travel.menuOpen;
+    // (+ hit-stop: a few frames of near-freeze on a headshot, a kill or a big crash)
+    const timeScale = ctx.weaponWheel.update() * ctx.stunts.timeScale * (frozen ? 1 : ctx.cameraRig.feelScale(dt));
     if (!frozen) {
       ctx.alpha = this.loop.advance(dt * timeScale, this.fixedStep);
     }

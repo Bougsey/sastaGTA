@@ -19,6 +19,8 @@ export interface Settings {
   showFps: boolean;
   /** NPC lines spoken aloud (browser text-to-speech) */
   npcVoices: boolean;
+  /** camera "feel": hit-stop on big hits, drift cam swing, corner roll, speed rumble */
+  cameraFx: boolean;
   /** 'grip' = planted GTA-style handling (only the handbrake slides); 'drift' = loose */
   drivingStyle: DrivingStyle;
   // ---- advanced graphics (on top of the preset)
@@ -50,6 +52,7 @@ export const DEFAULT_SETTINGS: Settings = {
   timeScale: 1,
   showFps: false,
   npcVoices: true,
+  cameraFx: true,
   drivingStyle: 'grip',
   renderScale: 1,
   shadowsMode: 'auto',
@@ -113,6 +116,7 @@ export function sanitizeSettings(s: Settings): Settings {
     timeScale: clamp(s.timeScale, 0, 20, 1),
     showFps: !!s.showFps,
     npcVoices: s.npcVoices !== false,
+    cameraFx: s.cameraFx !== false,
     drivingStyle: s.drivingStyle === 'drift' ? 'drift' : 'grip',
     renderScale: clamp(s.renderScale, 0.5, 1.5, 1),
     shadowsMode: toggle(s.shadowsMode),

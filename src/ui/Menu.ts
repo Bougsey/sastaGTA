@@ -269,6 +269,7 @@ export class Menu {
             </select>
           </label>
           <label class="check"><input type="checkbox" name="npcVoices"> People speak aloud (voices)</label>
+          <label class="check"><input type="checkbox" name="cameraFx"> Camera feel (impact freeze-frames, drift cam, speed rumble)</label>
           <label data-touch-only>Touch button size <span data-o="touchScale"></span><input type="range" name="touchScale" min="0.7" max="1.5" step="0.05"></label>
           <label class="check"><input type="checkbox" name="showFps"> Show FPS</label>
           <p class="hint">Quality changes apply after a reload of the city (the game restarts from your last save point).</p>
@@ -285,6 +286,7 @@ export class Menu {
       q('timeScale').value = String(s.timeScale);
       (q('showFps') as HTMLInputElement).checked = s.showFps;
       (q('npcVoices') as HTMLInputElement).checked = s.npcVoices;
+      (q('cameraFx') as HTMLInputElement).checked = s.cameraFx;
       q('drivingStyle').value = s.drivingStyle;
       q('renderScale').value = String(s.renderScale);
       q('touchScale').value = String(s.touchScale);
@@ -321,6 +323,7 @@ export class Menu {
         s.timeScale = Number(q('timeScale').value);
         s.showFps = (q('showFps') as HTMLInputElement).checked;
         s.npcVoices = (q('npcVoices') as HTMLInputElement).checked;
+        s.cameraFx = (q('cameraFx') as HTMLInputElement).checked;
         s.drivingStyle = q('drivingStyle').value === 'drift' ? 'drift' : 'grip';
         const prevAdv = `${s.shadowsMode}${s.bloomMode}${s.crowd}${s.viewDistance}`;
         s.renderScale = Number(q('renderScale').value);

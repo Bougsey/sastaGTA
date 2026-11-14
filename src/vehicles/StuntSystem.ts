@@ -5,6 +5,9 @@ import { createStunts, tickStunts, type StuntInput, type StuntState } from './st
 import { bigJump, SLOWMO_SCALE, SLOWMO_TIME } from '../character/fallLogic';
 import { G, groups } from '../core/Physics';
 import type { Vehicle } from './Vehicle';
+import { createNearMiss, nearMissCash, nearMissStep, type Nearby } from './nearMissLogic';
+
+const XP_MISS = 8;
 
 const _fwd = new THREE.Vector3();
 const _p = new THREE.Vector3();
@@ -63,6 +66,30 @@ export class StuntSystem {
     i.alive = !v.exploded && v.health > 0;
 
     const ev = tickStunts(this.state, dt, i);
+
+    // near misses: threading past moving traffic at speed without touching it
+    this.nearby.length = 0;
+    if (v.wheelsInContact > 0 && Math.hypot(lv.x, lv.z) > 10) {
+      const hw = v.cfg.halfExtents[0];
+      for (const o of ctx.vehicles.list) {
+        if (o === v || o.exploded || o.cfg.heli) continue;
+        const dx = o.position.x - v.position.x, dz = o.position.z - v.position.z;
+        if (Math.abs(dx) > 12 || Math.abs(dz) > 12) continue;
+        const d = Math.hypot(dx, dz);
+        if (d > 12) continue;
+        const ov = o.body.linvel();
+        if (Math.hypot(ov.x, ov.z) < 3) continue; // parked cars don't count
+        this.nearby.push({ id: o.id, gap: d - hw - o.cfg.halfExtents[0], rel: Math.hypot(lv.x - ov.x, lv.z - ov.z) });
+      }
+    }
+    const combo = nearMissStep(this.miss, dt, i.crashed, this.nearby);
+    if (combo > 0 && !ev) {
+      const cash = nearMissCash(combo);
+      this.pay(cash);
+      this.show(`NEAR MISS${combo > 1 ? ` x${combo}` : ''}<small>+$${cash} &middot; +${XP_MISS} XP</small>`, true);
+      ctx.bus.emit('xp', { amount: XP_MISS, label: 'Near miss' });
+      ctx.audio.passBy();
+    }
     // a big, fast jump: time slows for a cinematic moment (once per jump)
     if (v.wheelsInContact > 0) this.jumpSlowed = false;
     else if (!this.jumpSlowed && this.slowmo <= 0 && this.state.airTime > 0.3) {
@@ -119,6 +146,9 @@ export class StuntSystem {
       }
     }
   }
+
+  private miss = createNearMiss();
+  private nearby: Nearby[] = [];
 
   /** big-jump slow motion: real seconds left */
   private slowmo = 0;

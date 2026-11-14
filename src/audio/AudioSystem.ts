@@ -473,6 +473,11 @@ export class AudioSystem {
     this.noiseBurst(pos, { gain: blade ? 0.22 : 0.16, dur: blade ? 0.16 : 0.2, type: 'bandpass', freq: blade ? 2400 : 900, q: blade ? 3 : 1.2, sweepTo: blade ? 5200 : 1800, range: 25 });
   }
 
+  /** A car rushing past inches away (near miss): a doppler-ish air swoosh, high to low. */
+  passBy(): void {
+    this.noiseBurst(null, { gain: 0.28, dur: 0.45, type: 'bandpass', freq: 2200, q: 1.4, sweepTo: 500, range: 30 });
+  }
+
   /** A punch landing (heavy = combo finisher), or a knife cut. */
   punch(pos: THREE.Vector3, heavy: boolean, blade = false): void {
     if (blade) {
