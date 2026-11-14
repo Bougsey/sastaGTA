@@ -48,7 +48,7 @@ describe('dashboard data', () => {
     recordStat(p, 'shots', 20);
     recordStat(p, 'shotsHit', 5);
     const secs = careerSections(p);
-    expect(secs.map((s) => s.title)).toEqual(['Time & travel', 'Crime', 'Combat', 'Skill']);
+    expect(secs.map((s) => s.title)).toEqual(['Time & travel', 'Crime', 'Combat', 'Skill', 'Street life']);
     expect(secs[0].rows.find((r) => r.label === 'Driven')!.value).toBe('50.0 km');
     expect(secs[2].rows.find((r) => r.label === 'Accuracy')!.value).toBe('25%');
     const road = achievementViews(p).find((x) => x.a.id === 'roadtrip')!;

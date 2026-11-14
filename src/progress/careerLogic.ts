@@ -156,6 +156,17 @@ export function careerSections(p: ProgressState): StatSection[] {
         { label: 'Stashes found', value: String(p.stashes.length) },
       ],
     },
+    {
+      title: 'Street life',
+      rows: [
+        { label: 'Best cricket over', value: `${st('bestOver')} runs` },
+        { label: 'Vigilante level', value: String(st('vigilante')) },
+        { label: 'Thieves caught', value: String(st('thievesCaught')) },
+        { label: 'Dance tips', value: String(st('tips')) },
+        { label: 'Fares haggled', value: String(st('haggles')) },
+        { label: 'Cops bribed', value: String(st('bribes')) },
+      ],
+    },
   ];
 }
 
