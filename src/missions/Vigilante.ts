@@ -18,6 +18,8 @@ export class Vigilante {
   private t = 0;
   private stoppedFor = 0;
   private nextCall = 0;
+  /** seconds since you got out of the police car (the shift ends after OFF_CAR_GRACE) */
+  private offCar = 0;
 
   constructor(private ctx: GameContext) {}
 
@@ -83,7 +85,11 @@ export class Vigilante {
       ctx.hud.toast('Vigilante: on duty. Press J again to clock off.', 'info');
       return;
     }
-    if (ctx.input.consume('job') || !car || ctx.player.mode === 'dead') return this.stop(`Vigilante shift over: level ${this.level}.`);
+    if (ctx.input.consume('job') || ctx.player.mode === 'dead') return this.stop(`Vigilante shift over: level ${this.level}.`);
+    // stepped out (to shoot, or you jacked the suspect's car): a little while to get back in
+    this.offCar = car || ctx.player.vehicle === this.target ? 0 : this.offCar + dt;
+    if (this.offCar > 12) return this.stop(`You left the police car. Vigilante shift over: level ${this.level}.`);
+    if (this.offCar > 0 && this.offCar - dt <= 0) ctx.hud.toast('Get back in a police car within 12 s to stay on duty.', 'warn');
     if (!this.target) {
       this.nextCall -= dt;
       if (this.nextCall <= 0 && !this.spawnTarget()) this.nextCall = 3;
@@ -95,7 +101,9 @@ export class Vigilante {
     ctx.traffic.setDrive(v, targetCruise(this.level), 10);
     const pl = ctx.player.position;
     const dist = Math.hypot(v.position.x - pl.x, v.position.z - pl.z);
-    this.stoppedFor = Math.abs(v.speed) < 1.5 && dist < 12 ? this.stoppedFor + dt : 0;
+    // you dragged the suspect out and took their car: that's a catch too
+    const tookIt = ctx.player.vehicle === v;
+    this.stoppedFor = tookIt ? 99 : Math.abs(v.speed) < 1.5 && dist < 12 ? this.stoppedFor + dt : 0;
     this.blip.active = true;
     this.blip.x = v.position.x;
     this.blip.z = v.position.z;
@@ -112,8 +120,8 @@ export class Vigilante {
     ctx.bus.emit('stat', { id: 'vigilante', value: this.level });
     ctx.audio.pickup('cash');
     ctx.hud.toast(`${end === 'wrecked' ? 'Suspect vehicle disabled' : 'Suspect gave up'}! +${formatMoney(r.money, ctx.theme.country)}. Next call coming in…`, 'info');
-    // the car stays where it ended up (no driver)
-    if (!v.exploded) ctx.traffic.seize(v);
+    // the car stays where it ended up (no driver) unless you're the one driving it now
+    if (!v.exploded && !tookIt) ctx.traffic.seize(v);
     this.target = null;
     this.level++;
     this.nextCall = 4;
