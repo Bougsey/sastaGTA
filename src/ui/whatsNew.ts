@@ -2,11 +2,12 @@
  * "What's new" (lazy chunk): shown once on the title screen after an update with new things to
  * try, and any time from the ✨ button. `NEWS_ID` goes up with each batch of notes.
  */
-export const NEWS_ID = 34;
+export const NEWS_ID = 35;
 const SEEN_KEY = 'sasta.news.seen';
 
 const NOTES: [string, string][] = [
-  ['📱 Play on your phone', 'Touch controls: left thumb moves / steers, drag on the right to look, big buttons for fire, jump, enter and run. Install the game (⬇ on the title screen) to play offline like an app.'],
+  ['📯 Horns that work', 'Honk (H) and people in the road step aside, strays scatter, and a cow lying in the road gets up and ambles off. On foot next to an auto, H haggles the fare down (or he refuses to go).'],
+  ['📱 Play on your phone', 'Touch controls: left thumb moves / steers, drag on the right to look, big buttons for fire, jump, enter and run (resize them in Settings). Install the game (⬇ on the title screen) to play offline like an app.'],
   ['👤 Profile & character creator', 'Your profile has career stats, achievements, a daily streak and a Look tab: pick body, skin, hair and clothes. Share a stats card with friends.'],
   ['💃 B: street dance', 'Dance anywhere: people stop to watch, some dance along and toss tips. Dance next to a wedding baraat and they pull you in.'],
   ['🐕 Adopt a street dog', 'Press F next to a stray. Sheru (or Buddy) follows you around, keeps up when you run and bites anyone who picks a fight with you.'],
