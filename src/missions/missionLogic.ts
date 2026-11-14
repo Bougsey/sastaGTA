@@ -21,7 +21,7 @@ export type Objective =
   | { kind: 'survive'; stars: number; seconds: number; label: string };
 
 /** Story arcs: jobs unlock one after another inside an arc; the finale needs every arc. */
-export type ArcId = 'street' | 'harbor' | 'loud' | 'finale';
+export type ArcId = 'street' | 'harbor' | 'loud' | 'finale' | 'odd';
 export interface Arc {
   id: ArcId;
   name: string;
@@ -34,6 +34,7 @@ export const ARCS: Arc[] = [
   { id: 'street', name: 'Street Cred', blurb: 'Make a name for yourself behind the wheel.', bonusMoney: 1000, bonusXp: 300 },
   { id: 'harbor', name: 'Harbor Business', blurb: 'Packages, boats and nosy coast guards.', bonusMoney: 1200, bonusXp: 300 },
   { id: 'loud', name: 'Loud Money', blurb: 'Some clients pay for chaos.', bonusMoney: 1500, bonusXp: 350 },
+  { id: 'odd', name: 'Odd Jobs', blurb: 'Word gets around. People with problems find you.', bonusMoney: 800, bonusXp: 250 },
   { id: 'finale', name: 'The Big Score', blurb: 'Everyone you worked for wants in on one last job.', bonusMoney: 0, bonusXp: 0 },
 ];
 
@@ -362,6 +363,30 @@ export function buildMissions(L: LayoutLike, places?: MissionPlaces, names: Dist
         objectives: [
           { kind: 'getWanted', stars: 4, label: 'Reach a 4★ wanted level' },
           { kind: 'survive', stars: 4, seconds: 45, label: 'Survive at 4★' },
+          { kind: 'loseWanted', label: 'Lose the cops' },
+        ],
+      },
+    );
+    // ---- extra jobs (not needed for the finale) ----
+    const bank = near(half * 0.15, half * 0.2);
+    const hide = near(-half * 0.55, half * 0.55);
+    out.push(
+      {
+        id: 'wheelman', title: 'Wheelman', brief: 'A crew is hitting a bank downtown. They need someone who can drive.',
+        giver: corner(bank, -1, 1), reward: 1300, timeLimit: 0, arc: 'odd', requires: ['badge'],
+        objectives: [
+          { kind: 'enterVehicle', label: 'Get a fast car' },
+          { kind: 'goTo', x: bank.x, z: bank.z, radius: rw * 0.75, needVehicle: true, label: 'Pick up the crew outside the bank' },
+          { kind: 'getWanted', stars: 2, label: 'The alarm trips (2★)' },
+          { kind: 'loseWanted', label: 'Lose the cops' },
+          { kind: 'goTo', x: hide.x, z: hide.z, radius: rw * 0.75, needVehicle: true, label: 'Drop the crew at the hideout' },
+        ],
+      },
+      {
+        id: 'wrecking', title: 'Wrecking Crew', brief: 'A scrapyard owner pays by the wreck. Five, quickly.',
+        giver: corner(indNode, -1, 1), reward: 1100, timeLimit: 150, arc: 'odd', requires: ['laststand'],
+        objectives: [
+          { kind: 'destroyVehicle', count: 5, label: 'Wreck cars' },
           { kind: 'loseWanted', label: 'Lose the cops' },
         ],
       },
