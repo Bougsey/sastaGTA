@@ -31,8 +31,18 @@ Other commands: `npm run build` (production build to `dist/`), `npm run preview`
 | Parachute while falling | Space | |
 | Horn | H | |
 | Radio station (in a car) | R | |
+| Street dance (crowds tip) | B | |
+| Pet / adopt a stray dog, bribe a cop (1-2★), bat at a street cricket match | F | |
+| Vigilante (in a police car), side jobs | J | |
+| Hail a cab / auto; haggle with an auto driver | G; H | |
 | Pause | Esc / P | Start |
 | Debug overlay | F3 or `` ` `` (dev builds, or `?debug=1`) | Select |
+
+## Phones, offline, profile
+- **Phones / tablets**: touch controls appear automatically (floating stick on the left, drag on the right to look, action buttons; button size in Settings). Tap to play goes fullscreen and asks for landscape.
+- **Install / offline**: Chrome and Edge show an **⬇ Install game** button on the title screen. The installed app opens in its own window and downloads everything so it plays with no connection (`public/sw-template.js`, generated into `dist/sw.js` by `vite.config.ts`).
+- **Profile** (👤 on the title screen, Profile tab in the pause menu): career stats, achievements, daily streak, a character creator (Look tab), save backup / restore, and a shareable stats card. Accounts and cloud saves switch on when the Firebase env vars are set (`docs/ONLINE_SETUP.md`).
+- **Graphics**: the ⚙ Graphics button on the title screen detects the device and offers presets plus advanced options (resolution, shadows, bloom, crowds, view distance, FPS limit).
 
 ## What's in the vertical slice
 - **City**: an 11×11 block grid (≈870 m, try other sizes with `?size=N`; load another city with `?world=mumbai|bengaluru`) with four parks and a downtown skyline that rises toward the centre, in four districts: *Midtown* (towers, neon), *Maple Heights* (houses, park), *Ironworks* (warehouses) and *Harborside* (shops, seawall, water). Buildings, props, streetlights and traffic lights are all `InstancedMesh`, split into grid chunks (`world/chunks.ts`) so off-screen and far-away pieces aren't drawn. Building windows come from a shader, so there are no textures to download.
