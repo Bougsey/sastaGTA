@@ -39,7 +39,7 @@ export function drawCard(d: CardData): HTMLCanvasElement {
   g.fillStyle = '#9aa4b5'; g.font = '500 30px system-ui, sans-serif';
   g.fillText(`${playStyle(d.progress.stats)} · now in ${d.city}`, 300, 368);
   // stat tiles: two from each career section
-  const rows = careerSections(d.progress).flatMap((s) => s.rows.slice(0, 2));
+  const rows = careerSections(d.progress).slice(0, 4).flatMap((s) => s.rows.slice(0, 2));
   rows.push({ label: 'Achievements', value: d.achievements }, { label: 'Day streak', value: `🔥 ${d.streak}` });
   rows.slice(0, 10).forEach((r, i) => {
     const x = 80 + (i % 2) * 470, y = 440 + Math.floor(i / 2) * 112;
