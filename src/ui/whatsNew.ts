@@ -6,6 +6,7 @@ export const NEWS_ID = 36;
 const SEEN_KEY = 'sasta.news.seen';
 
 const NOTES: [string, string][] = [
+  ['📞 Your phone (N)', 'Press N, then 1-3 to call: the mechanic fixes the car you are sitting in, the lawyer talks one wanted star away (up to 3), the doctor patches you up. Each costs money and needs a breather between calls. On a touch screen, tap 📱.'],
   ['📯 Horns that work', 'Honk (H) and people in the road step aside, strays scatter, and a cow lying in the road gets up and ambles off. On foot next to an auto, H haggles the fare down (or he refuses to go).'],
   ['📱 Play on your phone', 'Touch controls: left thumb moves / steers, drag on the right to look, big buttons for fire, jump, enter and run (resize them in Settings). Install the game (⬇ on the title screen) to play offline like an app.'],
   ['👤 Profile & character creator', 'Your profile has career stats, achievements, a daily streak and a Look tab: pick body, skin, hair and clothes. Share a stats card with friends.'],

@@ -239,7 +239,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done (verified: typecheck + tes
 ## Ideas players would like (backlog, roughly by fun-per-effort)
 - [x] Coin shop: spend coins on car paint, neon underglow, character outfits (cosmetic only, Roblox-style). Hats/accessories still to do.
 - [x] Garage at the safehouse: save a car you stole and respawn it later (done; closed 2026-11-14)
-- [ ] Phone menu (Tab): jobs list, map with waypoint, stats (best drift, best air, cops escaped)
+- [x] Phone (N): mechanic / lawyer / doctor contacts (`ui/Phone.ts`, `phoneLogic.ts`, tested). Jobs/stats apps still to do.
 - [x] Waypoint on the minimap (click the big map) with a GPS line along roads (done; closed 2026-11-14)
 - [x] Daily challenges: "collect 30 coins", "2 s of air", "lose a 3★ chase" for bonus coins (done; closed 2026-11-14)
 - [x] Motorbike + boats in the harbor (BMX/wheelies still to do)
@@ -395,3 +395,6 @@ Remaining gameplay (owner asked repeatedly): eat/drink + hunger/energy + clinics
 - [x] Touch button size, TALK/HORN touch buttons, horn reactions (people step aside, strays scatter, cows get up), auto haggling (H), full-map blips for live events, vigilante news, news read out on the car radio (TTS)
 - [x] Waterlogging (monsoon puddles): deployed 06:35 and verified live (spray, 16.7 → 12.3 m/s through a puddle)
 - [x] (deployed 06:35) achievements Bargain Hunter / Monsoon Rider / Street Performer; daily challenges tips / carjacks / thieves; profile Street life stats; name your dog; Vigilante fixes (jacking the suspect, 12 s out-of-car grace); thief run-down no crime; Odd Jobs arc (Wheelman, Wrecking Crew); README; vercel.json no develop previews
+
+## Batch 35 (Nov 14)
+- [x] In-game phone (N, 📱 on touch): call mechanic (repair stopped car, no cops), lawyer (−1 star, ≤3★), doctor (full health, ≤1★); fees + cooldowns; 1-3 keys pick while open. What's new entry added.
