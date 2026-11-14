@@ -11,6 +11,7 @@ import { GullyCricket } from './world/GullyCricket';
 import { NewsFlash } from './news/NewsFlash';
 import { Vigilante } from './missions/Vigilante';
 import { CarMeet } from './world/CarMeet';
+import { Waterlogging } from './world/Waterlogging';
 import { renderDashboard } from './ui/ProfileDashboard';
 import type { GameContext } from './core/GameContext';
 import { EventBus } from './core/EventBus';
@@ -255,6 +256,7 @@ export class Game {
     ctx.news = new NewsFlash(ctx, container);
     ctx.vigilante = new Vigilante(ctx);
     ctx.carMeet = ctx.theme.country === 'india' ? null : new CarMeet(ctx);
+    ctx.waterlog = ctx.theme.country === 'india' ? new Waterlogging(ctx) : null;
     ctx.food = new Food(ctx);
     ctx.worship = new Worship(ctx);
     ctx.nightlife = new Nightlife(ctx);
@@ -767,6 +769,7 @@ export class Game {
     ctx.thief.update(dt);
     ctx.news.update(dt);
     ctx.carMeet?.update(dt);
+    ctx.waterlog?.update(dt);
     ctx.player.update(dt);
     ctx.combat.update(dt);
     ctx.traffic.update(dt);
@@ -869,6 +872,7 @@ export class Game {
     ctx.thief.render();
     ctx.fireworks.render(rdt);
     ctx.cricket.render();
+    ctx.waterlog?.render();
     ctx.respray.render(rdt);
     ctx.police.render();
     ctx.shop.render(rdt);
@@ -931,6 +935,7 @@ export class Game {
     c.news.dispose();
     c.vigilante.dispose();
     c.carMeet?.dispose();
+    c.waterlog?.dispose();
     c.harbor.dispose();
     c.stuntPark.dispose();
     c.travel.dispose();

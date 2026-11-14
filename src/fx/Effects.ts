@@ -296,6 +296,17 @@ export class Effects {
     if (r() < 0.35) this.puff.emit(p.x + (r() - 0.5) * 2, p.y - 0.35, p.z + (r() - 0.5) * 2, (r() - 0.5) * 1.5, 0.3, (r() - 0.5) * 1.5, 0.9, 0.95, 1, 0.35, 0.9, 1.2, 0, 1.5, 0.18);
   }
 
+  /** A car ploughing through a road puddle: sheets of spray thrown out to both sides. */
+  roadSplash(p: THREE.Vector3, vx: number, vz: number, strength = 1): void {
+    const sp = Math.hypot(vx, vz) || 1;
+    const sx = -vz / sp, sz = vx / sp; // sideways
+    for (let k = 0; k < 14; k++) {
+      const side = k % 2 ? 1 : -1;
+      const out = (2 + r() * 3) * strength;
+      this.puff.emit(p.x + sx * side * 0.9, p.y + 0.1, p.z + sz * side * 0.9, sx * side * out + vx * 0.25, (2.5 + r() * 3) * strength, sz * side * out + vz * 0.25, 0.9, 0.95, 1.05, 0.1 + r() * 0.1, 0.7 + r() * 0.4, 0.3, 9.8, 0.2, 0.8);
+    }
+  }
+
   /** Something big hitting the water: a crown of spray and a white foam ring. */
   splash(p: THREE.Vector3, strength = 1): void {
     const n = Math.round(18 + 30 * strength);
