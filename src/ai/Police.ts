@@ -8,6 +8,7 @@ import { obstacleAhead, speedTo, steerTo } from './aiDriving';
 import { noteSighting, ON_FOOT, policeBudget, recognizes, searchRadius, swapBonus, updateWanted } from './wanted';
 import { heliAutopilot } from '../vehicles/heliLogic';
 import { onSpikeStrip, pickRoadblock, spikeStripFor } from './roadblock';
+import { copCanSee } from './searchLogic';
 import { boatAutopilot, distToLand, inSea } from '../world/harborLogic';
 import { blockStillUseful, interceptNode } from './intercept';
 
@@ -226,7 +227,8 @@ export class Police {
         const len = _v.length();
         _v.divideScalar(len);
         const hit = ctx.physics.castRay(v.currPos.x, v.currPos.y + 0.8, v.currPos.z, _v.x, _v.y, _v.z, len, groups(G.ALL, G.STATIC), undefined, v.body);
-        ai.sees = !hidden && hit < 0 && len < 60;
+        // searching (lost you): only what's in the cone ahead of the car, or right up close
+        ai.sees = !hidden && hit < 0 && copCanSee(pl.x - v.currPos.x, pl.z - v.currPos.z, v.yaw, !recent);
       }
       if (ai.sees && stars > 0) {
         rawSeen = true;

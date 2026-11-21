@@ -1,5 +1,6 @@
 import { GUN_SHOP_NAME } from '../shop/gunShopLogic';
 import { hitIndicatorAngle } from '../core/feelLogic';
+import { CONE_HALF, CONE_RANGE } from '../ai/searchLogic';
 import { WORSHIP } from '../world/worshipLogic';
 import type { GameContext } from '../core/GameContext';
 import { districtAt, type DistrictId } from '../world/CityGen';
@@ -644,6 +645,20 @@ export class HUD {
         if (!cop.active || cop.role !== 'cop' || cop.state === 'dead') continue;
         g.fillStyle = '#4f8bff';
         g.fillRect(cop.x - p.x - 1.5 / zoom, cop.z - p.z - 1.5 / zoom, 3 / zoom, 3 / zoom);
+      }
+      // searching units' sight cones (keep out of them to slip away)
+      if (ctx.wanted.stars > 0 && !ctx.wanted.seen) {
+        g.fillStyle = 'rgba(255, 220, 120, 0.16)';
+        for (const pc of ctx.police.cars) {
+          const cx = pc.position.x - p.x, cz = pc.position.z - p.z;
+          if (cx * cx + cz * cz > 160 * 160) continue;
+          const a = Math.atan2(Math.cos(pc.yaw), Math.sin(pc.yaw));
+          g.beginPath();
+          g.moveTo(cx, cz);
+          g.arc(cx, cz, CONE_RANGE, a - CONE_HALF, a + CONE_HALF);
+          g.closePath();
+          g.fill();
+        }
       }
       // police search area: where they last saw you (leave it to shake them twice as fast)
       if (ctx.wanted.stars > 0 && !ctx.wanted.seen) {

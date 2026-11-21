@@ -2,10 +2,11 @@
  * "What's new" (lazy chunk): shown once on the title screen after an update with new things to
  * try, and any time from the ✨ button. `NEWS_ID` goes up with each batch of notes.
  */
-export const NEWS_ID = 41;
+export const NEWS_ID = 42;
 const SEEN_KEY = 'sasta.news.seen';
 
 const NOTES: [string, string][] = [
+  ['👮 Slip the search', 'Once the cops lose sight of you they search with their eyes forward: their sight cones show on the minimap in yellow. Stay out of the cones (and out of the red search circle) and the stars fade. Right up close they still notice you.'],
   ['🚶 Smoother on foot', 'Your character now speeds up and slows down with a little weight instead of snapping, keeps momentum through a jump, and C (or Caps Lock) toggles a proper walk. Kerbs and steps no longer stop you dead, and the rare freeze in the middle of the street is gone. Aiming while moving keeps the gun up: you strafe and backpedal, and your body follows the aim up and down.'],
   ['🧍 Real people up close', 'On Low and Medium graphics the people nearest you now use the full 3D models (dressed in their own clothes) instead of the blocky stand-ins; the crowd further off stays light so the game keeps running smoothly.'],
   ['🏙️ Street-level shops', 'Downtown towers now have glass shopfronts at street level that glow after dark, with stone ledges and cornices.'],
