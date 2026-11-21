@@ -648,7 +648,9 @@ export class HUD {
       }
       // searching units' sight cones (keep out of them to slip away)
       if (ctx.wanted.stars > 0 && !ctx.wanted.seen) {
-        g.fillStyle = 'rgba(255, 220, 120, 0.16)';
+        g.fillStyle = 'rgba(255, 210, 90, 0.3)';
+        g.strokeStyle = 'rgba(255, 210, 90, 0.75)';
+        g.lineWidth = 1.2 / zoom;
         for (const pc of ctx.police.cars) {
           const cx = pc.position.x - p.x, cz = pc.position.z - p.z;
           if (cx * cx + cz * cz > 160 * 160) continue;
@@ -658,6 +660,7 @@ export class HUD {
           g.arc(cx, cz, CONE_RANGE, a - CONE_HALF, a + CONE_HALF);
           g.closePath();
           g.fill();
+          g.stroke();
         }
       }
       // police search area: where they last saw you (leave it to shake them twice as fast)
