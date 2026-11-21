@@ -5,6 +5,7 @@ import { G, groups } from '../core/Physics';
 import type { VehicleConfig } from './configs';
 import { buildVehicleMesh, dentBody, disposeVehicleMesh, resetBody, type VehicleMeshParts } from './VehicleMesh';
 import { crashHitStop } from '../core/feelLogic';
+import { BEACHED_TIME, isBeached } from './recoverLogic';
 import { BURN_TIME, enginePowerFactor, escYawRate, impactDamage, PLAYER_CAR_DAMAGE_SCALE, SMOKE_THRESHOLD, VEHICLE_MAX_HEALTH, damageTaken, type DamageKind } from './damage';
 import { createParts, hitParts, partHealth, partsLost, PARTS, PART_IDS, type PartId, type PartsState } from './parts';
 import { groundEffect, heliApproach } from './heliLogic';
@@ -142,6 +143,7 @@ export class Vehicle {
   /** velocity before this step's physics (the speed going into a crash) */
   readonly prevVel = new THREE.Vector3();
   private upsideDownTime = 0;
+  private beachedTime = 0;
   private fxTimer = 0;
   /** wheels touching the ground last step (0..4) */
   wheelsInContact = 0;
@@ -860,6 +862,24 @@ export class Vehicle {
         this.upsideDownTime = 0;
       }
     } else this.upsideDownTime = 0;
+
+    // Beached on a kerb / median / prop with the wheels hanging: after a moment of trying,
+    // hop it off in the direction the player is pushing
+    if (this.driver === 'player' && !this.cfg.heli && !this.cfg.plane && !this.cfg.boat && !this.exploded) {
+      const c = this.controls;
+      const lvb = this.body.linvel();
+      if (isBeached(this.wheelsInContact, this.speed, _up.y, lvb.y, c.throttle > 0.2 || c.brake > 0.2)) {
+        this.beachedTime += dt;
+        if (this.beachedTime > BEACHED_TIME) {
+          this.beachedTime = 0;
+          const dir = c.throttle > 0.2 ? 1 : -1;
+          this.forward(_v);
+          this.body.setTranslation({ x: this.currPos.x, y: this.currPos.y + 0.35, z: this.currPos.z }, true);
+          this.body.setLinvel({ x: _v.x * 3 * dir, y: 2.2, z: _v.z * 3 * dir }, true);
+          this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        }
+      } else this.beachedTime = 0;
+    }
 
     // Door animation
     this.doorOpen += Math.sign(this.doorTarget - this.doorOpen) * Math.min(Math.abs(this.doorTarget - this.doorOpen), dt * 4);
