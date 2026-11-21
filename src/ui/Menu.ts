@@ -36,6 +36,7 @@ const CONTROLS: [string, string][] = [
   ['Move / Drive', 'W A S D  ·  Left stick'],
   ['Look', 'Mouse  ·  Right stick'],
   ['Sprint / Nitro (in a car)', 'Shift  ·  A'],
+  ['Walk / jog toggle (on foot)', 'C  ·  Caps Lock'],
   ['Jump / Handbrake (tap + steer to drift)', 'Space  ·  B / X'],
   ['Camera view (incl. first person)', 'V  ·  R3'],
   ['Enter / exit vehicle, doors, start a job', 'F or E  ·  Y'],

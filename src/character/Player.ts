@@ -22,6 +22,7 @@ import { createGait, gaitStep } from './gaitLogic';
 import { bailDamage, BAIL_CARRY, BAIL_MIN_SPEED, ROPE_LIP_SEARCH, ROPE_RANGE, ropeDuration } from './gearLogic';
 import { canOpenChute, CHUTE_GLIDE, chuteVelY, dropHeight, fallDamage, FALL_STAGGER_HEIGHT } from './fallLogic';
 import { canClimb, climbDuration, climbPath, CLIMB_MAX, CLIMB_REACH } from './climbLogic';
+import { approachVelocity, stepUpHeight, WALK_SPEED } from './locomotionLogic';
 import { BREATH_MAX, breathStep, chuteClearance, DIVE_DEPTH, drownDamage } from './swimLogic';
 
 const HALF_H = 0.5;
@@ -60,6 +61,7 @@ const _shell = new THREE.Vector3();
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _move = new THREE.Vector3();
+const _mv = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 
 export type Interaction =
@@ -97,6 +99,12 @@ export class Player {
   velY = 0;
   grounded = true;
   moveSpeed = 0;
+  /** horizontal ground velocity with momentum (m/s) */
+  private hv = { x: 0, z: 0 };
+  /** the speed the player is asking for this step (m/s) */
+  private intent = 0;
+  /** C / Caps Lock: walk instead of the default jog */
+  walkMode = false;
   interaction: Interaction = null;
   /** in the sea (on foot): slow, can't shoot or jump; Space climbs out next to dry land */
   swimming = false;
@@ -317,13 +325,25 @@ export class Player {
     const sprint = input.isHeld('sprint') && !this.aiming;
     this.sprinting = sprint;
     this.stagger = Math.max(0, this.stagger - dt);
-    const speed = (wet ? (sprint ? SWIM_FAST : SWIM) : this.aiming ? AIM_WALK : sprint ? RUN * (this.refreshed > 0 ? REFRESH_SPEED : 1) : WALK) * (this.stagger > 0 ? 0.45 : 1);
-    // camera-relative movement
+    // C / Caps Lock: walk instead of jog (Shift still sprints)
+    if (input.consume('walk')) {
+      this.walkMode = !this.walkMode;
+      ctx.hud.toast(this.walkMode ? 'Walking (C to jog)' : 'Jogging (C to walk)', 'info');
+    }
+    const jog = this.walkMode ? WALK_SPEED : WALK;
+    const speed = (wet ? (sprint ? SWIM_FAST : SWIM) : this.aiming ? AIM_WALK : sprint ? RUN * (this.refreshed > 0 ? REFRESH_SPEED : 1) : jog) * (this.stagger > 0 ? 0.45 : 1);
+    // camera-relative movement: the stick / keys set a target velocity...
     const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
     const rx = -fz, rz = fx;
     _move.set(fx * my + rx * mx, 0, fz * my + rz * mx);
     const len = Math.min(1, _move.length());
     if (len > 0.01) _move.normalize().multiplyScalar(speed * len);
+    else _move.set(0, 0, 0);
+    // ...which the body reaches with a little momentum (see locomotionLogic)
+    const wantYaw = len > 0.01 ? Math.atan2(_move.x, _move.z) : null;
+    this.intent = len > 0.01 ? speed * len : 0;
+    approachVelocity(this.hv, _move.x, _move.z, this.grounded || wet, dt);
+    _move.set(this.hv.x, 0, this.hv.z);
     this.moveSpeed = _move.length();
     this.updateEmote(dt, wet);
     // H on foot is only for haggling (world/Rides runs first); drop any leftover press
@@ -332,7 +352,7 @@ export class Player {
     // facing
     let targetYaw = this.yaw;
     if (this.aiming || this.firing || ctx.cameraRig.firstPerson) targetYaw = camYaw;
-    else if (this.moveSpeed > 0.1) targetYaw = Math.atan2(_move.x, _move.z);
+    else if (wantYaw !== null) targetYaw = wantYaw;
     let d = targetYaw - this.yaw;
     d = Math.atan2(Math.sin(d), Math.cos(d));
     this.yaw += d * Math.min(1, dt * (this.aiming || ctx.cameraRig.firstPerson ? 20 : 16));
@@ -376,6 +396,8 @@ export class Player {
       this.yaw -= mx * 1.3 * dt;
       const glide = CHUTE_GLIDE * (1 + 0.35 * Math.max(0, my) - 0.5 * Math.max(0, -my));
       _move.set(Math.sin(this.yaw) * glide, 0, Math.cos(this.yaw) * glide);
+      this.hv.x = _move.x;
+      this.hv.z = _move.z;
       this.tumbleRate = 0;
       this.tumble = 0;
     } else {
@@ -423,9 +445,30 @@ export class Player {
     }
     this.downed = Math.max(0, this.downed - dt);
 
+    // sunk into the ground (a centimetre is enough): Rapier's controller won't move a capsule
+    // that starts out penetrating, which froze you mid-street. Lift it back onto the surface.
+    if (this.grounded && !wet) this.deground();
     _v.set(_move.x * dt, this.velY * dt, _move.z * dt);
     this.controller.computeColliderMovement(this.collider, _v, undefined, groups(G.PLAYER, G.STATIC | G.VEHICLE));
-    const mv = this.controller.computedMovement();
+    let mv: { x: number; y: number; z: number } = this.controller.computedMovement();
+    // kerbs and steps: Rapier's autostep often snags a capsule on a box edge, leaving you
+    // stuck against an 18 cm kerb. If the move was blocked and there's a low ledge just ahead
+    // with room above it, step straight up onto it.
+    if (this.grounded && !wet && this.intent > 0.5) {
+      const hl = Math.hypot(_v.x, _v.z);
+      const dx = _v.x / hl, dz = _v.z / hl;
+      const ml = Math.hypot(mv.x, mv.z);
+      // lost forward progress (head-on, or sliding along the kerb at an angle)
+      if (hl > 1e-4 && (mv.x * dx + mv.z * dz) < hl * 0.85) {
+        // a slide runs along the face, so the face normal is across it: how square-on are we?
+        const cosA = ml < hl * 0.1 ? 1 : Math.abs(dx * mv.z - dz * mv.x) / ml;
+        const up = this.stepUp(dx, dz, (RADIUS + 0.14) / Math.max(0.35, cosA));
+        if (up > 0) {
+          _mv.set(dx * Math.max(hl, 0.06), up + 0.03, dz * Math.max(hl, 0.06));
+          mv = _mv;
+        }
+      }
+    }
     const wasGrounded = this.grounded, vyBefore = this.velY;
     // moving up (a jump, a crash launch) never counts as standing on something: touching the
     // bike you were just thrown from would otherwise cancel the launch
@@ -445,7 +488,10 @@ export class Player {
     const drown = drownDamage(this.breath, this.underwater, dt);
     if (drown > 0) this.damage(drown, true);
     // running into something low (bench, bin, barrier, stall) vaults it instead of getting stuck
-    const want = Math.hypot(_v.x, _v.z), got = Math.hypot(mv.x, mv.z);
+    // (measured against what the player is asking for, not the momentum, which a wall has
+    // already eaten)
+    const intentStep = this.intent * dt;
+    const want = Math.max(intentStep, Math.hypot(_v.x, _v.z)), got = Math.hypot(mv.x, mv.z);
     this.blockedFor = this.grounded && !wet && want > 0.02 && got < want * 0.3 ? this.blockedFor + dt : 0;
     if (this.blockedFor > 0.25) {
       this.blockedFor = 0;
@@ -466,7 +512,7 @@ export class Player {
       if (this.unjam()) this.stuckFor = 0;
     }
     // wedged: pushing but not moving for over a second → step back out the way you came
-    const tryMove = Math.hypot(_v.x, _v.z), didMove = Math.hypot(mv.x, mv.z);
+    const tryMove = Math.max(intentStep, Math.hypot(_v.x, _v.z)), didMove = Math.hypot(mv.x, mv.z);
     this.stuckFor = tryMove > 0.02 && didMove < 0.002 && !wet ? this.stuckFor + dt : 0;
     if (this.stuckFor > 0.6) {
       this.stuckFor = 0;
@@ -1078,6 +1124,42 @@ export class Player {
     }
   }
 
+  /**
+   * Is there a step (kerb, stair, low plinth) right ahead in direction (dx, dz)? Returns the
+   * lift in metres, or 0. Static world only; needs a face at foot level and headroom on top.
+   */
+  private stepUp(dx: number, dz: number, maxFace: number): number {
+    const ph = this.ctx.physics;
+    const p = this.currPos;
+    const F = groups(G.ALL, G.STATIC);
+    // something at ankle height in front (the step's face), close enough to be touching?
+    const face = ph.castRay(p.x, p.y + 0.06, p.z, dx, 0, dz, maxFace, F);
+    if (face < 0) return 0;
+    // the top of it, just past the face
+    const reach = face + 0.12;
+    const ax = p.x + dx * reach, az = p.z + dz * reach;
+    const top = 0.6;
+    const h = stepUpHeight(ph.castRay(ax, p.y + top, az, 0, -1, 0, top + 0.05, F), top);
+    if (h <= 0) return 0;
+    // headroom: nothing at chest / head height over the step
+    if (ph.castRay(p.x, p.y + h + 0.9, p.z, dx, 0, dz, RADIUS + 0.35, F) >= 0) return 0;
+    return h;
+  }
+
+  /** If the feet are below the surface under them (by 3 mm .. 30 cm), lift the body onto it. */
+  private deground(): void {
+    const ph = this.ctx.physics;
+    const p = this.currPos;
+    const hit = ph.castRay(p.x, p.y + 0.3, p.z, 0, -1, 0, 0.45, groups(G.ALL, G.STATIC));
+    if (hit < 0) return;
+    const sink = 0.3 - hit; // surface height above the feet
+    if (sink <= 0.003 || sink >= 0.3) return;
+    const t = this.body.translation();
+    this.body.setTranslation({ x: t.x, y: t.y + sink + 0.01, z: t.z }, true);
+    p.y += sink + 0.01;
+    ph.world.propagateModifiedBodyPositionsToColliders();
+  }
+
   /** Teleport feet to (x, y, z). Fixed-step only. */
   teleport(x: number, z: number, y = 0): void {
     this.collider.setEnabled(true);
@@ -1086,6 +1168,7 @@ export class Player {
     this.prevPos.copy(this.currPos);
     this.velY = 0;
     this.push.set(0, 0, 0);
+    this.hv.x = this.hv.z = 0;
   }
 
   // ------------------------------------------------------------------ health

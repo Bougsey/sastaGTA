@@ -426,3 +426,11 @@ Still open from the wishlist:
 - [x] Settings → "Camera feel" turns all of it off
 - [x] Street reverb: procedural impulse (facade slap-backs + tail) on a shared send; 6 probe rays around the camera set the level (open ≈ 0.06 → alley/room ≈ 0.6); shots, blasts, horns
 - [x] Bullet whiz: enemy misses passing within 3 m crack past (closest-approach point, louder the closer) + a tiny flinch
+
+## Batch 38 (Nov 21): on-foot feel + stuck fixes (owner: "walking running a lot of people complain, getting stuck")
+- [x] Momentum: target velocity eased (18 m/s² up, 26 m/s² down/reverse, 4 m/s² air) instead of snapping; facing still follows input instantly
+- [x] Walk toggle (C / Caps Lock, 2 m/s) so the walk clip actually plays on keyboard
+- [x] Kerb step-up: Rapier autostep snagged the capsule on 18 cm kerbs (live build: 1 of 5 approach angles climbed). Manual probe (face ray at ankle height, down-ray for the top, headroom check) lifts you on; works when sliding along at an angle too
+- [x] Ground de-penetration: capsule sunk ~1 cm into the road froze the controller entirely mid-street; lift back onto the surface each grounded step
+- [x] Scan (22 street spots × 8 directions, 1 s run): 174/176 move freely (was 116/176)
+- [x] Downtown towers: glass shopfront band (canvas texture, emissive at night), fascia ledge, cornice; brighter daytime hemisphere fill

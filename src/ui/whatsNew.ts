@@ -2,10 +2,12 @@
  * "What's new" (lazy chunk): shown once on the title screen after an update with new things to
  * try, and any time from the ✨ button. `NEWS_ID` goes up with each batch of notes.
  */
-export const NEWS_ID = 40;
+export const NEWS_ID = 41;
 const SEEN_KEY = 'sasta.news.seen';
 
 const NOTES: [string, string][] = [
+  ['🚶 Smoother on foot', 'Your character now speeds up and slows down with a little weight instead of snapping, keeps momentum through a jump, and C (or Caps Lock) toggles a proper walk. Kerbs and steps no longer stop you dead, and the rare freeze in the middle of the street is gone.'],
+  ['🏙️ Street-level shops', 'Downtown towers now have glass shopfronts at street level that glow after dark, with stone ledges and cornices.'],
   ['💥 Hits that land', 'Headshots, kills, big crashes and blasts you set off get a split-second freeze-frame, kills flash a red X, and red arcs show which way the shots are coming from. Turn the camera effects off under Settings, Camera feel.'],
   ['🔊 Gunfire that echoes', 'Shots, blasts and horns now ring off the buildings: a sharp slap-back in narrow streets and alleys, almost nothing out in the open. Rounds that just miss you crack past your head.'],
   ['🏎️ Drift cam & near misses', 'In a slide the camera swings toward where you are really going, and leans into hard corners. Scrape past moving traffic at speed without touching it for NEAR MISS cash; chain them for a combo.'],
