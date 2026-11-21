@@ -199,6 +199,8 @@ export class SkinnedCharacter implements CharacterVisual {
   private arms: Arm[] = [];
   private armSave = Array.from({ length: 6 }, () => new THREE.Quaternion());
   private ikW = 0;
+  /** 0 = low ready (carried), 1 = shouldered and aimed */
+  private aimMix = 0;
   private ikOn = false;
   private materials: THREE.Material[] = [];
   private pose: CharPose = 'none';
@@ -433,7 +435,8 @@ export class SkinnedCharacter implements CharacterVisual {
     }
     this.mixer.update(dt);
     this.bendSpine(aiming && lying <= 0 ? aimPitch : 0, yaw, dt);
-    this.holdLongGun(aiming && lying <= 0 && this.pose === 'none' && !swinging && this.gunVisible && !this.melee?.kind, yaw, dt);
+    const armsFree = lying <= 0 && this.pose === 'none' && !swinging && this.gunVisible && !this.melee?.kind;
+    this.holdLongGun(armsFree, armsFree && aiming, yaw, dt);
     for (const k of WEAPON_ORDER) this.guns[k].visible = this.gunVisible && !this.melee?.kind && k === this.gunKind;
   }
 
@@ -479,10 +482,11 @@ export class SkinnedCharacter implements CharacterVisual {
    * barrel along the aim, right hand on the grip and left hand on the foregrip (two-bone IK on
    * each arm). The clip's arm pose is put back before the next mixer update.
    */
-  private holdLongGun(want: boolean, yaw: number, dt: number): void {
+  private holdLongGun(want: boolean, aimed: boolean, yaw: number, dt: number): void {
     const hold = GUN_HOLD[this.gunKind];
     const on = want && !!hold && this.arms.length === 2;
     this.ikW += ((on ? 1 : 0) - this.ikW) * Math.min(1, dt * 12);
+    this.aimMix += ((aimed || hold?.onShoulder ? 1 : 0) - this.aimMix) * Math.min(1, dt * 14);
     if (!hold || this.ikW < 0.01 || this.arms.length !== 2) return;
     for (let i = 0; i < 2; i++) {
       const a = this.arms[i];
@@ -495,14 +499,22 @@ export class SkinnedCharacter implements CharacterVisual {
     const [R, L] = this.arms;
     const gun = this.guns[this.gunKind];
     this.root.updateMatrixWorld(true);
+    const k = this.aimMix;
+    // aimed: along the aim; carried: muzzle down and across the body to the left
     const cp = Math.cos(this.pitchNow);
     _f.set(Math.sin(yaw) * cp, Math.sin(this.pitchNow), Math.cos(yaw) * cp);
+    _d1.set(Math.sin(yaw + 0.55) * 0.77, -0.64, Math.cos(yaw + 0.55) * 0.77);
+    _f.lerpVectors(_d1, _f, k).normalize();
     _r.set(-Math.cos(yaw), 0, Math.sin(yaw));
     _qg.setFromRotationMatrix(_m4.lookAt(_f, ORIGIN, UP));
     // where the grip (gun origin) goes
     R.up.getWorldPosition(_g);
     if (hold.onShoulder) _g.addScaledVector(UP, 0.13).addScaledVector(_r, -0.02).addScaledVector(_f, 0.1);
-    else _g.addScaledVector(_r, -0.06).addScaledVector(UP, -0.03).addScaledVector(_f, 0.02 - hold.butt);
+    else {
+      _d2.set(Math.sin(yaw), 0, Math.cos(yaw));
+      _g.addScaledVector(_r, -0.06 - 0.06 * (1 - k)).addScaledVector(UP, -0.03 - 0.3 * (1 - k));
+      _g.addScaledVector(_f, (0.02 - hold.butt) * k).addScaledVector(_d2, 0.2 * (1 - k));
+    }
     // right hand: the orientation that lines the gun up, and the wrist spot that puts its grip there
     _qh.copy(_qg).multiply(_qw.copy(gun.quaternion).invert());
     R.hand.getWorldScale(_ws);
