@@ -503,7 +503,7 @@ export class SkinnedCharacter implements CharacterVisual {
     // aimed: along the aim; carried: muzzle down and across the body to the left
     const cp = Math.cos(this.pitchNow);
     _f.set(Math.sin(yaw) * cp, Math.sin(this.pitchNow), Math.cos(yaw) * cp);
-    _d1.set(Math.sin(yaw + 0.55) * 0.77, -0.64, Math.cos(yaw + 0.55) * 0.77);
+    _d1.set(Math.sin(yaw + 0.75) * 0.91, -0.41, Math.cos(yaw + 0.75) * 0.91);
     _f.lerpVectors(_d1, _f, k).normalize();
     _r.set(-Math.cos(yaw), 0, Math.sin(yaw));
     _qg.setFromRotationMatrix(_m4.lookAt(_f, ORIGIN, UP));
@@ -512,8 +512,8 @@ export class SkinnedCharacter implements CharacterVisual {
     if (hold.onShoulder) _g.addScaledVector(UP, 0.13).addScaledVector(_r, -0.02).addScaledVector(_f, 0.1);
     else {
       _d2.set(Math.sin(yaw), 0, Math.cos(yaw));
-      _g.addScaledVector(_r, -0.06 - 0.06 * (1 - k)).addScaledVector(UP, -0.03 - 0.3 * (1 - k));
-      _g.addScaledVector(_f, (0.02 - hold.butt) * k).addScaledVector(_d2, 0.2 * (1 - k));
+      _g.addScaledVector(_r, -0.06 - 0.02 * (1 - k)).addScaledVector(UP, -0.03 - 0.2 * (1 - k));
+      _g.addScaledVector(_f, (0.02 - hold.butt) * k).addScaledVector(_d2, 0.24 * (1 - k));
     }
     // right hand: the orientation that lines the gun up, and the wrist spot that puts its grip there
     _qh.copy(_qg).multiply(_qw.copy(gun.quaternion).invert());
