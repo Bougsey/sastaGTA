@@ -23,3 +23,21 @@ describe('character creator', () => {
     expect(hex(0x0a0b0c)).toBe('#0a0b0c');
   });
 });
+
+import { HAT_COUNT, LOOK_HAT_COLORS } from '../src/progress/lookLogic';
+describe('hats and shades', () => {
+  it('keeps valid accessories and drops junk', () => {
+    const ok = validateLook({ ...DEFAULT_LOOK, hat: 3, hatColor: LOOK_HAT_COLORS[2], shades: true });
+    expect(ok.hat).toBe(3);
+    expect(ok.hatColor).toBe(LOOK_HAT_COLORS[2]);
+    expect(ok.shades).toBe(true);
+    const bad = validateLook({ ...DEFAULT_LOOK, hat: HAT_COUNT, hatColor: 0x123456, shades: 'yes' });
+    expect(bad.hat).toBe(0);
+    expect(bad.hatColor).toBe(DEFAULT_LOOK.hatColor);
+    expect(bad.shades).toBe(false);
+  });
+  it('old saves without accessories get none', () => {
+    const { hat: _h, hatColor: _c, shades: _s, ...old } = DEFAULT_LOOK;
+    expect(validateLook(old).hat).toBe(0);
+  });
+});

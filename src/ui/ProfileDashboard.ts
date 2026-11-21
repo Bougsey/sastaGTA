@@ -6,7 +6,7 @@
  */
 import { xpToNext, type ProgressState } from '../progress/progressLogic';
 import { loadProfile, saveProfile } from '../progress/profileStore';
-import { hex, LOOK_HAIRS, LOOK_PANTS, LOOK_SHIRTS, LOOK_SHOES, LOOK_SKINS, randomLook, validateLook, type Look } from '../progress/lookLogic';
+import { HAT_NAMES, hex, LOOK_HAT_COLORS, LOOK_HAIRS, LOOK_PANTS, LOOK_SHIRTS, LOOK_SHOES, LOOK_SKINS, randomLook, validateLook, type Look } from '../progress/lookLogic';
 import {
   achievementViews, backupFileName, careerSections, fmtDuration, playStyle, rankTitle,
   unwrapBackup, validateProfile, wrapBackup,
@@ -204,7 +204,7 @@ export function renderDashboard(panel: HTMLElement, opts: DashboardOpts): void {
 
   const drawLook = (body: HTMLElement) => {
     const L = profile.look;
-    const sw = (key: keyof Look, list: number[]) => `<div class="pd-row"><span class="pd-lbl">${key === 'pants' ? 'trousers' : key}</span>${list.map((c) => `<button class="pd-sw${L[key] === c ? ' on' : ''}" data-k="${key}" data-c="${c}" style="background:${hex(c)}" aria-label="${key}"></button>`).join('')}</div>`;
+    const sw = (key: keyof Look, list: number[]) => `<div class="pd-row"><span class="pd-lbl">${key === 'pants' ? 'trousers' : key === 'hatColor' ? 'hat colour' : key}</span>${list.map((c) => `<button class="pd-sw${L[key] === c ? ' on' : ''}" data-k="${key}" data-c="${c}" style="background:${hex(c)}" aria-label="${key}"></button>`).join('')}</div>`;
         body.innerHTML = `
       <div class="pd-look">
         <div class="pd-fig" aria-hidden="true">
@@ -218,6 +218,8 @@ export function renderDashboard(panel: HTMLElement, opts: DashboardOpts): void {
           <i style="top:92px;left:48px;width:17px;height:60px;background:${hex(L.pants)};border-radius:4px"></i>
           <i style="top:150px;left:23px;width:22px;height:9px;background:${hex(L.shoes)};border-radius:4px"></i>
           <i style="top:150px;left:47px;width:22px;height:9px;background:${hex(L.shoes)};border-radius:4px"></i>
+          ${L.shades ? '<i style="top:16px;left:35px;width:22px;height:6px;background:#0b0b0e;border-radius:3px"></i>' : ''}
+          ${L.hat ? `<i style="top:${L.hat === 3 || L.hat === 4 ? -6 : -1}px;left:${L.hat === 4 ? 18 : L.hat === 3 ? 24 : 30}px;width:${L.hat === 4 ? 56 : L.hat === 3 ? 44 : 32}px;height:${L.hat === 3 || L.hat === 4 ? 14 : 12}px;background:${hex(L.hat === 4 ? 0xd8bd78 : L.hatColor)};border-radius:12px 12px 3px 3px;outline:1px solid rgba(255,255,255,.15)"></i>` : ''}
         </div>
         <div style="flex:1;min-width:220px">
           <div class="pd-row"><span class="pd-lbl">body</span><button class="pd-btn${L.body === 'man' ? ' on' : ''}" data-body="man">Man</button><button class="pd-btn${L.body === 'woman' ? ' on' : ''}" data-body="woman">Woman</button></div>
@@ -226,6 +228,9 @@ export function renderDashboard(panel: HTMLElement, opts: DashboardOpts): void {
           ${sw('shirt', LOOK_SHIRTS)}
           <div class="pd-row"><span class="pd-lbl">sleeves</span><button class="pd-btn${!L.longSleeves ? ' on' : ''}" data-sl="0">Short</button><button class="pd-btn${L.longSleeves ? ' on' : ''}" data-sl="1">Long</button></div>
           ${sw('pants', LOOK_PANTS)}${sw('shoes', LOOK_SHOES)}
+          <div class="pd-row"><span class="pd-lbl">hat</span>${HAT_NAMES.map((n, i) => `<button class="pd-btn${L.hat === i ? ' on' : ''}" data-hat="${i}">${n}</button>`).join('')}</div>
+          ${L.hat ? sw('hatColor', LOOK_HAT_COLORS) : ''}
+          <div class="pd-row"><span class="pd-lbl">shades</span><button class="pd-btn${!L.shades ? ' on' : ''}" data-sh="0">None</button><button class="pd-btn${L.shades ? ' on' : ''}" data-sh="1">Sunglasses</button></div>
           <div class="pd-row"><button class="pd-btn" data-rand="1">🎲 Random</button></div>
           <form class="pd-row" data-f="pet"><span class="pd-lbl">dog</span><input name="pet" value="${esc(profile.petName)}" placeholder="Sheru / Buddy" maxlength="24" style="flex:1;min-width:120px"><button class="pd-btn">Name</button></form>
         </div>
@@ -240,6 +245,8 @@ export function renderDashboard(panel: HTMLElement, opts: DashboardOpts): void {
     body.querySelectorAll<HTMLButtonElement>('[data-k]').forEach((b) => (b.onclick = () => set({ [b.dataset.k!]: Number(b.dataset.c) } as Partial<Look>)));
     body.querySelectorAll<HTMLButtonElement>('[data-body]').forEach((b) => (b.onclick = () => set({ body: b.dataset.body as Look['body'] })));
     body.querySelectorAll<HTMLButtonElement>('[data-hs]').forEach((b) => (b.onclick = () => set({ hairStyle: Number(b.dataset.hs) as Look['hairStyle'] })));
+    body.querySelectorAll<HTMLButtonElement>('[data-hat]').forEach((b) => (b.onclick = () => set({ hat: Number(b.dataset.hat) })));
+    body.querySelectorAll<HTMLButtonElement>('[data-sh]').forEach((b) => (b.onclick = () => set({ shades: b.dataset.sh === '1' })));
     body.querySelectorAll<HTMLButtonElement>('[data-sl]').forEach((b) => (b.onclick = () => set({ longSleeves: b.dataset.sl === '1' })));
     body.querySelector<HTMLButtonElement>('[data-rand]')!.onclick = () => set(randomLook(Math.random));
     const pf = body.querySelector<HTMLFormElement>('[data-f="pet"]')!;

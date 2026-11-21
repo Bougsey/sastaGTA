@@ -1,3 +1,4 @@
+import type { Look } from '../progress/lookLogic';
 import { WEAPONS, WEAPON_ORDER, type WeaponId } from '../combat/weapons/configs';
 import type { MeleeAnim, MeleeId } from '../combat/meleeLogic';
 import * as THREE from 'three';
@@ -519,6 +520,8 @@ export interface CharacterVisual {
   bankZ?: number;
   /** optional: movement direction relative to facing (rad), for strafing while aiming */
   moveRel?: number;
+  /** optional: put on the creator's hat / sunglasses (skinned models) */
+  setAccessories?(look: Look): void;
   /** optional: reload progress 0..1 (-1 = not reloading), for the support hand's mag change */
   reload?: number;
   /** `tumble` (rad): head-over-heels rotation while flying through the air (thrown off a bike) */

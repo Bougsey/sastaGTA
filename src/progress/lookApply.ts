@@ -20,4 +20,5 @@ export function recolorModel(m: CharacterVisual, look: Look): void {
   m.recolor?.('sleeve', look.longSleeves ? look.shirt : look.skin);
   m.recolor?.('pants', look.pants);
   m.recolor?.('shoes', look.shoes);
+  m.setAccessories?.(look);
 }

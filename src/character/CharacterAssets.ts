@@ -4,6 +4,7 @@ import { makeGun, type Appearance, type CharacterVisual, type CharPose } from '.
 import { WEAPONS, WEAPON_ORDER, type WeaponId } from '../combat/weapons/configs';
 import { strafeHips } from './locomotionLogic';
 import { GUN_HOLD, elbowPosition } from './armIkLogic';
+import { makeHeadwear, makeShades } from './accessories';
 import type { MeleeAnim } from '../combat/meleeLogic';
 import type { Look } from '../progress/lookLogic';
 
@@ -198,6 +199,8 @@ export class SkinnedCharacter implements CharacterVisual {
   /** [right, left] arm chains for holding long guns (two-bone IK) */
   private arms: Arm[] = [];
   private armSave = Array.from({ length: 6 }, () => new THREE.Quaternion());
+  private headAnchor: THREE.Object3D | null = null;
+  private accMats: THREE.Material[] = [];
   private ikW = 0;
   /** 0 = low ready (carried), 1 = shouldered and aimed */
   private aimMix = 0;
@@ -311,6 +314,20 @@ export class SkinnedCharacter implements CharacterVisual {
       if (up && low && hand) this.arms.push({ up, low, hand });
     }
     if (this.arms.length < 2) this.arms = [];
+    // head anchor for hats / shades: made in the rest pose, upright and facing +z, at the top of the head
+    const head = bone(/^head$|Head$/i);
+    if (head) {
+      this.model.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(this.model);
+      head.getWorldPosition(_v);
+      const anchor = new THREE.Object3D();
+      anchor.position.set(_v.x, box.max.y - 0.015, _v.z + 0.01);
+      this.root.add(anchor);
+      anchor.updateMatrixWorld(true);
+      head.attach(anchor);
+      this.headAnchor = anchor;
+    }
+    if (look) this.setAccessories(look);
     this.spineOff = this.spines.map(() => new THREE.Quaternion());
     this.baseScale = t.scale;
     if (app) this.retint(app);
@@ -468,6 +485,18 @@ export class SkinnedCharacter implements CharacterVisual {
     }
   }
 
+  /** Hat and sunglasses from the character creator (replaces whatever was on). */
+  setAccessories(look: Look): void {
+    const a = this.headAnchor;
+    if (!a) return;
+    for (const c of [...a.children]) a.remove(c);
+    for (const m of this.accMats) m.dispose();
+    this.accMats = [];
+    const hat = makeHeadwear(look.hat, look.hatColor, this.accMats);
+    if (hat) a.add(hat);
+    if (look.shades) a.add(makeShades(this.accMats));
+  }
+
   private restoreArms(): void {
     for (let i = 0; i < this.arms.length; i++) {
       const a = this.arms[i];
@@ -574,6 +603,7 @@ export class SkinnedCharacter implements CharacterVisual {
   dispose(): void {
     this.mixer.stopAllAction();
     for (const m of this.materials) m.dispose();
+    for (const m of this.accMats) m.dispose();
     for (const g of Object.values(this.guns)) g.geometry.dispose();
   }
 }

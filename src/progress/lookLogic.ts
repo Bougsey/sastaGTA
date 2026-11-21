@@ -16,6 +16,10 @@ export interface Look {
   longSleeves: boolean;
   pants: number;
   shoes: number;
+  /** 0 none, 1 cap, 2 beanie, 3 fedora, 4 straw hat, 5 bandana (accessories.ts) */
+  hat: number;
+  hatColor: number;
+  shades: boolean;
 }
 
 export const LOOK_SKINS = [0xf1c8a5, 0xe0ac85, 0xc68a62, 0xa06a45, 0x7a4b2e, 0x5a3520];
@@ -23,9 +27,12 @@ export const LOOK_HAIRS = [0x101010, 0x2e2018, 0x4a3020, 0x7a5a3a, 0xb08850, 0x9
 export const LOOK_SHIRTS = [0x2a2f38, 0xd94f4f, 0x4f7fd9, 0xe8c547, 0x55b06a, 0xf2f2f2, 0xa25fd0, 0xf08a3c, 0x3fb7c9, 0xd63fa4];
 export const LOOK_PANTS = [0x34465e, 0x2b3a55, 0x3a3a3a, 0x5a4a3a, 0xc8b89a, 0x2e4a2e, 0x111111];
 export const LOOK_SHOES = [0x1a1a1a, 0x3a2a1a, 0xe8e8e8, 0x8a1a1a];
+export const LOOK_HAT_COLORS = [0x1a1a1a, 0xd94f4f, 0x2b4a8a, 0xe8c547, 0x3f7a4a, 0xf2f2f2, 0x7a5a3a];
+export const HAT_NAMES = ['None', 'Cap', 'Beanie', 'Fedora', 'Straw hat', 'Bandana'] as const;
+export const HAT_COUNT = HAT_NAMES.length;
 
 export const DEFAULT_LOOK: Look = {
-  body: 'man', skin: 0xc68a62, hair: 0x101010, hairStyle: 0, shirt: 0x2a2f38, longSleeves: false, pants: 0x34465e, shoes: 0x1a1a1a,
+  body: 'man', skin: 0xc68a62, hair: 0x101010, hairStyle: 0, shirt: 0x2a2f38, longSleeves: false, pants: 0x34465e, shoes: 0x1a1a1a, hat: 0, hatColor: 0x1a1a1a, shades: false,
 };
 
 const oneOf = (v: unknown, list: number[], d: number): number => (typeof v === 'number' && list.includes(v) ? v : d);
@@ -42,6 +49,9 @@ export function validateLook(o: unknown): Look {
     longSleeves: r.longSleeves === true,
     pants: oneOf(r.pants, LOOK_PANTS, DEFAULT_LOOK.pants),
     shoes: oneOf(r.shoes, LOOK_SHOES, DEFAULT_LOOK.shoes),
+    hat: typeof r.hat === 'number' && Number.isInteger(r.hat) && r.hat >= 0 && r.hat < HAT_COUNT ? r.hat : 0,
+    hatColor: oneOf(r.hatColor, LOOK_HAT_COLORS, DEFAULT_LOOK.hatColor),
+    shades: r.shades === true,
   };
 }
 
@@ -52,6 +62,7 @@ export function randomLook(r: () => number): Look {
     body: r() < 0.5 ? 'man' : 'woman', skin: pick(LOOK_SKINS), hair: pick(LOOK_HAIRS),
     hairStyle: (Math.floor(r() * 3) % 3) as 0 | 1 | 2, shirt: pick(LOOK_SHIRTS), longSleeves: r() < 0.4,
     pants: pick(LOOK_PANTS), shoes: pick(LOOK_SHOES),
+    hat: r() < 0.35 ? 1 + (Math.floor(r() * (HAT_COUNT - 1)) % (HAT_COUNT - 1)) : 0, hatColor: pick(LOOK_HAT_COLORS), shades: r() < 0.3,
   };
 }
 
