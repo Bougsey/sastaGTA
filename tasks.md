@@ -237,7 +237,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done (verified: typecheck + tes
 - [ ] NEXT (big): multi-country world (US-like / Mumbai-like / Bangalore-like) with flights, ferry, passports/visas; India content (slums vs. rich, temples/churches/mosques, dogs/cats/rats, autos, diverse clothing, Devanagari/Kannada signage, gun shops in the US-like city). Monetization: Vercel Analytics/Speed Insights, AdSense H5 games ads via AdManager, Razorpay checkout (user supplies keys in Vercel env).
 
 ## Ideas players would like (backlog, roughly by fun-per-effort)
-- [x] Coin shop: spend coins on car paint, neon underglow, character outfits (cosmetic only, Roblox-style). Hats/accessories still to do.
+- [x] Coin shop: spend coins on car paint, neon underglow, character outfits (cosmetic only, Roblox-style). Hats/sunglasses added in Batch 39 (creator Look tab).
 - [x] Garage at the safehouse: save a car you stole and respawn it later (done; closed 2026-11-14)
 - [x] Phone (N): mechanic / lawyer / doctor contacts (`ui/Phone.ts`, `phoneLogic.ts`, tested). Jobs/stats apps still to do.
 - [x] Waypoint on the minimap (click the big map) with a GPS line along roads (done; closed 2026-11-14)
@@ -445,3 +445,4 @@ Still open from the wishlist:
 - [x] Jump forgiveness: 0.12 s coyote time, 0.15 s landing buffer. Fixed: a Space press in mid-air stayed latched forever and fired a surprise jump on landing. Live: stale press → 1 jump (was 2), press 0.08 s before landing → rejump, press 0.06 s after leaving a car roof → jump
 - [x] Long-gun reload: gun drops to low ready, support hand goes mag → belt → mag → foregrip (Combat sets `model.reload` progress). Live: sequence plays, mag refills, aim returns
 - [x] Sprint FOV kick +5° on foot (eases in, Camera feel setting). Live: 70 → 74.9 → 70.1
+- [x] Hats (cap, beanie, fedora, straw hat, bandana; 7 colours) + sunglasses in the Look tab (`accessories.ts`, validated in `lookLogic`, tested). Skinned model: head anchor made in the rest pose (top of the bbox, attached to the Head bone), live swap from the pause menu. Live: all five fit the head, shades at eye level

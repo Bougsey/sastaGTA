@@ -2,10 +2,11 @@
  * "What's new" (lazy chunk): shown once on the title screen after an update with new things to
  * try, and any time from the ✨ button. `NEWS_ID` goes up with each batch of notes.
  */
-export const NEWS_ID = 43;
+export const NEWS_ID = 44;
 const SEEN_KEY = 'sasta.news.seen';
 
 const NOTES: [string, string][] = [
+  ['🧢 Hats & shades', 'Your profile's Look tab now has a cap, beanie, fedora, straw hat or bandana in seven colours, plus sunglasses. They show up on your character straight away.'],
   ['🎯 Rifles held properly', 'Rifles, shotguns, SMGs and the sniper are now carried across the chest in both hands, and when you aim the stock tucks into your shoulder with your other hand on the foregrip. The bazooka rides on your shoulder. Reloading lowers the gun while your other hand swaps the magazine, and sprinting widens the view a touch.'],
   ['👮 Slip the search', 'Once the cops lose sight of you they search with their eyes forward: their sight cones show on the minimap in yellow. Stay out of the cones (and out of the red search circle) and the stars fade. Right up close they still notice you.'],
   ['🚶 Smoother on foot', 'Your character now speeds up and slows down with a little weight instead of snapping, keeps momentum through a jump, and C (or Caps Lock) toggles a proper walk. Kerbs and steps no longer stop you dead, and the rare freeze in the middle of the street is gone. Aiming while moving keeps the gun up: you strafe and backpedal, and your body follows the aim up and down. Jumps are more forgiving: Space just after stepping off a ledge still jumps, a press just before landing jumps again on touchdown, and a stray press in mid-air no longer makes you hop seconds later.'],
