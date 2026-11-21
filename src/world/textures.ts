@@ -85,11 +85,73 @@ export function useMetreUVs(mat: THREE.MeshStandardMaterial, metres: number): vo
         #ifdef USE_ROUGHNESSMAP
           vRoughnessMapUv = muv;
         #endif
+        #ifdef USE_EMISSIVEMAP
+          vEmissiveMapUv = muv;
+        #endif
       }`,
     );
   };
   const key = mat.customProgramCacheKey.bind(mat);
   mat.customProgramCacheKey = () => `${key()}-muv${metres}`;
+}
+
+/**
+ * Street-level shopfront: dark aluminium frames, two tall glass panes per tile with a warm
+ * lit interior toward the bottom, a transom bar and a kickplate. Returns the colour map and
+ * an emissive mask (panes only) so the shops glow at night. One tile = `metres` square.
+ */
+export function shopfrontMaterial(metres: number): THREE.MeshStandardMaterial {
+  const W = 256, H = 256;
+  const mk = () => {
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    return [c, c.getContext('2d')!] as const;
+  };
+  const [cc, g] = mk();
+  const [ec, e] = mk();
+  g.fillStyle = '#2b3035';
+  g.fillRect(0, 0, W, H);
+  e.fillStyle = '#000';
+  e.fillRect(0, 0, W, H);
+  const top = 40, bottom = H - 30; // transom above, kickplate below
+  for (let i = 0; i < 2; i++) {
+    const x0 = i * (W / 2) + 8, x1 = (i + 1) * (W / 2) - 8;
+    const grd = g.createLinearGradient(0, top, 0, bottom);
+    grd.addColorStop(0, '#9db4c2');
+    grd.addColorStop(0.55, '#6f8593');
+    grd.addColorStop(1, '#c9a66e'); // warm interior light near the floor
+    g.fillStyle = grd;
+    g.fillRect(x0, top, x1 - x0, bottom - top);
+    // a diagonal sky glint
+    g.fillStyle = 'rgba(255,255,255,0.18)';
+    g.beginPath();
+    g.moveTo(x0 + 20, top);
+    g.lineTo(x0 + 60, top);
+    g.lineTo(x0 + 10, bottom);
+    g.lineTo(x0 - 30 < x0 ? x0 : x0 - 30, bottom);
+    g.fill();
+    const eg = e.createLinearGradient(0, top, 0, bottom);
+    eg.addColorStop(0, '#5a4630');
+    eg.addColorStop(1, '#ffd89a');
+    e.fillStyle = eg;
+    e.fillRect(x0, top, x1 - x0, bottom - top);
+  }
+  // transom bar (sign band) and kickplate
+  g.fillStyle = '#1e2226';
+  g.fillRect(0, 0, W, top - 8);
+  g.fillStyle = '#3a3f44';
+  g.fillRect(0, bottom + 6, W, H - bottom - 6);
+  const tex = (c: HTMLCanvasElement) => {
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    return t;
+  };
+  const m = new THREE.MeshStandardMaterial({ map: tex(cc), emissiveMap: tex(ec), emissive: 0xffffff, emissiveIntensity: 0.15, roughness: 0.25, metalness: 0.2 });
+  useMetreUVs(m, metres);
+  return m;
 }
 
 /** A standard material for a surface, tiled every `metres` metres. */

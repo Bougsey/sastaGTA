@@ -22,9 +22,9 @@ const KEYS: Key[] = [
   { h: 0, top: 0x050a1c, horizon: 0x131e3a, sun: 0x9fb0e0, sunI: 0.45, hemiI: 0.55, fog: 0x0e1830 },
   { h: 5, top: 0x070d22, horizon: 0x1c2648, sun: 0x9fb0e0, sunI: 0.45, hemiI: 0.55, fog: 0x161f3a },
   { h: 6.3, top: 0x2a3e6e, horizon: 0xf0905a, sun: 0xffa060, sunI: 0.9, hemiI: 0.45, fog: 0xc08a70 },
-  { h: 8, top: 0x3d78c8, horizon: 0xbcd4ea, sun: 0xfff0d8, sunI: 2.4, hemiI: 0.8, fog: 0xb8cce0 },
-  { h: 12, top: 0x2f6fd0, horizon: 0xb6d2ee, sun: 0xffffff, sunI: 3.0, hemiI: 0.9, fog: 0xb4cce6 },
-  { h: 16.5, top: 0x3a70c0, horizon: 0xc8d4e0, sun: 0xfff0d0, sunI: 2.5, hemiI: 0.8, fog: 0xbcc8d8 },
+  { h: 8, top: 0x3d78c8, horizon: 0xbcd4ea, sun: 0xfff0d8, sunI: 2.4, hemiI: 1.4, fog: 0xb8cce0 },
+  { h: 12, top: 0x2f6fd0, horizon: 0xb6d2ee, sun: 0xffffff, sunI: 3.0, hemiI: 1.6, fog: 0xb4cce6 },
+  { h: 16.5, top: 0x3a70c0, horizon: 0xc8d4e0, sun: 0xfff0d0, sunI: 2.5, hemiI: 1.4, fog: 0xbcc8d8 },
   { h: 18.4, top: 0x34386e, horizon: 0xff7a48, sun: 0xff8040, sunI: 1.1, hemiI: 0.45, fog: 0xc07058 },
   { h: 19.6, top: 0x0c1230, horizon: 0x3a2a50, sun: 0x9fb0e0, sunI: 0.45, hemiI: 0.5, fog: 0x2a2240 },
   { h: 24, top: 0x050a1c, horizon: 0x131e3a, sun: 0x9fb0e0, sunI: 0.45, hemiI: 0.55, fog: 0x0e1830 },
@@ -110,7 +110,7 @@ export class Environment {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.04;
     scene.add(this.sun, this.sun.target);
-    this.hemi = new THREE.HemisphereLight(0xbfd8ff, 0x3a3328, 0.8);
+    this.hemi = new THREE.HemisphereLight(0xbfd8ff, 0x7a705e, 0.8);
     scene.add(this.hemi);
     scene.add(this.headlight, this.headlight.target);
     this.fog = new THREE.Fog(0xb4cce6, 60, ctx.quality.drawDistance);

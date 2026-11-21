@@ -5,7 +5,7 @@ import { G, groups } from '../core/Physics';
 import { lightFor, mulberry32, type CityLayout, type DistrictId, type Lot } from './CityGen';
 import { makeBuildingMaterial, radialTexture } from './materials';
 import { inRampCorridor, rampLayout } from './Ramps';
-import { disposeSurfaces, surface, surfaceMaterial } from './textures';
+import { disposeSurfaces, shopfrontMaterial, surface, surfaceMaterial } from './textures';
 import { garageLayout, nearGarage } from './resprayLogic';
 import { helipadLayout, nearHelipad, tallestTower } from './helipadLogic';
 import { ChunkedInstances } from './chunks';
@@ -46,6 +46,9 @@ const _s = new THREE.Vector3();
 const _p = new THREE.Vector3();
 const _up = new THREE.Vector3(0, 1, 0);
 const _c = new THREE.Color();
+const _white = new THREE.Color(0xffffff);
+/** height of the glass shopfront round the base of downtown towers (one texture tile) */
+const SHOP_BAND = 4.2;
 const UP = new THREE.Vector3(0, 1, 0);
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const _q2 = new THREE.Quaternion();
@@ -114,6 +117,8 @@ export class City {
   private lightTimer = 0;
   private buildingMats: Record<string, THREE.MeshStandardMaterial>;
   private sharedBox = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+  /** tower base shop glass (emissive at night) */
+  private shopGlass: THREE.MeshStandardMaterial[] = [];
   private disposables: { dispose(): void }[] = [];
   private markers: THREE.Mesh[] = [];
   /** chunked instanced content, culled by distance every frame */
@@ -391,6 +396,8 @@ export class City {
     const doors: THREE.Matrix4[] = [];
     const awnings: { m: THREE.Matrix4; color: number }[] = [];
     const rooftop: THREE.Matrix4[] = [];
+    const podium: THREE.Matrix4[] = [];
+    const ledges: { m: THREE.Matrix4; color: number }[] = [];
     const trees: [number, number][] = [];
     const palette = PALETTES[d];
     const skyPad = tallestTower(L); // its roof is a helipad: keep it clear
@@ -426,7 +433,17 @@ export class City {
           _q.setFromAxisAngle(UP, lot.door ? Math.atan2(lot.door.nx, lot.door.nz) : 0);
           _s.set((alongX ? lot.d : lot.w) / hm.w, (lot.h * (lot.kind === 'house' ? 1.2 : 1)) / hm.h, (alongX ? lot.w : lot.d) / hm.d);
           (houseModels[mi] ??= []).push(new THREE.Matrix4().compose(_p.set(lot.x, CURB_H, lot.z), _q, _s));
-        } else byKind[lot.kind].push({ m: new THREE.Matrix4().compose(_p.set(lot.x, CURB_H, lot.z), _q.identity(), _s.set(lot.w, lot.h, lot.d)), color });
+        } else {
+          byKind[lot.kind].push({ m: new THREE.Matrix4().compose(_p.set(lot.x, CURB_H, lot.z), _q.identity(), _s.set(lot.w, lot.h, lot.d)), color });
+          if (lot.kind === 'tower' && lot.h > 14) {
+            // street level: a glass shopfront wrapped round the base, a concrete fascia over it,
+            // and a cornice where the walls meet the roof (visual only: the collider is the box)
+            const base = SHOP_BAND;
+            podium.push(new THREE.Matrix4().compose(_p.set(lot.x, CURB_H, lot.z), _q.identity(), _s.set(lot.w + 0.06, base, lot.d + 0.06)));
+            ledges.push({ m: new THREE.Matrix4().compose(_p.set(lot.x, CURB_H + base, lot.z), _q.identity(), _s.set(lot.w + 0.5, 0.55, lot.d + 0.5)), color });
+            if (lot !== skyPad) ledges.push({ m: new THREE.Matrix4().compose(_p.set(lot.x, CURB_H + lot.h - 0.7, lot.z), _q.identity(), _s.set(lot.w + 0.7, 0.7, lot.d + 0.7)), color });
+          }
+        }
         world.createCollider(R.ColliderDesc.cuboid(lot.w / 2, lot.h / 2, lot.d / 2).setTranslation(lot.x, CURB_H + lot.h / 2, lot.z).setCollisionGroups(staticGroups));
 
         if (lot.kind === 'house' && !hk) {
@@ -545,6 +562,19 @@ export class City {
       const rtMat = new THREE.MeshStandardMaterial({ color: 0x8d9196, roughness: 0.6, metalness: 0.3 });
       this.disposables.push(rtMat);
       this.group.add(this.chunked(this.sharedBox, rtMat, rooftop, true, true, 300));
+    }
+    if (podium.length) {
+      // dark shop glass: reflects the sky/env by day, lit from inside at night (emissive)
+      const glass = shopfrontMaterial(SHOP_BAND);
+      this.shopGlass.push(glass);
+      this.disposables.push(glass, glass.map!, glass.emissiveMap!);
+      this.group.add(this.chunked(this.sharedBox, glass, podium, false, true, 300));
+    }
+    if (ledges.length) {
+      const ledgeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 });
+      this.disposables.push(ledgeMat);
+      // the wall colour, lightened: reads as stone trim
+      this.group.add(this.chunked(this.sharedBox, ledgeMat, ledges.map((e) => e.m), true, true, CHUNK_FAR, ledges.map((e) => _c.setHex(e.color).lerp(_white, 0.45).getHex())));
     }
     if (neon.length) {
       const neonGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -827,6 +857,8 @@ export class City {
     const cam = this.ctx.camera.position;
     for (const ch of this.chunkSets) ch.cull(cam.x, cam.z);
     this.india?.update(this.ctx.env.night);
+    // shopfronts glow warm after dark
+    for (const g of this.shopGlass) g.emissiveIntensity = 0.15 + 0.7 * this.ctx.env.night;
     if (this.waterNormal) {
       this.waterNormal.offset.set(time * 0.012, time * 0.007);
     }
