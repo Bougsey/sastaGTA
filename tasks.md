@@ -251,7 +251,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done (verified: typecheck + tes
 - [ ] Online play (see the multiplayer notes above): free-roam lobby first, then races/stunt contests
 
 ## Next up
-- [ ] Polish: long-gun aim pose. The left support hand looks low from the rear camera, so check it from a side view.
+- [x] Polish: long-gun aim pose (Batch 39: two-bone arm IK)
 - [ ] Polish: the debug panel covers the mission panel (top-left) when it's open.
 - [x] Mission chains / unlocks, plus a "Jobs" page in the pause menu (Batch 11)
 - [x] Milestone 8: chunked city streaming (Batch 12)
@@ -438,3 +438,7 @@ Still open from the wishlist:
 - [x] Ped LOD (Low 6 / Medium 10): nearest on-screen people within 32 m borrow pooled skinned visuals (half male / half female bodies, re-tinted per person via SkinnedCharacter.retint), 4 m hold hysteresis; the rest stay instanced. Live check (Low): 5 of 6 nearby peds skinned (the 6th: no free male body, stays instanced by design)
 - [x] Police search cones: after losing you, cruisers only spot you within ±60° ahead (55 m) or 12 m all round; cones drawn on the minimap during the search (chase keeps 360° awareness)
 - [x] Beached car nudge: player car upright, <2 wheels down, not moving, not falling, throttle/brake held 1.2 s → hop it 0.35 m up and push it off the way you are pushing
+
+## Batch 39 (Nov 21): wider stuck scan + long-gun handling
+- [x] Stuck scan on the live build, random sidewalk/lane spots: Sasta 109/112 free (3 = passing cars/people, all free on re-run), Mumbai 70/80 free + 9 real walls + 1 bench. Nothing left to fix there
+- [x] Long guns (rifle/shotgun/SMG/sniper/bazooka) on the skinned model: two-bone IK on both arms (`armIkLogic.ts`, tested). Aimed: stock in the right shoulder, barrel along the aim, left hand on the foregrip (live: butt 7 cm from the shoulder joint, left hand 7 cm from the foregrip). Not aiming: low ready across the chest. Bazooka rests on the shoulder. Clip pose restored before each mixer update
