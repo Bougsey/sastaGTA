@@ -7,6 +7,7 @@ const SEEN_KEY = 'sasta.news.seen';
 
 const NOTES: [string, string][] = [
   ['🚶 Smoother on foot', 'Your character now speeds up and slows down with a little weight instead of snapping, keeps momentum through a jump, and C (or Caps Lock) toggles a proper walk. Kerbs and steps no longer stop you dead, and the rare freeze in the middle of the street is gone. Aiming while moving keeps the gun up: you strafe and backpedal, and your body follows the aim up and down.'],
+  ['🧍 Real people up close', 'On Low and Medium graphics the people nearest you now use the full 3D models (dressed in their own clothes) instead of the blocky stand-ins; the crowd further off stays light so the game keeps running smoothly.'],
   ['🏙️ Street-level shops', 'Downtown towers now have glass shopfronts at street level that glow after dark, with stone ledges and cornices.'],
   ['💥 Hits that land', 'Headshots, kills, big crashes and blasts you set off get a split-second freeze-frame, kills flash a red X, and red arcs show which way the shots are coming from. Turn the camera effects off under Settings, Camera feel.'],
   ['🔊 Gunfire that echoes', 'Shots, blasts and horns now ring off the buildings: a sharp slap-back in narrow streets and alleys, almost nothing out in the open. Rounds that just miss you crack past your head.'],
