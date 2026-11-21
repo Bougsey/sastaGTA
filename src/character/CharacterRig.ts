@@ -517,6 +517,8 @@ export interface CharacterVisual {
   /** optional whole-body lean (rad): forward pitch / roll, from gaitLogic */
   leanX?: number;
   bankZ?: number;
+  /** optional: movement direction relative to facing (rad), for strafing while aiming */
+  moveRel?: number;
   /** `tumble` (rad): head-over-heels rotation while flying through the air (thrown off a bike) */
   update(x: number, y: number, z: number, yaw: number, phase: number, speed: number, aiming: boolean, aimPitch: number, lying: number, dt: number, tumble?: number): void;
   muzzle(out: THREE.Vector3): THREE.Vector3;

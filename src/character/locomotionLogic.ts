@@ -58,3 +58,19 @@ export function stepUpHeight(downHit: number, probeTop: number): number {
   const h = probeTop - downHit;
   return h > 0.04 && h <= STEP_MAX ? h : 0;
 }
+
+/**
+ * Aiming while moving (pure). `rel` = movement direction relative to where the character faces
+ * (rad, 0 = forward, +π/2 = to the left, ±π = backwards). Returns how far to turn the hips
+ * toward the movement (the chest counter-twists to keep the aim) and whether the legs should
+ * play the walk backwards (backpedalling).
+ */
+export function strafeHips(rel: number): { hips: number; back: boolean } {
+  const r = Math.atan2(Math.sin(rel), Math.cos(rel));
+  if (Math.abs(r) > 2.0) {
+    // mostly backwards: legs walk in reverse, hips angled toward the backward-diagonal
+    const b = Math.atan2(Math.sin(r - Math.PI), Math.cos(r - Math.PI));
+    return { hips: Math.max(-1.0, Math.min(1.0, b)), back: true };
+  }
+  return { hips: Math.max(-1.1, Math.min(1.1, r)), back: false };
+}

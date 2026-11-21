@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { makeGun, type Appearance, type CharacterVisual, type CharPose } from './CharacterRig';
 import { WEAPONS, WEAPON_ORDER, type WeaponId } from '../combat/weapons/configs';
+import { strafeHips } from './locomotionLogic';
 import type { MeleeAnim } from '../combat/meleeLogic';
 import type { Look } from '../progress/lookLogic';
 
@@ -132,6 +133,14 @@ const ONCE: ReadonlySet<ClipKey> = new Set<ClipKey>(['death']);
 
 const _v = new THREE.Vector3();
 const _white = new THREE.Color(0xffffff);
+const _qa = new THREE.Quaternion();
+const _qp = new THREE.Quaternion();
+const _qpi = new THREE.Quaternion();
+const _qt = new THREE.Quaternion();
+const _axis = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
+/** lower-body bones: left to the walk / run clip when the upper body aims */
+const LOWER_BODY = /pelvis|thigh|calf|foot|ball|root|ik_/i;
 
 class SkinnedCharacter implements CharacterVisual {
   readonly root = new THREE.Group();
@@ -216,7 +225,9 @@ class SkinnedCharacter implements CharacterVisual {
         }
       }
       if (!this.hand && /right.?hand$|hand.?r$|hand_r$|righthand/i.test(o.name)) this.hand = o;
+      if (/^spine_0[1-3]$|^spine\d?$/i.test(o.name)) this.spines.push(o);
     });
+    this.spines.sort((a, b) => a.name.localeCompare(b.name));
 
     this.mixer = new THREE.AnimationMixer(this.model);
     const clips = t.gltf.animations.length ? t.gltf.animations : sharedClips;
@@ -225,6 +236,16 @@ class SkinnedCharacter implements CharacterVisual {
       if (clip) this.actions[key] = this.mixer.clipAction(clip);
     }
     if (!Object.keys(this.actions).length && clips[0]) this.actions.idle = this.mixer.clipAction(clips[0]);
+    // aiming on the move: the Aim clip's upper body layered over the walk / run (legs keep walking)
+    const aimClip = this.actions.aim?.getClip();
+    if (aimClip) {
+      const upper = aimClip.clone();
+      upper.name = 'aimUpper';
+      upper.tracks = upper.tracks.filter((t) => !LOWER_BODY.test(t.name));
+      this.aimUpper = this.mixer.clipAction(upper);
+      this.aimUpper.play();
+      this.aimUpper.setEffectiveWeight(0);
+    }
     for (const k of ONCE) {
       const a = this.actions[k];
       if (!a) continue;
@@ -267,6 +288,13 @@ class SkinnedCharacter implements CharacterVisual {
   /** whole-body lean (gaitLogic) */
   leanX = 0;
   bankZ = 0;
+  /** movement direction relative to facing (rad): strafing / backpedalling while aiming */
+  moveRel = 0;
+  private spines: THREE.Object3D[] = [];
+  private aimUpper: THREE.AnimationAction | null = null;
+  private aimW = 0;
+  private hipYaw = 0;
+  private pitchNow = 0;
 
   setWeapon(kind: WeaponId): void {
     this.gunKind = kind;
@@ -278,17 +306,22 @@ class SkinnedCharacter implements CharacterVisual {
     this.melee = anim;
   }
 
-  update(x: number, y: number, z: number, yaw: number, _phase: number, speed: number, aiming: boolean, _aimPitch: number, lying: number, dt: number): void {
+  update(x: number, y: number, z: number, yaw: number, _phase: number, speed: number, aiming: boolean, aimPitch: number, lying: number, dt: number): void {
+    // aiming on the move: hips turn toward the movement, chest twists back onto the target
+    const strafing = aiming && speed > 0.4 && lying <= 0 && this.pose === 'none';
+    const sh = strafing ? strafeHips(this.moveRel) : null;
+    const k = Math.min(1, dt * 10);
+    this.hipYaw += ((sh ? sh.hips : 0) - this.hipYaw) * k;
     this.root.position.set(x, y, z);
     this.root.rotation.order = 'YXZ';
-    this.root.rotation.set(lying > 0 ? 0 : this.leanX, yaw, lying > 0 ? 0 : this.bankZ);
+    this.root.rotation.set(lying > 0 ? 0 : this.leanX, yaw + this.hipYaw, lying > 0 ? 0 : this.bankZ);
     let key: ClipKey = 'idle';
     const swinging = !!this.melee && this.melee.t >= 0;
     if (lying > 0) key = 'death';
     else if (this.pose === 'swim') key = 'swim';
     else if (swinging || this.pose === 'punch') key = 'punch';
     else if (this.pose !== 'none' && speed < 0.5) key = this.pose;
-    else if (aiming && speed < 2.5) key = 'aim';
+    else if (aiming && (speed < 0.4 || !this.aimUpper)) key = 'aim';
     else if (speed > 6.2) key = 'sprint';
     else if (speed > 3.2) key = 'run';
     else if (speed > 0.2) key = 'walk';
@@ -299,11 +332,41 @@ class SkinnedCharacter implements CharacterVisual {
     const a = this.current ? this.actions[this.current] : null;
     if (a && (this.current === 'walk' || this.current === 'run' || this.current === 'sprint')) {
       const ref = this.current === 'sprint' ? 7.5 : this.current === 'run' ? 5.2 : 2.6;
-      a.timeScale = THREE.MathUtils.clamp(speed / ref, 0.6, 1.6);
+      a.timeScale = THREE.MathUtils.clamp(speed / ref, 0.6, 1.6) * (sh?.back ? -1 : 1);
     } else if (a && this.current === 'swim') a.timeScale = THREE.MathUtils.clamp(0.6 + speed / 3, 0.6, 1.5);
     else if (a) a.timeScale = 1;
+    // upper-body aim layer (heavily weighted so it wins over the walk's arm swing)
+    const wantAim = aiming && lying <= 0 && this.pose === 'none' && !swinging && (this.current === 'walk' || this.current === 'run' || this.current === 'sprint');
+    this.aimW += ((wantAim ? 8 : 0) - this.aimW) * Math.min(1, dt * 12);
+    this.aimUpper?.setEffectiveWeight(this.aimW < 0.01 ? 0 : this.aimW);
     this.mixer.update(dt);
+    this.bendSpine(aiming && lying <= 0 ? aimPitch : 0, yaw, dt);
     for (const k of WEAPON_ORDER) this.guns[k].visible = this.gunVisible && !this.melee?.kind && k === this.gunKind;
+  }
+
+  /**
+   * After the clips: twist the spine back by the hip turn (so the chest and gun stay on the
+   * aim) and bend it toward the aim pitch, spread over the spine bones. Rotations are built
+   * about world axes, so it doesn't matter how the rig's bones are oriented.
+   */
+  private bendSpine(pitch: number, yaw: number, dt: number): void {
+    const n = this.spines.length;
+    this.pitchNow += (THREE.MathUtils.clamp(pitch, -1.0, 1.0) - this.pitchNow) * Math.min(1, dt * 14);
+    if (!n || (Math.abs(this.hipYaw) < 1e-3 && Math.abs(this.pitchNow) < 1e-3)) return;
+    this.root.updateMatrixWorld(true);
+    // character forward (sin yaw, 0, cos yaw); tilting it up = rotating about forward × up
+    _axis.set(-Math.cos(yaw), 0, Math.sin(yaw));
+    for (const b of this.spines) {
+      const parent = b.parent;
+      if (!parent) continue;
+      parent.getWorldQuaternion(_qp);
+      _qa.setFromAxisAngle(UP, -this.hipYaw / n);
+      _qa.multiply(_qt.setFromAxisAngle(_axis, this.pitchNow / n));
+      // world rotation -> the bone's parent space: q' = P⁻¹ · R · P
+      _qa.premultiply(_qpi.copy(_qp).invert()).multiply(_qp);
+      b.quaternion.premultiply(_qa);
+      b.updateMatrixWorld(true);
+    }
   }
 
   muzzle(out: THREE.Vector3): THREE.Vector3 {

@@ -39,3 +39,21 @@ describe('stepping up kerbs', () => {
     expect(stepUpHeight(-1, 0.6)).toBe(0);
   });
 });
+
+import { strafeHips } from '../src/character/locomotionLogic';
+describe('aiming while moving', () => {
+  it('turns the hips toward a sideways move, capped', () => {
+    expect(strafeHips(0)).toEqual({ hips: 0, back: false });
+    expect(strafeHips(Math.PI / 2).hips).toBeCloseTo(1.1);
+    expect(strafeHips(-Math.PI / 2).hips).toBeCloseTo(-1.1);
+    expect(strafeHips(0.5).hips).toBeCloseTo(0.5);
+  });
+  it('backpedals when moving backwards, hips toward the back diagonal', () => {
+    const s = strafeHips(Math.PI);
+    expect(s.back).toBe(true);
+    expect(Math.abs(s.hips)).toBeLessThan(1e-9);
+    const d = strafeHips(Math.PI - 0.6); // back-left
+    expect(d.back).toBe(true);
+    expect(d.hips).toBeCloseTo(-0.6);
+  });
+});

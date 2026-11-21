@@ -1249,6 +1249,7 @@ export class Player {
     gaitStep(this.gait, this.yaw, leanOk ? this.moveSpeed : 0, dt);
     this.model.leanX = leanOk ? this.gait.lean : 0;
     this.model.bankZ = leanOk ? -this.gait.bank : 0;
+    if (Math.hypot(this.hv.x, this.hv.z) > 0.3) this.model.moveRel = Math.atan2(this.hv.x, this.hv.z) - this.yaw;
     this.model.setPose?.(this.swimming ? 'swim' : this.ctx.nightlife?.dancing || this.emoteT > 0 ? 'dance' : this.ctx.chat.open ? 'talk' : 'none');
     this.model.update(_v.x, _v.y, _v.z, this.yaw, this.walkPhase, this.downed > 0 ? 0 : this.moveSpeed, this.aiming || this.firing, aimPitch, lying, dt, t);
   }
