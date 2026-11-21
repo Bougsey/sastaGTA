@@ -3,6 +3,7 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { makeGun, type Appearance, type CharacterVisual, type CharPose } from './CharacterRig';
 import { WEAPONS, WEAPON_ORDER, type WeaponId } from '../combat/weapons/configs';
 import { strafeHips } from './locomotionLogic';
+import { GUN_HOLD, elbowPosition } from './armIkLogic';
 import type { MeleeAnim } from '../combat/meleeLogic';
 import type { Look } from '../progress/lookLogic';
 
@@ -150,6 +151,38 @@ const _qpi = new THREE.Quaternion();
 const _qt = new THREE.Quaternion();
 const _axis = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
+const ORIGIN = new THREE.Vector3();
+const _f = new THREE.Vector3();
+const _r = new THREE.Vector3();
+const _g = new THREE.Vector3();
+const _t = new THREE.Vector3();
+const _a = new THREE.Vector3();
+const _b = new THREE.Vector3();
+const _c = new THREE.Vector3();
+const _e = new THREE.Vector3();
+const _d1 = new THREE.Vector3();
+const _d2 = new THREE.Vector3();
+const _pole = new THREE.Vector3();
+const _ws = new THREE.Vector3();
+const _m4 = new THREE.Matrix4();
+const _qg = new THREE.Quaternion();
+const _qh = new THREE.Quaternion();
+const _qw = new THREE.Quaternion();
+
+/** Turn a bone by a world-space rotation about its own origin. */
+function rotateBoneWorld(b: THREE.Object3D, rot: THREE.Quaternion): void {
+  if (!b.parent) return;
+  b.parent.getWorldQuaternion(_qp);
+  _qa.copy(rot).premultiply(_qpi.copy(_qp).invert()).multiply(_qp);
+  b.quaternion.premultiply(_qa);
+  b.updateMatrixWorld(true);
+}
+
+interface Arm {
+  up: THREE.Object3D;
+  low: THREE.Object3D;
+  hand: THREE.Object3D;
+}
 /** lower-body bones: left to the walk / run clip when the upper body aims */
 const LOWER_BODY = /pelvis|thigh|calf|foot|ball|root|ik_/i;
 
@@ -162,6 +195,11 @@ export class SkinnedCharacter implements CharacterVisual {
   private guns: Record<WeaponId, THREE.Mesh>;
   private gunKind: WeaponId = 'pistol';
   private hand: THREE.Object3D | null = null;
+  /** [right, left] arm chains for holding long guns (two-bone IK) */
+  private arms: Arm[] = [];
+  private armSave = Array.from({ length: 6 }, () => new THREE.Quaternion());
+  private ikW = 0;
+  private ikOn = false;
   private materials: THREE.Material[] = [];
   private pose: CharPose = 'none';
   private lastSwing = -1;
@@ -256,6 +294,21 @@ export class SkinnedCharacter implements CharacterVisual {
       if (/^spine_0[1-3]$|^spine\d?$/i.test(o.name)) this.spines.push(o);
     });
     this.spines.sort((a, b) => a.name.localeCompare(b.name));
+    const bone = (re: RegExp) => {
+      let f: THREE.Object3D | null = null;
+      this.model.traverse((o) => {
+        if (!f && re.test(o.name)) f = o;
+      });
+      return f as THREE.Object3D | null;
+    };
+    for (const side of ['r', 'l'] as const) {
+      const full = side === 'r' ? 'Right' : 'Left';
+      const up = bone(new RegExp(`^upperarm_${side}$|${full}Arm$`));
+      const low = bone(new RegExp(`^lowerarm_${side}$|${full}ForeArm$`));
+      const hand = bone(new RegExp(`^hand_${side}$|${full}Hand$`));
+      if (up && low && hand) this.arms.push({ up, low, hand });
+    }
+    if (this.arms.length < 2) this.arms = [];
     this.spineOff = this.spines.map(() => new THREE.Quaternion());
     this.baseScale = t.scale;
     if (app) this.retint(app);
@@ -373,12 +426,14 @@ export class SkinnedCharacter implements CharacterVisual {
     const wantAim = aiming && lying <= 0 && this.pose === 'none' && !swinging && (this.current === 'walk' || this.current === 'run' || this.current === 'sprint');
     this.aimW += ((wantAim ? 8 : 0) - this.aimW) * Math.min(1, dt * 12);
     this.aimUpper?.setEffectiveWeight(this.aimW < 0.01 ? 0 : this.aimW);
+    if (this.ikOn) this.restoreArms();
     for (let i = 0; i < this.spines.length; i++) {
       this.spines[i].quaternion.premultiply(_qpi.copy(this.spineOff[i]).invert());
       this.spineOff[i].identity();
     }
     this.mixer.update(dt);
     this.bendSpine(aiming && lying <= 0 ? aimPitch : 0, yaw, dt);
+    this.holdLongGun(aiming && lying <= 0 && this.pose === 'none' && !swinging && this.gunVisible && !this.melee?.kind, yaw, dt);
     for (const k of WEAPON_ORDER) this.guns[k].visible = this.gunVisible && !this.melee?.kind && k === this.gunKind;
   }
 
@@ -407,6 +462,82 @@ export class SkinnedCharacter implements CharacterVisual {
       this.spineOff[i].copy(_qa);
       b.updateMatrixWorld(true);
     }
+  }
+
+  private restoreArms(): void {
+    for (let i = 0; i < this.arms.length; i++) {
+      const a = this.arms[i];
+      a.up.quaternion.copy(this.armSave[i * 3]);
+      a.low.quaternion.copy(this.armSave[i * 3 + 1]);
+      a.hand.quaternion.copy(this.armSave[i * 3 + 2]);
+    }
+    this.ikOn = false;
+  }
+
+  /**
+   * Long guns aimed: stock tucked into the right shoulder (the bazooka rests on top of it),
+   * barrel along the aim, right hand on the grip and left hand on the foregrip (two-bone IK on
+   * each arm). The clip's arm pose is put back before the next mixer update.
+   */
+  private holdLongGun(want: boolean, yaw: number, dt: number): void {
+    const hold = GUN_HOLD[this.gunKind];
+    const on = want && !!hold && this.arms.length === 2;
+    this.ikW += ((on ? 1 : 0) - this.ikW) * Math.min(1, dt * 12);
+    if (!hold || this.ikW < 0.01 || this.arms.length !== 2) return;
+    for (let i = 0; i < 2; i++) {
+      const a = this.arms[i];
+      this.armSave[i * 3].copy(a.up.quaternion);
+      this.armSave[i * 3 + 1].copy(a.low.quaternion);
+      this.armSave[i * 3 + 2].copy(a.hand.quaternion);
+    }
+    this.ikOn = true;
+    const w = this.ikW;
+    const [R, L] = this.arms;
+    const gun = this.guns[this.gunKind];
+    this.root.updateMatrixWorld(true);
+    const cp = Math.cos(this.pitchNow);
+    _f.set(Math.sin(yaw) * cp, Math.sin(this.pitchNow), Math.cos(yaw) * cp);
+    _r.set(-Math.cos(yaw), 0, Math.sin(yaw));
+    _qg.setFromRotationMatrix(_m4.lookAt(_f, ORIGIN, UP));
+    // where the grip (gun origin) goes
+    R.up.getWorldPosition(_g);
+    if (hold.onShoulder) _g.addScaledVector(UP, 0.13).addScaledVector(_r, -0.02).addScaledVector(_f, 0.1);
+    else _g.addScaledVector(_r, -0.06).addScaledVector(UP, -0.03).addScaledVector(_f, 0.02 - hold.butt);
+    // right hand: the orientation that lines the gun up, and the wrist spot that puts its grip there
+    _qh.copy(_qg).multiply(_qw.copy(gun.quaternion).invert());
+    R.hand.getWorldScale(_ws);
+    _t.copy(gun.position).multiplyScalar(_ws.x).applyQuaternion(_qh);
+    _t.subVectors(_g, _t);
+    R.hand.getWorldPosition(_c);
+    _t.lerpVectors(_c, _t, w);
+    _pole.copy(_r).multiplyScalar(0.9).addScaledVector(UP, -0.7);
+    this.reach(R, _t, _pole);
+    R.hand.getWorldQuaternion(_qw);
+    _qw.slerp(_qh, w);
+    R.low.getWorldQuaternion(_qp);
+    R.hand.quaternion.copy(_qp.invert().multiply(_qw));
+    R.hand.updateMatrixWorld(true);
+    // left hand under the foregrip
+    _t.set(0, -0.05, hold.fore).applyQuaternion(_qg).add(_g).addScaledVector(_f, -0.05);
+    L.hand.getWorldPosition(_c);
+    _t.lerpVectors(_c, _t, w);
+    _pole.copy(_r).multiplyScalar(-0.5).addScaledVector(UP, -1);
+    this.reach(L, _t, _pole);
+  }
+
+  /** Two-bone IK: swing the upper arm so the elbow lands on the solved spot, then the forearm onto the target. */
+  private reach(arm: Arm, target: THREE.Vector3, pole: THREE.Vector3): void {
+    arm.up.getWorldPosition(_a);
+    arm.low.getWorldPosition(_b);
+    arm.hand.getWorldPosition(_c);
+    const lab = _a.distanceTo(_b);
+    const lcb = _b.distanceTo(_c);
+    if (lab < 1e-4 || lcb < 1e-4) return;
+    elbowPosition(_a, target, lab, lcb, pole, _e);
+    rotateBoneWorld(arm.up, _qt.setFromUnitVectors(_d1.subVectors(_b, _a).normalize(), _d2.subVectors(_e, _a).normalize()));
+    arm.low.getWorldPosition(_b);
+    arm.hand.getWorldPosition(_c);
+    rotateBoneWorld(arm.low, _qt.setFromUnitVectors(_d1.subVectors(_c, _b).normalize(), _d2.subVectors(target, _b).normalize()));
   }
 
   muzzle(out: THREE.Vector3): THREE.Vector3 {
