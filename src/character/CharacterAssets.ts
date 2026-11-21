@@ -228,6 +228,7 @@ class SkinnedCharacter implements CharacterVisual {
       if (/^spine_0[1-3]$|^spine\d?$/i.test(o.name)) this.spines.push(o);
     });
     this.spines.sort((a, b) => a.name.localeCompare(b.name));
+    this.spineOff = this.spines.map(() => new THREE.Quaternion());
 
     this.mixer = new THREE.AnimationMixer(this.model);
     const clips = t.gltf.animations.length ? t.gltf.animations : sharedClips;
@@ -291,6 +292,9 @@ class SkinnedCharacter implements CharacterVisual {
   /** movement direction relative to facing (rad): strafing / backpedalling while aiming */
   moveRel = 0;
   private spines: THREE.Object3D[] = [];
+  /** the offset bendSpine left on each spine bone last frame (undone before the clips run:
+   * a clip that doesn't animate the spine would otherwise let it pile up frame after frame) */
+  private spineOff: THREE.Quaternion[] = [];
   private aimUpper: THREE.AnimationAction | null = null;
   private aimW = 0;
   private hipYaw = 0;
@@ -339,6 +343,10 @@ class SkinnedCharacter implements CharacterVisual {
     const wantAim = aiming && lying <= 0 && this.pose === 'none' && !swinging && (this.current === 'walk' || this.current === 'run' || this.current === 'sprint');
     this.aimW += ((wantAim ? 8 : 0) - this.aimW) * Math.min(1, dt * 12);
     this.aimUpper?.setEffectiveWeight(this.aimW < 0.01 ? 0 : this.aimW);
+    for (let i = 0; i < this.spines.length; i++) {
+      this.spines[i].quaternion.premultiply(_qpi.copy(this.spineOff[i]).invert());
+      this.spineOff[i].identity();
+    }
     this.mixer.update(dt);
     this.bendSpine(aiming && lying <= 0 ? aimPitch : 0, yaw, dt);
     for (const k of WEAPON_ORDER) this.guns[k].visible = this.gunVisible && !this.melee?.kind && k === this.gunKind;
@@ -356,7 +364,8 @@ class SkinnedCharacter implements CharacterVisual {
     this.root.updateMatrixWorld(true);
     // character forward (sin yaw, 0, cos yaw); tilting it up = rotating about forward × up
     _axis.set(-Math.cos(yaw), 0, Math.sin(yaw));
-    for (const b of this.spines) {
+    for (let i = 0; i < n; i++) {
+      const b = this.spines[i];
       const parent = b.parent;
       if (!parent) continue;
       parent.getWorldQuaternion(_qp);
@@ -365,6 +374,7 @@ class SkinnedCharacter implements CharacterVisual {
       // world rotation -> the bone's parent space: q' = P⁻¹ · R · P
       _qa.premultiply(_qpi.copy(_qp).invert()).multiply(_qp);
       b.quaternion.premultiply(_qa);
+      this.spineOff[i].copy(_qa);
       b.updateMatrixWorld(true);
     }
   }
