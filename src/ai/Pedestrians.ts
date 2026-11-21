@@ -6,7 +6,8 @@ import type { GameContext } from '../core/GameContext';
 import { G, groups } from '../core/Physics';
 import { insideBuilding, type Block } from '../world/CityGen';
 import { applyFlinch, applyMeleePose, baseMatrix, computePose, copAppearance, newPartMatrices, newPose, PART_COLOR, PARTS, partGeometry, PLAYER_APPEARANCE, RigEvaluator, type Appearance, type CharacterVisual, type PartName } from '../character/CharacterRig';
-import { createNpcVisual, hasCharacterModel } from '../character/CharacterAssets';
+import { characterModelsLoaded, createNpcVisual, createPooledNpcVisual, hasCharacterModel, type SkinnedCharacter } from '../character/CharacterAssets';
+import { NEAR_HOLD, NEAR_RANGE, NEAR_SKINNED, pickNear } from './pedLodLogic';
 import { applyDancePose } from '../character/CharacterRig';
 import { explosionDamage } from '../vehicles/damage';
 import { pushOutOfBox } from '../world/breakLogic';
@@ -122,6 +123,13 @@ export class Pedestrians {
   private time = 0;
   /** true when a rigged .glb replaces the procedural humans */
   private skinned = hasCharacterModel();
+  /** Low / Medium: the nearest few people borrow a pooled skinned model (see pedLodLogic) */
+  private nearPool: { v: SkinnedCharacter; owner: number; app: Appearance | null }[] = [];
+  private nearSlot: Int16Array = new Int16Array(0);
+  private nearDist: Float64Array = new Float64Array(0);
+  private nearHolding: boolean[] = [];
+  private nearOut: number[] = [];
+  private nearChosen: Uint8Array = new Uint8Array(0);
   private material: THREE.MeshStandardMaterial;
   private capacity: number;
   private offs: (() => void)[] = [];
@@ -260,6 +268,20 @@ export class Pedestrians {
       }
     }
     for (let i = 0; i < this.capacity; i++) this.peds.push(this.blank());
+    const nearK = !this.skinned && characterModelsLoaded() ? NEAR_SKINNED[ctx.settings.quality] ?? 0 : 0;
+    if (nearK > 0) {
+      for (let j = 0; j < nearK; j++) {
+        const v = createPooledNpcVisual({ ...PLAYER_APPEARANCE, hairStyle: j % 2 ? 1 : 0 });
+        if (!v) break;
+        v.root.visible = false;
+        ctx.scene.add(v.root);
+        this.nearPool.push({ v, owner: -1, app: null });
+      }
+      this.nearSlot = new Int16Array(this.capacity).fill(-1);
+      this.nearDist = new Float64Array(this.capacity);
+      this.nearHolding = new Array<boolean>(this.capacity).fill(false);
+      this.nearChosen = new Uint8Array(this.capacity);
+    }
     this.offs.push(
       ctx.bus.on('noise', (e) => this.onNoise(e.position, e.radius, e.byPlayer)),
       ctx.bus.on('explosion', (e) => this.onExplosion(e.position, e.radius, e.damage, e.byPlayer)),
@@ -1418,6 +1440,7 @@ export class Pedestrians {
     cam.updateMatrixWorld();
     _pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     _frustum.setFromProjectionMatrix(_pm);
+    if (this.nearPool.length) this.assignNear(camPos);
     let k = 0;
     _hk[0] = _hk[1] = 0;
     for (const ek of EXTRA_KINDS) _ek[ek] = 0;
@@ -1434,11 +1457,12 @@ export class Pedestrians {
       const aiming = p.state === 'fight' && p.speed === 0 && p.armed;
       const brawl = p.state === 'fight' && !p.armed && !lying;
       const panic = p.state === 'flee' && p.role === 'civ' && Math.sin(p.phase * 0.1) > 0.3;
-      if (this.skinned && p.visual) {
-        p.visual.gunVisible = p.armed && p.state === 'fight';
+      const vis: CharacterVisual | null = this.skinned ? p.visual : this.nearPool.length && this.nearSlot[i] >= 0 ? this.nearPool[this.nearSlot[i]].v : null;
+      if (vis) {
+        vis.gunVisible = p.armed && p.state === 'fight';
         // full-body clips: punches in a brawl, talking with you, the odd chat while standing about
-        p.visual.setPose?.(brawl && p.punchT > 0 ? 'punch' : p.watching ? (i % 2 ? 'dance' : 'talk') : i === this.talkIndex ? 'talk' : p.state === 'idle' && p.role === 'civ' && i % 3 === 0 ? 'talk' : 'none');
-        p.visual.update(x, y, z, p.yaw, p.phase, lying ? 0 : p.speed, aiming, 0, lying, dt);
+        vis.setPose?.(brawl && p.punchT > 0 ? 'punch' : p.watching ? (i % 2 ? 'dance' : 'talk') : i === this.talkIndex ? 'talk' : p.state === 'idle' && p.role === 'civ' && i % 3 === 0 ? 'talk' : 'none');
+        vis.update(x, y, z, p.yaw, p.phase, lying ? 0 : p.speed, aiming, 0, lying, dt);
         continue;
       }
       baseMatrix(this.base, x, y, z, p.yaw, lying, p.tumble, p.roll);
@@ -1497,8 +1521,59 @@ export class Pedestrians {
     this.drawn = k;
   }
 
+  /**
+   * Low / Medium: hand the pooled skinned models to the nearest on-screen people (matching
+   * body), take them back from anyone who drifted out of range. Render only.
+   */
+  private assignNear(camPos: THREE.Vector3): void {
+    const n = this.peds.length;
+    const lim = (NEAR_RANGE + NEAR_HOLD) ** 2;
+    for (let i = 0; i < n; i++) {
+      const p = this.peds[i];
+      this.nearHolding[i] = this.nearSlot[i] >= 0;
+      this.nearChosen[i] = 0;
+      const d2 = (p.x - camPos.x) ** 2 + (p.z - camPos.z) ** 2;
+      this.nearDist[i] = p.active && d2 <= lim && _frustum.intersectsSphere(_sphere.set(_v.set(p.x, p.y + 0.9, p.z), 1.4)) ? Math.sqrt(d2) : Infinity;
+    }
+    const m = pickNear(this.nearDist, this.nearHolding, n, this.nearPool.length, this.nearOut);
+    for (let j = 0; j < m; j++) this.nearChosen[this.nearOut[j]] = 1;
+    // release
+    for (let s = 0; s < this.nearPool.length; s++) {
+      const e = this.nearPool[s];
+      if (e.owner >= 0 && (!this.nearChosen[e.owner] || this.peds[e.owner].app !== e.app)) {
+        this.nearSlot[e.owner] = -1;
+        e.owner = -1;
+        e.v.root.visible = false;
+      }
+    }
+    // assign
+    for (let j = 0; j < m; j++) {
+      const i = this.nearOut[j];
+      if (this.nearSlot[i] >= 0) continue;
+      const p = this.peds[i];
+      const female = p.app.hairStyle === 1;
+      let slot = -1;
+      for (let s = 0; s < this.nearPool.length; s++) {
+        const e = this.nearPool[s];
+        if (e.owner < 0 && e.v.female === female) { slot = s; break; }
+      }
+      if (slot < 0) continue; // no free body of the right kind: stays an instanced human
+      const e = this.nearPool[slot];
+      e.owner = i;
+      e.app = p.app;
+      e.v.retint(p.app);
+      e.v.root.visible = true;
+      this.nearSlot[i] = slot;
+    }
+  }
+
   dispose(): void {
     for (const o of this.offs) o();
+    for (const e of this.nearPool) {
+      this.ctx.scene.remove(e.v.root);
+      e.v.dispose();
+    }
+    this.nearPool.length = 0;
     for (const part of PARTS) if (this.meshes[part]) this.ctx.scene.remove(this.meshes[part]);
     for (const hm of this.hairMeshes) this.ctx.scene.remove(hm);
     for (const em of Object.values(this.extraMeshes)) if (em) this.ctx.scene.remove(em);

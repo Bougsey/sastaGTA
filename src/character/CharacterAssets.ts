@@ -100,6 +100,16 @@ export function createNpcVisual(app: Appearance): CharacterVisual | null {
   return templates.length ? new SkinnedCharacter(app) : null;
 }
 
+/** A pooled NPC visual (near-camera skinned people on Low / Medium): re-dress with `retint`. */
+export function createPooledNpcVisual(app: Appearance): SkinnedCharacter | null {
+  return templates.length ? new SkinnedCharacter(app) : null;
+}
+
+/** are the skinned character models loaded at all (any quality)? */
+export function characterModelsLoaded(): boolean {
+  return templates.length > 0;
+}
+
 type ClipKey = 'idle' | 'walk' | 'run' | 'sprint' | 'aim' | 'death' | 'punch' | 'swim' | 'dance' | 'talk' | 'sit';
 // order matters: 'sprint' is matched before 'run' grabs it
 const PATTERNS: Record<ClipKey, RegExp> = {
@@ -133,6 +143,7 @@ const ONCE: ReadonlySet<ClipKey> = new Set<ClipKey>(['death']);
 
 const _v = new THREE.Vector3();
 const _white = new THREE.Color(0xffffff);
+const _tc = new THREE.Color();
 const _qa = new THREE.Quaternion();
 const _qp = new THREE.Quaternion();
 const _qpi = new THREE.Quaternion();
@@ -142,7 +153,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 /** lower-body bones: left to the walk / run clip when the upper body aims */
 const LOWER_BODY = /pelvis|thigh|calf|foot|ball|root|ik_/i;
 
-class SkinnedCharacter implements CharacterVisual {
+export class SkinnedCharacter implements CharacterVisual {
   readonly root = new THREE.Group();
   private model: THREE.Object3D;
   private mixer: THREE.AnimationMixer;
@@ -167,6 +178,31 @@ class SkinnedCharacter implements CharacterVisual {
     }
   }
 
+  /** NPC clothing materials and their untinted colours (so a pooled visual can be re-dressed) */
+  private tints: { mat: THREE.MeshStandardMaterial; exact: string; name: string; base: THREE.Color }[] = [];
+  private baseScale = 1;
+  /** which body this visual uses (pools match it to the ped) */
+  get female(): boolean {
+    return this.isFemale;
+  }
+  private isFemale = false;
+
+  /** Re-dress this NPC visual for another person (pooled near-camera visuals). */
+  retint(app: Appearance): void {
+    for (const t of this.tints) {
+      const c = t.mat.color.copy(t.base);
+      if (t.exact === 'shirt') c.setHex(app.shirt);
+      else if (t.exact === 'pants') c.setHex(app.pants);
+      else if (t.exact === 'shoes') c.setHex(app.shoes);
+      else if (t.exact === 'hair') c.setHex(app.hair);
+      else if (t.exact === 'skin') c.setHex(app.skin).lerp(_white, 0.35);
+      else if (/shirt|top|jacket|torso|body|cloth|hoodie/.test(t.name)) c.lerp(_tc.setHex(app.shirt), 0.55);
+      else if (/pant|trouser|jean|leg|bottom/.test(t.name)) c.lerp(_tc.setHex(app.pants), 0.55);
+      else if (/hair/.test(t.name)) c.lerp(_tc.setHex(app.hair), 0.6);
+    }
+    this.model.scale.setScalar(this.baseScale * app.height);
+  }
+
   /** the player's own material copies, by slot name (character creator / shop outfits) */
   private slots = new Map<string, THREE.MeshStandardMaterial[]>();
 
@@ -175,6 +211,7 @@ class SkinnedCharacter implements CharacterVisual {
     const wantFemale = app ? app.hairStyle === 1 : look?.body === 'woman';
     const pool = templates.filter((x) => x.female === wantFemale);
     const t = !app ? (pool[0] ?? templates[0]) : pool.length ? pool[(app.shirt + app.pants) % pool.length] : templates[(app.shirt + app.pants) % templates.length];
+    this.isFemale = t.female;
     this.model = SkeletonClone!(t.gltf.scene);
     this.model.scale.setScalar(t.scale * (app ? app.height : 1));
     this.model.position.y = t.yOffset;
@@ -190,16 +227,7 @@ class SkinnedCharacter implements CharacterVisual {
             const c = mat.clone() as THREE.MeshStandardMaterial;
             const name = `${mat.name} ${m.name}`.toLowerCase();
             const exact = mat.name.toLowerCase();
-            if (c.color && exact === 'shirt') c.color.set(app.shirt);
-            else if (c.color && exact === 'pants') c.color.set(app.pants);
-            else if (c.color && exact === 'shoes') c.color.set(app.shoes);
-            else if (c.color && exact === 'hair') c.color.set(app.hair);
-            else if (c.color && exact === 'skin') c.color.set(app.skin).lerp(_white, 0.35);
-            else if (c.color) {
-              if (/shirt|top|jacket|torso|body|cloth|hoodie/.test(name)) c.color.lerp(new THREE.Color(app.shirt), 0.55);
-              else if (/pant|trouser|jean|leg|bottom/.test(name)) c.color.lerp(new THREE.Color(app.pants), 0.55);
-              else if (/hair/.test(name)) c.color.lerp(new THREE.Color(app.hair), 0.6);
-            }
+            if (c.color) this.tints.push({ mat: c, exact, name, base: c.color.clone() });
             this.materials.push(c);
             return c;
           };
@@ -229,6 +257,8 @@ class SkinnedCharacter implements CharacterVisual {
     });
     this.spines.sort((a, b) => a.name.localeCompare(b.name));
     this.spineOff = this.spines.map(() => new THREE.Quaternion());
+    this.baseScale = t.scale;
+    if (app) this.retint(app);
 
     this.mixer = new THREE.AnimationMixer(this.model);
     const clips = t.gltf.animations.length ? t.gltf.animations : sharedClips;
