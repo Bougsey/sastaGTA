@@ -74,3 +74,14 @@ export function strafeHips(rel: number): { hips: number; back: boolean } {
   }
   return { hips: Math.max(-1.1, Math.min(1.1, r)), back: false };
 }
+
+/** Jump forgiveness: a jump still works just after running off an edge (coyote time), and a
+ * press just before landing is kept and fires on touchdown (buffer). Older presses are dropped. */
+export const COYOTE_TIME = 0.12;
+export const JUMP_BUFFER = 0.15;
+export function coyoteJump(now: number, lastGroundAt: number, jumpedAt: number, velY: number): boolean {
+  return velY <= 0.5 && now - lastGroundAt <= COYOTE_TIME && jumpedAt < lastGroundAt;
+}
+export function bufferedJump(now: number, pressedAt: number): boolean {
+  return now - pressedAt <= JUMP_BUFFER;
+}

@@ -22,7 +22,7 @@ import { createGait, gaitStep } from './gaitLogic';
 import { bailDamage, BAIL_CARRY, BAIL_MIN_SPEED, ROPE_LIP_SEARCH, ROPE_RANGE, ropeDuration } from './gearLogic';
 import { canOpenChute, CHUTE_GLIDE, chuteVelY, dropHeight, fallDamage, FALL_STAGGER_HEIGHT } from './fallLogic';
 import { canClimb, climbDuration, climbPath, CLIMB_MAX, CLIMB_REACH } from './climbLogic';
-import { approachVelocity, stepUpHeight, WALK_SPEED } from './locomotionLogic';
+import { approachVelocity, bufferedJump, coyoteJump, stepUpHeight, WALK_SPEED } from './locomotionLogic';
 import { BREATH_MAX, breathStep, chuteClearance, DIVE_DEPTH, drownDamage } from './swimLogic';
 
 const HALF_H = 0.5;
@@ -122,6 +122,9 @@ export class Player {
   private jackPending: Vehicle | null = null;
   private thrownAt = -99;
   private jumpedAt = -99;
+  /** last time on the ground / last Space pressed in the air (coyote time + jump buffer) */
+  private lastGroundAt = -99;
+  private jumpBufAt = -99;
   private readonly gait = createGait();
   private jamCheck = 0;
   private leftVehicle: Vehicle | null = null;
@@ -385,7 +388,10 @@ export class Player {
     } else if (this.grounded) {
       this.velY = -1;
       if (this.chute) this.packChute();
-      if (input.consume('jump') && this.stagger <= 0 && !this.tryClimb()) {
+      this.lastGroundAt = ctx.time;
+      const press = input.consume('jump') || bufferedJump(ctx.time, this.jumpBufAt);
+      if (press) this.jumpBufAt = -99;
+      if (press && this.stagger <= 0 && !this.tryClimb()) {
         this.velY = JUMP;
         this.grounded = false;
         this.jumpedAt = ctx.time;
@@ -400,6 +406,10 @@ export class Player {
       this.hv.z = _move.z;
       this.tumbleRate = 0;
       this.tumble = 0;
+    } else if (!this.chute && this.stagger <= 0 && this.tumbleRate === 0 && coyoteJump(ctx.time, this.lastGroundAt, this.jumpedAt, this.velY) && input.consume('jump')) {
+      // just ran off a kerb or ledge: the jump still counts
+      this.velY = JUMP;
+      this.jumpedAt = ctx.time;
     } else {
       this.velY -= GRAVITY * dt;
       // Space in the air next to a wall: grab the ledge and pull up (jump-climb)
@@ -423,6 +433,8 @@ export class Player {
           ctx.hud.toast(this.hasChute ? 'Falling! Press Space to open your parachute' : 'Falling with no parachute!', 'warn');
         }
       }
+      // a press that did nothing up here is kept briefly for the landing
+      if (input.consume('jump')) this.jumpBufAt = ctx.time;
     }
 
     // knockback: friction on the ground, but in the air you keep flying

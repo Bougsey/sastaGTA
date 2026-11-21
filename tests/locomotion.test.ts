@@ -57,3 +57,17 @@ describe('aiming while moving', () => {
     expect(d.hips).toBeCloseTo(-0.6);
   });
 });
+
+import { bufferedJump, coyoteJump, COYOTE_TIME, JUMP_BUFFER } from '../src/character/locomotionLogic';
+describe('jump forgiveness', () => {
+  it('lets you jump just after walking off an edge, not later, and not twice', () => {
+    expect(coyoteJump(10.05, 10, -99, -1)).toBe(true);
+    expect(coyoteJump(10 + COYOTE_TIME + 0.05, 10, -99, -2)).toBe(false);
+    expect(coyoteJump(10.05, 10, 10, 6)).toBe(false); // already jumped from there
+  });
+  it('keeps a press made just before landing, drops old ones', () => {
+    expect(bufferedJump(5.1, 5)).toBe(true);
+    expect(bufferedJump(5 + JUMP_BUFFER + 0.1, 5)).toBe(false);
+    expect(bufferedJump(5, -99)).toBe(false);
+  });
+});
