@@ -442,3 +442,4 @@ Still open from the wishlist:
 ## Batch 39 (Nov 21): wider stuck scan + long-gun handling
 - [x] Stuck scan on the live build, random sidewalk/lane spots: Sasta 109/112 free (3 = passing cars/people, all free on re-run), Mumbai 70/80 free + 9 real walls + 1 bench. Nothing left to fix there
 - [x] Long guns (rifle/shotgun/SMG/sniper/bazooka) on the skinned model: two-bone IK on both arms (`armIkLogic.ts`, tested). Aimed: stock in the right shoulder, barrel along the aim, left hand on the foregrip (live: butt 7 cm from the shoulder joint, left hand 7 cm from the foregrip). Not aiming: low ready across the chest. Bazooka rests on the shoulder. Clip pose restored before each mixer update
+- [x] Jump forgiveness: 0.12 s coyote time, 0.15 s landing buffer. Fixed: a Space press in mid-air stayed latched forever and fired a surprise jump on landing. Live: stale press → 1 jump (was 2), press 0.08 s before landing → rejump, press 0.06 s after leaving a car roof → jump
