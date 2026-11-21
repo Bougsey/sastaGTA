@@ -376,6 +376,7 @@ export class SkinnedCharacter implements CharacterVisual {
   bankZ = 0;
   /** movement direction relative to facing (rad): strafing / backpedalling while aiming */
   moveRel = 0;
+  reload = -1;
   private spines: THREE.Object3D[] = [];
   /** the offset bendSpine left on each spine bone last frame (undone before the clips run:
    * a clip that doesn't animate the spine would otherwise let it pile up frame after frame) */
@@ -486,7 +487,9 @@ export class SkinnedCharacter implements CharacterVisual {
     const hold = GUN_HOLD[this.gunKind];
     const on = want && !!hold && this.arms.length === 2;
     this.ikW += ((on ? 1 : 0) - this.ikW) * Math.min(1, dt * 12);
-    this.aimMix += ((aimed || hold?.onShoulder ? 1 : 0) - this.aimMix) * Math.min(1, dt * 14);
+    const reloading = this.reload >= 0 && this.reload <= 1;
+    // a reload lowers the gun (the bazooka stays up on the shoulder)
+    this.aimMix += (((aimed && !reloading) || hold?.onShoulder ? 1 : 0) - this.aimMix) * Math.min(1, dt * 14);
     if (!hold || this.ikW < 0.01 || this.arms.length !== 2) return;
     for (let i = 0; i < 2; i++) {
       const a = this.arms[i];
@@ -529,8 +532,18 @@ export class SkinnedCharacter implements CharacterVisual {
     R.low.getWorldQuaternion(_qp);
     R.hand.quaternion.copy(_qp.invert().multiply(_qw));
     R.hand.updateMatrixWorld(true);
-    // left hand under the foregrip
+    // left hand under the foregrip (mid-reload: to the magazine, down to the belt for a fresh one, back)
     _t.set(0, -0.05, hold.fore).applyQuaternion(_qg).add(_g).addScaledVector(_f, -0.05);
+    if (reloading) {
+      const r = this.reload;
+      _a.set(0, -0.12, hold.onShoulder ? hold.butt + 0.06 : 0.04).applyQuaternion(_qg).add(_g);
+      R.up.getWorldPosition(_b).addScaledVector(UP, -0.5).addScaledVector(_r, -0.28).addScaledVector(_d2.set(Math.sin(yaw), 0, Math.cos(yaw)), 0.08);
+      const ss = (u: number) => u * u * (3 - 2 * u);
+      if (r < 0.25) _t.lerp(_a, ss(r / 0.25));
+      else if (r < 0.5) _t.lerpVectors(_a, _b, ss((r - 0.25) / 0.25));
+      else if (r < 0.78) _t.lerpVectors(_b, _a, ss((r - 0.5) / 0.28));
+      else _t.lerpVectors(_a, _t, ss((r - 0.78) / 0.22));
+    }
     L.hand.getWorldPosition(_c);
     _t.lerpVectors(_c, _t, w);
     _pole.copy(_r).multiplyScalar(-0.5).addScaledVector(UP, -1);

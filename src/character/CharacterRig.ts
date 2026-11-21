@@ -519,6 +519,8 @@ export interface CharacterVisual {
   bankZ?: number;
   /** optional: movement direction relative to facing (rad), for strafing while aiming */
   moveRel?: number;
+  /** optional: reload progress 0..1 (-1 = not reloading), for the support hand's mag change */
+  reload?: number;
   /** `tumble` (rad): head-over-heels rotation while flying through the air (thrown off a bike) */
   update(x: number, y: number, z: number, yaw: number, phase: number, speed: number, aiming: boolean, aimPitch: number, lying: number, dt: number, tumble?: number): void;
   muzzle(out: THREE.Vector3): THREE.Vector3;

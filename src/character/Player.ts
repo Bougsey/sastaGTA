@@ -84,7 +84,7 @@ export class Player {
   tipsy = 0;
   /** seconds of faster running left (after a drink) */
   refreshed = 0;
-  private sprinting = false;
+  sprinting = false;
   /** riding as a passenger (world/Rides): hidden, glued to this vehicle */
   riding: Vehicle | null = null;
   /** body armour (0..100, see combat/armorLogic): soaks most of each hit until used up */

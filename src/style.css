@@ -148,6 +148,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .debug { position: fixed; top: 8px; left: 8px; z-index: 15; font: 12px/1.4 ui-monospace, Consolas, monospace; pointer-events: none; }
 .debug-fps { display: none; background: rgba(0, 0, 0, 0.6); padding: 2px 6px; border-radius: 3px; width: max-content; }
 .debug-panel { display: none; margin-top: 4px; background: rgba(0, 0, 0, 0.72); padding: 8px; border-radius: 4px; max-width: 520px; pointer-events: auto; }
+.debug.show { left: auto; right: 8px; top: 150px; }
 .debug.show .debug-panel { display: block; }
 .debug.show .debug-fps { display: block; }
 .debug-stats { margin: 0 0 6px; white-space: pre-wrap; }

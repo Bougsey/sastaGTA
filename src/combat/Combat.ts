@@ -178,6 +178,7 @@ export class Combat {
     this.meleeAnim.t = -1;
     // (in a car R is the radio; an empty mag reloads on its own)
     if (!driving && input.consume('reload') && startReload(st, cfg)) ctx.audio.reload();
+    player.model.reload = st.reloading ? 1 - st.reloadTimer / cfg.reloadTime : -1;
 
     const pressed = input.consume('fire');
     const held = input.isHeld('fire');

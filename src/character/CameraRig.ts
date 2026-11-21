@@ -34,6 +34,8 @@ export class CameraRig {
   pitch = -0.12;
   mode: CamMode = 'foot';
   aimBlend = 0;
+  /** 0..1, eases in while sprinting on foot (a few degrees of FOV: a sense of pace) */
+  private sprintK = 0;
   private blend = 1;
   private blendFrom = new THREE.Vector3();
   private blendFromQ = new THREE.Quaternion();
@@ -229,7 +231,9 @@ export class CameraRig {
       _m.lookAt(cam.position, _look.addScaledVector(_dir, 10), UP);
       cam.quaternion.setFromRotationMatrix(_m);
       const wcfg = ctx.combat.currentConfig;
-      fov = THREE.MathUtils.lerp(s.fov, wcfg.adsFov, this.aimBlend);
+      const sprinting = player.sprinting && player.grounded && !player.swimming && this.ctx.settings.cameraFx;
+      this.sprintK += ((sprinting ? 1 : 0) - this.sprintK) * Math.min(1, dt * (sprinting ? 2.5 : 4));
+      fov = THREE.MathUtils.lerp(s.fov + 5 * this.sprintK, wcfg.adsFov, this.aimBlend);
     } else {
       const v = player.vehicle;
       if (v) {

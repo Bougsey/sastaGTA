@@ -252,7 +252,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done (verified: typecheck + tes
 
 ## Next up
 - [x] Polish: long-gun aim pose (Batch 39: two-bone arm IK)
-- [ ] Polish: the debug panel covers the mission panel (top-left) when it's open.
+- [x] Polish: the debug panel (F3) now opens on the right, clear of the mission panel
 - [x] Mission chains / unlocks, plus a "Jobs" page in the pause menu (Batch 11)
 - [x] Milestone 8: chunked city streaming (Batch 12)
 - [x] Motorbike (lean model) (done; closed 2026-11-14)
