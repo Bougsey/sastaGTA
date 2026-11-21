@@ -434,3 +434,4 @@ Still open from the wishlist:
 - [x] Ground de-penetration: capsule sunk ~1 cm into the road froze the controller entirely mid-street; lift back onto the surface each grounded step
 - [x] Scan (22 street spots × 8 directions, 1 s run): 174/176 move freely (was 116/176)
 - [x] Downtown towers: glass shopfront band (canvas texture, emissive at night), fascia ledge, cornice; brighter daytime hemisphere fill
+- [x] Aiming on the move (skinned player): Aim clip's upper body (lower-body tracks stripped) layered at weight 8 over walk/run; spine bent to the camera pitch and counter-twisted against the hip turn (world-axis rotations, undone each frame before the mixer); hips turn into strafes, walk plays reversed when backpedalling. Live check: gun within 11° of the aim standing (pitch -0.35..0.5), 14-15° moving (was: aim pitch ignored, arms swinging while aiming on the move)
