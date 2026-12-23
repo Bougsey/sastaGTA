@@ -557,9 +557,14 @@ export function buildBoatMesh(cfg: VehicleConfig, color: number): VehicleMeshPar
     R(s.lightGeo, rm.skin, sx * 0.22, top + 0.9, rz + 0.45, 0.07, 0.07, 0.08);
   }
   const head = new THREE.Mesh(police ? rm.helmetGeo : bm.head, police ? rm.helmet : rm.skin);
-  head.position.set(0, top + 1.72, rz);
+  // resting on the shoulders (the torso box ends at top + 1.28), with a neck and a cap of hair
+  head.position.set(0, top + (police ? 1.44 : 1.46), rz + 0.02);
   head.castShadow = true;
   rider.add(head);
+  if (!police) {
+    R(s.lightGeo, rm.skin, 0, top + 1.31, rz + 0.01, 0.1, 0.12, 0.1);
+    R(bm.head, rm.suit, 0, top + 1.5, rz - 0.01, 1.06, 0.8, 1.06);
+  }
   rider.visible = false;
   root.add(rider);
   const door = new THREE.Group();

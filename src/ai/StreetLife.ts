@@ -5,7 +5,7 @@ import { junctionControl } from '../world/india/density';
 import { formatMoney } from '../world/travelLogic';
 import {
   ALMS, almsSpots, blessing, BLESSING_HEAL, BRAWL_TIME, brawlLine, COPS_ARRIVE, COVER_TIME, CREWS, crookLook, GIVE_UP_DIST, MUG_TIME, NOTICE_DIST,
-  pickTrouble, RUN_TIME, scuffler, SHOOT_BACK, SHOOTOUT_TIME, START_DIST, streetAim, troubleGap, troubleReward, type AlmsSpot, type TroubleKind,
+  greying, pickTrouble, RUN_TIME, scuffler, SHOOT_BACK, SHOOTOUT_TIME, START_DIST, streetAim, troubleGap, troubleReward, type AlmsSpot, type TroubleKind,
 } from './streetCrimeLogic';
 import { THIEF_SPEED } from './thiefLogic';
 
@@ -87,6 +87,7 @@ export class StreetLife {
     p.x = p.px = x;
     p.z = p.pz = z;
     if (part === 'crook') {
+      for (let k = 0; k < 12 && greying(p.app); k++) peds.redress(i);
       peds.dress(i, crookLook(p.app, Math.random(), crew));
       p.armed = p.brave = true;
       p.thief = true; // dealing with them is no crime

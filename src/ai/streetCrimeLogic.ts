@@ -61,11 +61,15 @@ export function streetAim(d: number, cop: boolean): number {
   return Math.max(0.05, (cop ? 0.34 : 0.22) * (1 - d / 60));
 }
 
+/** grey or white hair: grandparents don't run with a crew */
+export function greying(a: Appearance): boolean {
+  const c = [a.hair >> 16, (a.hair >> 8) & 255, a.hair & 255];
+  return Math.min(...c) > 110 && Math.max(...c) - Math.min(...c) < 40;
+}
+
 /** who gets cast in a brawl: short hair, not grey, no skirt or saree */
 export function scuffler(a: Appearance): boolean {
-  const c = [a.hair >> 16, (a.hair >> 8) & 255, a.hair & 255];
-  const grey = Math.min(...c) > 110 && Math.max(...c) - Math.min(...c) < 40;
-  return a.hairStyle !== 1 && !grey && !(a.extras ?? []).some((e) => /saree|skirt|hijab|dupatta|kurti|bindi|sindoor/i.test(e.kind));
+  return a.hairStyle !== 1 && !greying(a) && !(a.extras ?? []).some((e) => /saree|skirt|hijab|dupatta|kurti|bindi|sindoor/i.test(e.kind));
 }
 
 const HOODIES = [0x1b1d22, 0x2f3338, 0x3a2430, 0x23303d, 0x40382c];

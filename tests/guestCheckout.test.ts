@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hmacSha256Hex } from '../src/online/shared/razorpaySig';
 
 // The real serverless functions, with Razorpay's API played by `rzp` below.
@@ -25,6 +25,10 @@ const pay = async (order: string, over: Partial<Payment> = {}) => {
   return { razorpay_order_id: order, razorpay_payment_id: id, razorpay_signature: await hmacSha256Hex(SECRET, `${order}|${id}`) };
 };
 
+// the first load pulls in firebase-admin, which is slow on a busy machine: not part of any test's time
+beforeAll(async () => {
+  await Promise.all(Object.values(files).map((load) => load()));
+}, 60_000);
 beforeEach(() => {
   orders = {};
   payments = {};

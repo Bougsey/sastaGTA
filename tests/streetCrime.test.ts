@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALMS, almsSpots, crookLook, pickTrouble, streetAim, TROUBLE_GAP, troubleGap, troubleReward } from '../src/ai/streetCrimeLogic';
+import { ALMS, almsSpots, crookLook, greying, pickTrouble, streetAim, TROUBLE_GAP, troubleGap, troubleReward } from '../src/ai/streetCrimeLogic';
 import { generateAppearance } from '../src/character/appearance';
 import { formatMoney } from '../src/world/travelLogic';
 import { mulberry32 } from '../src/world/CityGen';
@@ -28,6 +28,22 @@ describe('street trouble', () => {
     // the crowd they are drawn from is a mix, with no tone dominating
     expect(skins.size).toBeGreaterThanOrEqual(6);
     for (const n of skins.values()) expect(n / 600).toBeLessThan(0.3);
+  });
+  it('leaving out grey hair does not change who ends up in a crew', () => {
+    const r = mulberry32(11), all = new Map<number, number>(), cast = new Map<number, number>();
+    const add = (m: Map<number, number>, k: number) => m.set(k, (m.get(k) ?? 0) + 1);
+    const N = 6000;
+    let grey = 0;
+    for (let i = 0; i < N; i++) {
+      let a = generateAppearance('us', r);
+      add(all, a.skin);
+      if (greying(a)) grey++;
+      for (let k = 0; k < 12 && greying(a); k++) a = generateAppearance('us', r);
+      expect(greying(a)).toBe(false);
+      add(cast, a.skin);
+    }
+    expect(grey).toBeGreaterThan(0);
+    for (const [skin, n] of all) expect(Math.abs((cast.get(skin) ?? 0) - n) / N).toBeLessThan(0.03);
   });
   it('taking them alive pays more; street aim is wild', () => {
     for (const k of ['mugging', 'robbery', 'shootout'] as const) expect(troubleReward(k, true).money).toBeGreaterThan(troubleReward(k, false).money);

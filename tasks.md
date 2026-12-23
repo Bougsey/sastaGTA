@@ -457,4 +457,7 @@ Still open from the wishlist:
 - [x] Browser checks (silent): US events, alms, brawl, ad flow, crash paths. No console errors
 - [x] Info pages (`site/pages.ts`: guide, about, privacy, terms, refunds; contact + advertise once `VITE_SUPPORT_EMAIL` is set), sitemap, robots, share picture + tags; title screen on a Mumbai street
 - [x] Razorpay without accounts: signed receipts, restore by payment id, Sasta Pass window (`PassPanel.ts`). Server functions tested against a fake Razorpay (`guestCheckout.test.ts`). Not yet tried with real test keys
-- [ ] AdSense / Analytics / Razorpay dashboards; reels
+- [x] Dashboards: AdSense site added and sent for review; Google Analytics property live; Razorpay public key in place
+- [x] Three vertical ad reels cut from real gameplay with the game's own music (kept outside the repo)
+- [x] Found while filming: the boat driver's head floated above the body (fixed); crews no longer include grey-haired people (test: this doesn't change the mix of people cast)
+- [ ] Owner: Razorpay ReKYC + website approval, `RAZORPAY_KEY_SECRET` and `VITE_SUPPORT_EMAIL` in Vercel, approve refund wording; then a real test payment

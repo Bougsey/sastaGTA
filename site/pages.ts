@@ -95,7 +95,7 @@ export const PAGES: Page[] = [
       <ul><li>No ads anywhere in the game.</li><li>Double pay after jobs, ammo refills, car repairs, free coins and losing the cops, all without an ad.</li><li>Pass Gold paint for every car.</li></ul>
       <h2>Prices</h2>
       <div class="scroll"><table>${PLAN_IDS.map((i) => `<tr><td>${PLANS[i].name}</td><td>${formatRupees(PLANS[i].amount)}</td></tr>`).join('')}</table></div>
-      <p>One payment each time. Nothing renews by itself. Coins buy car paint, underglow and outfits in the in-game shop. They are for looks: nothing you can buy makes you stronger.</p>
+      <p>One payment each time. Nothing renews by itself. Coins buy car paint, underglow and outfits in the in-game shop. They are for looks only.</p>
       <h2>How to get it</h2>
       <p>Start the game, press Esc and choose Sasta Pass. Payments go through Razorpay (UPI, cards and more). It is active within a minute, on the device you bought it on, and a pass can be moved to another device with its payment id. No account needed.</p>
       <p>If something goes wrong, see <a href="/refunds">refunds and delivery</a>.</p>
