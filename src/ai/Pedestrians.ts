@@ -1621,12 +1621,14 @@ export class Pedestrians {
         if (part === 'hair') continue;
         const m = this.meshes[part];
         m.count = k;
+        m.visible = k > 0; // an empty batch still costs a draw call
         m.instanceMatrix.needsUpdate = true;
         if (m.instanceColor) m.instanceColor.needsUpdate = true;
       }
       for (let h = 0; h < this.hairMeshes.length; h++) {
         const hm = this.hairMeshes[h];
         hm.count = _hk[h];
+        hm.visible = hm.count > 0;
         hm.instanceMatrix.needsUpdate = true;
         if (hm.instanceColor) hm.instanceColor.needsUpdate = true;
       }
@@ -1634,6 +1636,7 @@ export class Pedestrians {
         const em = this.extraMeshes[ek];
         if (!em) continue;
         em.count = _ek[ek];
+        em.visible = em.count > 0;
         em.instanceMatrix.needsUpdate = true;
         if (em.instanceColor) em.instanceColor.needsUpdate = true;
       }

@@ -1,3 +1,4 @@
+import { shadowOnlyPass } from './chunks';
 import { photoSky } from './skyLogic';
 import * as THREE from 'three';
 import { lookOf, type StreetLook } from './india/streetLook';
@@ -109,6 +110,7 @@ export class Environment {
     const scene = ctx.scene;
     this.sun = new THREE.DirectionalLight(0xffffff, 3);
     this.sun.castShadow = ctx.quality.shadows;
+    if (ctx.quality.shadows) shadowOnlyPass(ctx.scene, this.sun.shadow);
     const sm = ctx.quality.shadowMapSize;
     this.sun.shadow.mapSize.set(sm, sm);
     const sc = this.sun.shadow.camera;
@@ -358,11 +360,12 @@ export class Environment {
 
   /**
    * Also called once while loading: whether there is a reflection map decides how every
-   * material's shader is built, so it has to be there before they are compiled.
+   * material's shader is built, so it has to be there before they are compiled. The sky has no
+   * colours for the hour yet at that point, so loading passes 0 to bake again on the first frame.
    */
-  bakeReflections(): void {
+  bakeReflections(again = 3): void {
     if (!this.pmrem) return;
-    this.envTimer = 3;
+    this.envTimer = again;
     const rt = this.pmrem.fromScene(this.envScene, 0, 0.1, 200);
     this.envRT?.dispose();
     this.envRT = rt;

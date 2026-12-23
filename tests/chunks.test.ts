@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { at, cellVisible, ChunkedInstances, partitionByCell } from '../src/world/chunks';
+import { at, cellVisible, ChunkedInstances, partitionByCell , shadowOnlyPass, stayPut } from '../src/world/chunks';
 import * as THREE from 'three';
 
 describe('chunked instances', () => {
@@ -43,16 +43,37 @@ describe('chunked instances', () => {
     const geo = new THREE.BoxGeometry(), mat = new THREE.MeshBasicMaterial();
     const ch = new ChunkedInstances(geo, mat, [at(0, 0, 0), at(5, 0, 5), at(300, 0, 0)], { cell: 60, maxDist: 240, shadowOnly: true });
     expect(ch.meshes.length).toBe(2);
-    let drawn = 0;
     for (const m of ch.meshes) {
-      expect([m.count, m.castShadow, m.receiveShadow]).toEqual([0, true, false]);
+      expect([m.castShadow, m.receiveShadow]).toEqual([true, false]);
       expect(m.boundingSphere!.radius).toBeGreaterThan(0.5); // still culled by where the instances are
-      (m.onBeforeShadow as () => void)();
-      drawn += m.count;
-      (m.onAfterShadow as () => void)();
-      expect(m.count).toBe(0);
     }
-    expect(drawn).toBe(3);
+    expect(ch.meshes.reduce((n, m) => n + m.count, 0)).toBe(3);
+    // hidden when the picture is listed, shown while the shadow map is drawn
+    const scene = new THREE.Scene(), sun = new THREE.DirectionalLight();
+    shadowOnlyPass(scene, sun.shadow);
+    expect(mat.visible).toBe(false);
+    sun.shadow.updateMatrices(sun);
+    expect(mat.visible).toBe(true);
+    (scene.onBeforeRender as () => void)();
+    expect(mat.visible).toBe(false);
     ch.dispose();
+  });
+});
+
+describe('scenery that stays put', () => {
+  it('is placed once, where its parents say, and not worked out again', () => {
+    const city = new THREE.Group(), fixed = new THREE.Group(), box = new THREE.Mesh(), car = new THREE.Mesh();
+    city.position.x = 5;
+    box.position.x = 2;
+    city.add(fixed.add(box), car);
+    stayPut(fixed);
+    city.updateMatrixWorld();
+    expect(box.matrixWorld.elements[12]).toBe(7);
+    let again = 0;
+    box.updateMatrixWorld = () => { again++; };
+    car.position.x = 1;
+    city.updateMatrixWorld();
+    expect(again).toBe(0);
+    expect(car.matrixWorld.elements[12]).toBe(6); // everything else still moves
   });
 });

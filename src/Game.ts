@@ -342,7 +342,7 @@ export class Game {
     // compile the shaders behind the loading bar, then draw once: pressing play starts at full speed
     progress(0.88, 'Warming up the engine');
     await new Promise((r) => setTimeout(r, 0));
-    ctx.env.bakeReflections();
+    ctx.env.bakeReflections(0);
     await warmShaders(renderer, scene, camera, game.composer?.renderTarget1 ?? null, game.glowMaterials, (done) => progress(0.88 + done * 0.11, 'Warming up the engine'));
     game.frame(0);
     progress(1, 'Ready');

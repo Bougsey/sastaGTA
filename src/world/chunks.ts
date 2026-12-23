@@ -61,6 +61,24 @@ export interface ChunkedOptions {
   shadowOnly?: boolean;
 }
 
+/** materials of the shadow-only batches: visible while the shadow map is drawn, and only then */
+const shadowMats = new Set<THREE.Material>();
+const showShadowOnly = (on: boolean): void => { for (const m of shadowMats) m.visible = on; };
+
+/**
+ * three.js lists what to draw first, then draws the shadow map, then the list. So a material that
+ * is hidden when the scene starts and shown when the light sets up its shadow casts a shadow
+ * without costing anything in the picture itself.
+ */
+export function shadowOnlyPass(scene: THREE.Scene, shadow: THREE.LightShadow): void {
+  scene.onBeforeRender = () => showShadowOnly(false);
+  const update = shadow.updateMatrices.bind(shadow);
+  shadow.updateMatrices = (light) => {
+    showShadowOnly(true);
+    update(light);
+  };
+}
+
 /** Instances of one geometry + material split into grid cells (see top of file). */
 export class ChunkedInstances implements Culled {
   readonly meshes: THREE.InstancedMesh[] = [];
@@ -69,9 +87,15 @@ export class ChunkedInstances implements Culled {
   private local: Int32Array;
   private centers: { x: number; z: number; r: number }[] = [];
   private maxDist: number;
+  private shadowMat: THREE.Material | null = null;
 
   constructor(geo: THREE.BufferGeometry, mat: THREE.Material, matrices: readonly THREE.Matrix4[], o: ChunkedOptions) {
     this.maxDist = o.maxDist;
+    if (o.shadowOnly) {
+      this.shadowMat = mat;
+      shadowMats.add(mat);
+      mat.visible = false;
+    }
     const pts = matrices.map((m) => {
       _p.setFromMatrixPosition(m);
       return { x: _p.x, z: _p.z };
@@ -92,17 +116,13 @@ export class ChunkedInstances implements Culled {
       const bs = mesh.boundingSphere!;
       this.centers.push({ x: bs.center.x, z: bs.center.z, r: bs.radius });
       if (o.shadowOnly) {
-        // no instances in the main pass; the shadow pass puts them back for its own draw
-        const n = mesh.count;
         mesh.castShadow = true;
         mesh.receiveShadow = false;
-        mesh.count = 0;
-        mesh.onBeforeShadow = () => { mesh.count = n; };
-        mesh.onAfterShadow = () => { mesh.count = 0; };
       }
       this.meshes.push(mesh);
       this.group.add(mesh);
     }
+    stayPut(this.group);
   }
 
   /** Change one instance's matrix (index into the original list). */
@@ -127,8 +147,23 @@ export class ChunkedInstances implements Culled {
   /** Disposes the instance buffers (not the shared geometry/material). */
   dispose(): void {
     for (const m of this.meshes) m.dispose();
+    if (this.shadowMat) shadowMats.delete(this.shadowMat);
     this.group.removeFromParent();
   }
+}
+
+/**
+ * For scenery that never moves once it is built: three.js otherwise works out the place of every
+ * object again on every frame (thousands of them in Mumbai, about 4 ms). Placed once, on the
+ * first frame, then left alone; showing and hiding still work.
+ */
+export function stayPut(o: THREE.Object3D): void {
+  let placed = false;
+  o.updateMatrixWorld = () => {
+    if (placed) return;
+    placed = true;
+    THREE.Object3D.prototype.updateMatrixWorld.call(o, true);
+  };
 }
 
 /** Something split into cells that can be hidden by distance. */
@@ -163,6 +198,7 @@ export class MergedChunks implements Culled {
       this.meshes.push(mesh);
       this.group.add(mesh);
     }
+    stayPut(this.group);
   }
 
   cull(camX: number, camZ: number, maxDist = this.o.maxDist): void {

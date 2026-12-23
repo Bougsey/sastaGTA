@@ -238,7 +238,7 @@ export class IndiaCity {
       const lod = p.lod ? LOD[p.lod] : null;
       add(new ChunkedInstances(this.geometry(p.shape as Exclude<Shape, 'sign'>, sides || undefined), this.material(mat), m, { cell: lod ? lod.cell : CHUNK_CELL, maxDist: lod ? Math.min(lod.far * vd, reach) : reach, receiveShadow: mat !== 'wire', colors: c }), p.layer);
     }
-    for (const { p, m } of casters.values()) {
+    if (this.ctx.quality?.shadows !== false) for (const { p, m } of casters.values()) {
       add(new ChunkedInstances(this.geometry(p.shape as Exclude<Shape, 'sign'>, 9), this.shadowMats[p.mat === 'leaf' ? 1 : 0], m, { cell: SHADOW.cell, maxDist: SHADOW.far, shadowOnly: true }), p.layer);
     }
     if (signs.length) add(new MergedChunks(signs, this.material('sign'), { cell: CHUNK_CELL, maxDist: reach }));

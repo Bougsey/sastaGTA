@@ -2,10 +2,11 @@
  * "What's new" (lazy chunk): shown once on the title screen after an update with new things to
  * try, and any time from the ✨ button. `NEWS_ID` goes up with each batch of notes.
  */
-export const NEWS_ID = 48;
+export const NEWS_ID = 49;
 const SEEN_KEY = 'sasta.news.seen';
 
 const NOTES: [string, string][] = [
+  ['🏎 Smoother Mumbai', 'The game no longer re-measures thousands of buildings, signs and wires that never move, so the Indian cities run noticeably smoother. The street you start on also has people on it from the first second.'],
   ['🥻 Dressed for the street', 'Up close, people in India now wear what they should: sarees, salwar kameez, kurtas, lungis, burqas, turbans and proper beards, all moving as they walk. No more ragged sleeves or trouser hems on anyone, you included.'],
   ['⚡ No more frozen start', 'The game used to hang for several seconds after pressing Play on a first visit. That work now happens behind the loading bar.'],
   ['🌇 Real sunsets, real masks', 'On Medium and High graphics the evening sky now turns orange and red instead of staying midday blue. On High, robbers wear their masks, crews their colours and police their uniforms. Indian streets draw about a third less geometry, with no change in looks.'],

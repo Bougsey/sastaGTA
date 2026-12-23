@@ -16,6 +16,18 @@ export const G = {
 
 export const groups = (membership: number, filter: number): number => ((membership & 0xffff) << 16) | (filter & 0xffff);
 
+/**
+ * After every step Rapier goes through all bodies and colliders (8,000 in Mumbai, over 1 ms) in
+ * case a soft body tore into new ones. There are none here; everything else is added and removed
+ * through the world, which keeps its lists up to date by itself.
+ */
+export function skipSoftBodyScan(world: World): void {
+  const scan = world.mapNewSoftBodies.bind(world);
+  world.mapNewSoftBodies = () => {
+    if (world.softBodies.len() > 0) scan();
+  };
+}
+
 /** Thin wrapper owning the Rapier world. Loaded lazily (the WASM is large). */
 export class Physics {
   readonly ray: RAPIER_NS.Ray;
@@ -35,6 +47,7 @@ export class Physics {
     const R = mod.default;
     await R.init();
     const world = new R.World({ x: 0, y: -9.81, z: 0 });
+    skipSoftBodyScan(world);
     return new Physics(R, world);
   }
 

@@ -468,5 +468,7 @@ Still open from the wishlist:
 - [x] First visit froze for about 13 s after Play (54 shaders compiled one by one on the first frame): `core/warmup.ts` compiles them in parallel while loading; no new shaders appear mid-game on Low
 - [x] High: spare 3D bodies are kept instead of rebuilt (body change 49 ms worst -> 6 ms); people outside the picture aren't animated
 - [x] People already on the pavements around you when the game opens (`Pedestrians.openingCrowd`); it used to start empty
+- [x] Mumbai frame time on Low down 14 to 38% in four old/new pairs (Intel graphics, from about 55-67 ms to 40-47 ms): scenery that never moves is placed once (`stayPut`), Rapier's soft-body scan is skipped (`skipSoftBodyScan`), shadow-only batches cost nothing outside the shadow pass (`shadowOnlyPass`) and aren't built with shadows off, empty crowd batches are hidden
+- [x] Medium/High started about 50% too bright for 3 seconds (reflections baked at load, before the sky had its colours); baked again on the first frame now
 - [ ] Next for speed: fewer draw calls in Mumbai (about 750 on Low, the US has about 360)
 - [ ] Owner: Razorpay ReKYC + website approval, `RAZORPAY_KEY_SECRET` and `VITE_SUPPORT_EMAIL` in Vercel, approve refund wording; then a real test payment
