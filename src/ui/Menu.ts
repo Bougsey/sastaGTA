@@ -1,3 +1,4 @@
+import { FREE_STUFF, type FreeStuff } from '../ads/offerLogic';
 import type { Settings } from '../core/Settings';
 import { deviceLabel } from '../core/Settings';
 import { detectQuality, probeDevice } from '../core/deviceProbe';
@@ -9,7 +10,8 @@ export interface MenuCallbacks {
   load(): boolean;
   quit(): void;
   /** resolves with a message to flash */
-  refillAd(): Promise<string>;
+  /** free stuff for watching an ad: resolves with what to tell the player */
+  claimFree(slot: FreeStuff): Promise<string>;
   /** fills the Profile tab (accounts configured only) */
   renderProfile?(panel: HTMLElement): void;
   settingsChanged(s: Settings, needsReload: boolean): void;
@@ -204,19 +206,22 @@ export class Menu {
           <button data-a="resume" class="primary">Resume</button>
           <button data-a="save">Save game</button>
           <button data-a="load">Load last save</button>
-          <button data-a="ad">▶ Watch ad &middot; refill ammo</button>
           <button data-a="fs">Fullscreen (lets Ctrl work as a key)</button>
           <button data-a="quit">Quit to title</button>
         </div>
+        <h3 class="menu-sub">Free stuff <small>watch a short ad</small></h3>
+        <div class="menu-free">${FREE_STUFF.map((f) => `<button data-free="${f.slot}">▶ ${f.label}</button>`).join('')}</div>
         <div class="menu-flash"></div>`;
+      this.panel.querySelector('.menu-free')!.addEventListener('click', (e) => {
+        const b = (e.target as HTMLElement).closest('button');
+        if (b) void this.cb.claimFree(b.dataset.free as FreeStuff).then((m) => this.flash(m));
+      });
       this.panel.querySelector('.menu-buttons')!.addEventListener('click', (e) => {
         const a = (e.target as HTMLElement).closest('button')?.dataset.a;
         if (a === 'resume') this.cb.resume();
         else if (a === 'save') this.flash(this.cb.save() ? 'Saved.' : 'Saving failed (storage blocked?)');
         else if (a === 'load') this.flash(this.cb.load() ? 'Loaded.' : 'No save found.');
-        else if (a === 'ad') {
-          void this.cb.refillAd().then((m) => this.flash(m));
-        } else if (a === 'fs') {
+        else if (a === 'fs') {
           // fullscreen + keyboard lock: browser shortcuts like Ctrl+W go to the game instead
           // of closing the tab (Chrome/Edge; elsewhere it's just fullscreen)
           void document.documentElement.requestFullscreen?.().then(() => {
@@ -257,6 +262,7 @@ export class Menu {
           <label>Mouse sensitivity <span data-o="mouseSensitivity"></span><input type="range" name="mouseSensitivity" min="0.2" max="3" step="0.05"></label>
           <label class="check"><input type="checkbox" name="invertY"> Invert Y axis</label>
           <label>Volume <span data-o="volume"></span><input type="range" name="volume" min="0" max="1" step="0.05"></label>
+          <label>Music <span data-o="music"></span><input type="range" name="music" min="0" max="1" step="0.05"></label>
           <label>Weather
             <select name="weather">
               <option value="auto">Dynamic</option><option value="clear">Clear</option><option value="rain">Rain</option><option value="fog">Fog</option>
@@ -283,6 +289,7 @@ export class Menu {
       q('mouseSensitivity').value = String(s.mouseSensitivity);
       (q('invertY') as HTMLInputElement).checked = s.invertY;
       q('volume').value = String(s.volume);
+      q('music').value = String(s.music);
       q('weather').value = s.weather;
       q('timeScale').value = String(s.timeScale);
       (q('showFps') as HTMLInputElement).checked = s.showFps;
@@ -309,6 +316,7 @@ export class Menu {
         form.querySelector('[data-o="fov"]')!.textContent = `${s.fov}°`;
         form.querySelector('[data-o="mouseSensitivity"]')!.textContent = s.mouseSensitivity.toFixed(2);
         form.querySelector('[data-o="volume"]')!.textContent = `${Math.round(s.volume * 100)}%`;
+        form.querySelector('[data-o="music"]')!.textContent = s.music === 0 ? 'off' : `${Math.round(s.music * 100)}%`;
         form.querySelector('[data-o="timeScale"]')!.textContent = s.timeScale === 0 ? 'frozen' : `${Math.round(24 / s.timeScale)} min`;
       };
       label();
@@ -320,6 +328,7 @@ export class Menu {
         s.mouseSensitivity = Number(q('mouseSensitivity').value);
         s.invertY = (q('invertY') as HTMLInputElement).checked;
         s.volume = Number(q('volume').value);
+        s.music = Number(q('music').value);
         s.weather = q('weather').value as Settings['weather'];
         s.timeScale = Number(q('timeScale').value);
         s.showFps = (q('showFps') as HTMLInputElement).checked;

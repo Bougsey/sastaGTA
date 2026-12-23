@@ -109,7 +109,7 @@ export function validateSave(obj: unknown): SaveData | null {
     daily: o.daily ?? null,
     stuntJumps: o.stuntJumps === undefined ? undefined : validateStuntJumps(o.stuntJumps),
     city,
-    travel: validateTravel(o.travel),
+    travel: validateTravel(o.travel, city),
     missionsDone: Array.isArray(o.missionsDone) ? o.missionsDone.filter((x): x is string => typeof x === 'string').slice(0, 64) : [],
   };
 }

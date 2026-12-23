@@ -20,7 +20,8 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('sasta-') && k !== CACHE).map((k) => caches.delete(k))))
+    // keep the version before this one too: a tab still open on it may yet need its files
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('sasta-') && k !== CACHE).slice(0, -1).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });

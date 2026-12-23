@@ -45,6 +45,9 @@ export interface Appearance {
   height: number;
   width: number;
   hairStyle: 0 | 1 | 2; // short, long, bald
+  /** headwear on the skinned model (accessories.ts); the box rig uses `extras` */
+  hat?: number;
+  hatColor?: number;
   /** optional garments / details drawn on top (saree, turban, bindi...; see extraKinds.ts) */
   extras?: Extra[];
 }
@@ -223,6 +226,34 @@ export interface PoseParams {
   rifle?: boolean;
   /** hip sway when walking (1 = default) */
   sway?: number;
+}
+
+/** Directed street poses for the box rig: hands up, sitting cross-legged or standing with a hand out. */
+export function applyActPose(out: Pose, act: 'handsUp' | 'sit' | 'ask', t: number): void {
+  const r = out.rot;
+  const s = Math.sin(t * 2.2);
+  if (act === 'handsUp') {
+    r.shoulderL.x = r.shoulderR.x = -2.55 + Math.sin(t * 11) * 0.04; // shaking a little
+    r.shoulderL.z = 0.35;
+    r.shoulderR.z = -0.35;
+    r.elbowL.x = r.elbowR.x = -0.75;
+    r.neck.x = 0.12;
+    return;
+  }
+  // one hand held out, palm up
+  r.shoulderR.x = -0.95 + s * 0.05;
+  r.elbowR.x = -0.55;
+  r.neck.x = act === 'sit' ? -0.18 : 0.05;
+  if (act === 'sit') {
+    r.hipL.x = r.hipR.x = -1.5;
+    r.hipL.z = 0.55;
+    r.hipR.z = -0.55;
+    r.kneeL.x = r.kneeR.x = 2.0;
+    r.shoulderL.x = -0.5;
+    r.elbowL.x = -0.6;
+    r.spine.x = 0.12;
+    out.bob = -0.72;
+  }
 }
 
 /** Procedural dance (for the box-rig humans): bouncing knees, hip sway, arms pumping overhead. */
@@ -503,7 +534,7 @@ export function baseMatrix(out: THREE.Matrix4, x: number, y: number, z: number, 
 
 /** Common interface for the player's visual (procedural rig or skinned glTF model). */
 /** full-body actions a skinned model can play over the movement clips */
-export type CharPose = 'none' | 'swim' | 'dance' | 'talk' | 'sit' | 'punch';
+export type CharPose = 'none' | 'swim' | 'dance' | 'talk' | 'sit' | 'punch' | 'handsUp';
 
 export interface CharacterVisual {
   readonly root: THREE.Object3D;

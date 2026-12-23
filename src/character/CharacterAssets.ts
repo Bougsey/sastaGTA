@@ -244,7 +244,11 @@ export class SkinnedCharacter implements CharacterVisual {
       else if (/hair/.test(t.name)) c.lerp(_tc.setHex(app.hair), 0.6);
     }
     this.model.scale.setScalar(this.baseScale * app.height);
+    // masks and bandanas (street crooks); the next person in this body gets a bare head again
+    if (app.hat || this.hatOn) this.setAccessories({ hat: app.hat ?? 0, hatColor: app.hatColor ?? 0x111111, shades: false });
+    this.hatOn = !!app.hat;
   }
+  private hatOn = false;
 
   /** the player's own material copies, by slot name (character creator / shop outfits) */
   private slots = new Map<string, THREE.MeshStandardMaterial[]>();
@@ -427,6 +431,7 @@ export class SkinnedCharacter implements CharacterVisual {
     if (lying > 0) key = 'death';
     else if (this.pose === 'swim') key = 'swim';
     else if (swinging || this.pose === 'punch') key = 'punch';
+    else if (this.pose === 'handsUp') key = 'idle';
     else if (this.pose !== 'none' && speed < 0.5) key = this.pose;
     else if (aiming && (speed < 0.4 || !this.aimUpper)) key = 'aim';
     else if (speed > 6.2) key = 'sprint';
@@ -455,6 +460,7 @@ export class SkinnedCharacter implements CharacterVisual {
     this.bendSpine(aiming && lying <= 0 ? aimPitch : 0, yaw, dt);
     const armsFree = lying <= 0 && this.pose === 'none' && !swinging && this.gunVisible && !this.melee?.kind;
     this.holdLongGun(armsFree, armsFree && aiming, yaw, dt);
+    if (this.pose === 'handsUp' && lying <= 0) this.raiseHands(yaw);
     for (const k of WEAPON_ORDER) this.guns[k].visible = this.gunVisible && !this.melee?.kind && k === this.gunKind;
   }
 
@@ -486,7 +492,7 @@ export class SkinnedCharacter implements CharacterVisual {
   }
 
   /** Hat and sunglasses from the character creator (replaces whatever was on). */
-  setAccessories(look: Look): void {
+  setAccessories(look: Pick<Look, 'hat' | 'hatColor' | 'shades'>): void {
     const a = this.headAnchor;
     if (!a) return;
     for (const c of [...a.children]) a.remove(c);
@@ -577,6 +583,26 @@ export class SkinnedCharacter implements CharacterVisual {
     _t.lerpVectors(_c, _t, w);
     _pole.copy(_r).multiplyScalar(-0.5).addScaledVector(UP, -1);
     this.reach(L, _t, _pole);
+  }
+
+  /** Hands up: both hands beside and above the head (put back before the next mixer update). */
+  private raiseHands(yaw: number): void {
+    if (this.arms.length !== 2) return;
+    this.root.updateMatrixWorld(true);
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    for (let i = 0; i < 2; i++) {
+      const a = this.arms[i];
+      this.armSave[i * 3].copy(a.up.quaternion);
+      this.armSave[i * 3 + 1].copy(a.low.quaternion);
+      this.armSave[i * 3 + 2].copy(a.hand.quaternion);
+      a.up.getWorldPosition(_a);
+      // outward = whichever side of the body this shoulder is on
+      const side = Math.sign((_a.x - this.root.position.x) * c - (_a.z - this.root.position.z) * s) || 1;
+      _t.set(_a.x + side * c * 0.16 + s * 0.12, _a.y + 0.42, _a.z - side * s * 0.16 + c * 0.12);
+      _pole.set(side * c, -0.2, -side * s);
+      this.reach(a, _t, _pole);
+    }
+    this.ikOn = true;
   }
 
   /** Two-bone IK: swing the upper arm so the elbow lands on the solved spot, then the forearm onto the target. */

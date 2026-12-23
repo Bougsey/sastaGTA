@@ -105,7 +105,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'everycorner', name: 'Every Corner', desc: `Find all ${STASH_COUNT} secret stashes.`, hint: 'Leave no corner unturned.', xp: 800, coins: 250, stat: 'stashes', need: STASH_COUNT },
   { id: 'workaholic', name: 'Workaholic', desc: 'Finish 4 jobs.', hint: 'Orange markers pay well.', xp: 300, coins: 80, stat: 'missions', need: 4 },
   { id: 'mostwanted', name: 'Most Wanted', desc: 'Survive 60 seconds at 5 stars.', hint: 'Max heat. Hold on.', xp: 600, coins: 150, stat: 'fiveStarTime', need: 60 },
-  { id: 'plumber', name: 'Public Water Feature', desc: 'Burst 5 fire hydrants.', hint: 'Red, short, and full of pressure.', xp: 120, coins: 30, stat: 'hydrants', need: 5 },
+  { id: 'plumber', name: 'Public Water Feature', desc: 'Knock over 5 hydrants or street taps.', hint: 'By the kerb, short, and full of pressure.', xp: 120, coins: 30, stat: 'hydrants', need: 5 },
   { id: 'castaway', name: 'Castaway', desc: 'Set foot on the lighthouse island.', hint: 'Not everything is on the map’s land.', xp: 200, coins: 50, stat: 'island', need: 1 },
   { id: 'davyjones', name: 'Davy Jones’ Garage', desc: 'Sink a car in the harbor.', hint: 'The piers don’t have railings at the end.', xp: 150, coins: 40, stat: 'carsSunk', need: 1 },
   { id: 'tape', name: 'Held Together With Tape', desc: 'Keep driving a car that has lost 4 parts.', hint: 'Who needs bumpers?', xp: 150, coins: 40, stat: 'partsLost', need: 4 },

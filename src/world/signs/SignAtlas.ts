@@ -13,6 +13,9 @@ const COLS = 4, ROWS = 4;
 const CW = 512, CH = 170;
 const BOARD_BG = [0xf2c200, 0xd2232a, 0x1e7b3a, 0x2a6fb0, 0xffffff, 0xf59e0b, 0x7a2430, 0x111111, 0x00838f, 0xede3c8];
 
+/** road notices and public signs in the string lists: not names for a shop */
+const NOT_A_SHOP = new Set(['CAUTION', 'ENTRY', 'DRIVE SLOWLY', 'GO SLOW', 'WELCOME', 'BUS STOP', 'SCHOOL', 'HOSPITAL', 'RUGNALAYA']);
+
 let fontsPromise: Promise<void> | null = null;
 /** Loads the Devanagari / Kannada faces once (FontFace API). Resolves even if loading fails. */
 export function loadSignFonts(): Promise<void> {
@@ -52,7 +55,7 @@ export class SignAtlas {
         continue;
       }
       const lang = rnd() < 0.6 ? script[0] : script[Math.floor(rnd() * script.length)];
-      const list = SIGN_STRINGS[lang];
+      const list = SIGN_STRINGS[lang].filter((x) => !NOT_A_SHOP.has(x.en));
       const str = list[Math.floor(rnd() * list.length)];
       this.boards.push({ lang, text: str.text, en: str.en, bg });
     }

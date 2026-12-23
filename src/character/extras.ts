@@ -116,6 +116,18 @@ function geometryFor(kind: ExtraKind): THREE.BufferGeometry {
     }
     case 'quiff':
       return new THREE.SphereGeometry(0.105, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1.02, 0.75, 1.12).translate(0, 0.19, 0.012);
+    case 'balaclava': {
+      // two shells that leave a slit at the eyes
+      const top = new THREE.SphereGeometry(0.121, 16, 6, 0, Math.PI * 2, 0, Math.PI * 0.4).scale(1, 1.12, 1.08).translate(0, 0.12, 0);
+      const low = new THREE.SphereGeometry(0.121, 16, 6, 0, Math.PI * 2, Math.PI * 0.54, Math.PI * 0.4).scale(1, 1.12, 1.08).translate(0, 0.12, 0);
+      const back = new THREE.SphereGeometry(0.12, 10, 4, Math.PI * 0.75, Math.PI * 1.5, Math.PI * 0.38, Math.PI * 0.18).scale(1, 1.12, 1.08).translate(0, 0.12, 0);
+      return mergeGeometries([top.toNonIndexed(), low.toNonIndexed(), back.toNonIndexed()])!;
+    }
+    case 'bandana':
+      return mergeGeometries([
+        new THREE.SphereGeometry(0.121, 16, 6, 0, Math.PI * 2, 0, Math.PI * 0.42).scale(1, 1.02, 1.08).translate(0, 0.14, -0.004).toNonIndexed(),
+        new THREE.BoxGeometry(0.05, 0.05, 0.04).translate(0, 0.14, -0.14).toNonIndexed(),
+      ])!;
     case 'chain':
       return mergeGeometries([
         strip([0.06, 0.48, 0.07], [0.0, 0.4, 0.125], 0.012, 0.006),

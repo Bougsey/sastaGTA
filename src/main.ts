@@ -7,12 +7,16 @@ import './ui/travel.css';
 import { loadSettings, resolveQuality, safeStorage } from './core/Settings';
 import { assetTier, detectQuality, probeDevice, probeNet } from './core/deviceProbe';
 import { SaveSystem, type SaveData } from './save/SaveSystem';
-import { CITIES, type CityId } from './world/theme';
+import { CITIES, DEFAULT_CITY, START_CITIES, type CityId } from './world/theme';
 import type { ArrivalKind } from './world/travelLogic';
 import type { Game, Scenario } from './Game';
 import { TitleMusic } from './audio/titleTheme';
 import { OnlineHub } from './online/hub';
 import { chooseSave } from './online/cloudSaveLogic';
+import { initAnalytics, track, validGaId } from './online/analytics';
+import { installErrorReporting, reportError } from './core/errorReport';
+import { isStaleBuildError, mayAutoReload, startErrorText } from './core/faultLogic';
+import { showCrash } from './ui/crashScreen';
 
 const params = new URLSearchParams(location.search);
 const scenario = (params.get('scenario') as Scenario) ?? null;
@@ -49,6 +53,33 @@ if (import.meta.env.PROD && online.cfg.analytics) {
 }
 
 let game: Game | null = null;
+
+installErrorReporting();
+initAnalytics(import.meta.env.PROD ? validGaId(import.meta.env.VITE_GA_ID) : null);
+
+// A new version was deployed while this tab was open: its old files are gone. Fetch the new
+// page once and carry on from where the player was, instead of failing on Play.
+const RELOAD_KEY = 'sasta.reloadedAt';
+const RESUME_KEY = 'sasta.resume';
+function reloadOnce(resume: 'new' | 'continue' | null): boolean {
+  try {
+    const last = sessionStorage.getItem(RELOAD_KEY);
+    if (!navigator.onLine || !mayAutoReload(last === null ? null : Number(last), Date.now())) return false;
+    sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+    if (resume) sessionStorage.setItem(RESUME_KEY, resume);
+  } catch {
+    return false; // no session storage: can't guard against a reload loop, so don't
+  }
+  location.reload();
+  return true;
+}
+const hasWebGL = () => {
+  try {
+    return !!document.createElement('canvas').getContext('webgl2');
+  } catch {
+    return false;
+  }
+};
 
 // Offline / installable (PWA): production builds only (the dev server serves source files)
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
@@ -101,6 +132,37 @@ if (!params.has('autostart') && !scenario) {
   void import('./ui/whatsNew').then((m) => {
     if (m.shouldShowNews(store) && !title.classList.contains('hidden')) m.openWhatsNew(store);
   });
+}
+
+// Where a new game starts: two Indian cities. The US is another country: you fly there in the game.
+const START_KEY = 'sasta.startCity';
+let startCity: CityId = DEFAULT_CITY;
+{
+  const saved = store?.getItem(START_KEY) as CityId | null | undefined;
+  if (saved && START_CITIES.includes(saved)) startCity = saved;
+  const row = document.getElementById('title-start')!;
+  const BLURB: Partial<Record<CityId, [string, string]>> = {
+    mumbai: ['Mumbai style', 'Sea face, chawls, black-and-yellow taxis'],
+    bengaluru: ['Bengaluru style', 'Rain trees, metro, tech parks, worse traffic'],
+  };
+  const paintStart = () => row.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.city === startCity)));
+  for (const id of START_CITIES) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.city = id;
+    b.setAttribute('role', 'radio');
+    b.innerHTML = `<b>${CITIES[id].name}</b><i>${BLURB[id]![0]}</i><small>${BLURB[id]![1]}</small>`;
+    b.addEventListener('click', () => {
+      startCity = id;
+      store?.setItem(START_KEY, id);
+      paintStart();
+    });
+    row.appendChild(b);
+  }
+  const abroad = document.createElement('p');
+  abroad.textContent = `✈ ${CITIES.sasta.name}, USA: buy a visa and a ticket at the airport`;
+  row.appendChild(abroad);
+  paintStart();
 }
 
 let cloudSave: SaveData | null = null;
@@ -183,7 +245,7 @@ async function launch(useSave: boolean, trip?: { save: SaveData; how: ArrivalKin
   loader.classList.toggle('travel', !!trip);
   const card = route;
   if (trip) {
-    const to = CITIES[trip.save.city ?? 'sasta'];
+    const to = CITIES[trip.save.city ?? DEFAULT_CITY];
     card.innerHTML = `<span class="mode">${trip.how === 'airport' ? '✈' : '⛴'}</span><b>${to.name}</b><i>${trip.how === 'airport' ? 'In flight' : trip.how === 'ferry' ? 'At sea' : 'Sailing without papers'}...</i>`;
   }
   try {
@@ -195,9 +257,10 @@ async function launch(useSave: boolean, trip?: { save: SaveData; how: ArrivalKin
       scenario: trip ? null : scenario,
       debug,
       vehicle: trip ? undefined : vehicle,
-      city: trip ? trip.save.city : save ? save.city : world,
+      city: trip ? trip.save.city : save ? save.city : world ?? startCity,
       arrival: trip ? trip.how : null,
       onQuit: quit,
+      onCrash: crashed,
       onTravel: (s, how) => {
         // called outside the frame: tear the old city down, then load the next behind the flight screen
         game?.dispose();
@@ -212,10 +275,11 @@ async function launch(useSave: boolean, trip?: { save: SaveData; how: ArrivalKin
       },
     });
     loader.classList.remove('show');
+    track('level_start', { level_name: game.ctx.theme.id, returning: !!save });
     const cta = document.getElementById('click-to-play')!;
     const h2 = cta.querySelector('h2')!;
     const touch = matchMedia('(pointer: coarse)').matches;
-    h2.textContent = trip ? `Welcome to ${CITIES[trip.save.city ?? 'sasta'].name}` : touch ? 'Tap to play' : 'Click to play';
+    h2.textContent = trip ? `Welcome to ${CITIES[trip.save.city ?? DEFAULT_CITY].name}` : touch ? 'Tap to play' : 'Click to play';
     const sub = cta.querySelector('p');
     if (sub && touch) sub.textContent = 'Left thumb: move / steer · right side: look · buttons: fire, jump, enter cars. Landscape works best.';
     cta.classList.add('show');
@@ -228,16 +292,50 @@ async function launch(useSave: boolean, trip?: { save: SaveData; how: ArrivalKin
           .catch(() => {});
       }
       game!.start();
-      if (save) void game!.ctx.ads.request('resumeSession');
+      if (trip) void game!.ctx.ads.request('travel');
+      else if (save) void game!.ctx.ads.request('resumeSession');
     };
     // A user gesture is needed for pointer lock + audio
     const overlay = document.getElementById('click-to-play')!;
     overlay.addEventListener('click', go, { once: true });
   } catch (err) {
     console.error(err);
-    label.textContent = `Failed to start: ${(err as Error).message}`;
-    label.classList.add('error');
+    const msg = (err as Error)?.message ?? String(err);
+    // tear down whatever was half built
+    game?.dispose();
+    game = null;
+    app.replaceChildren();
+    if (isStaleBuildError(msg) && !trip && reloadOnce(useSave ? 'continue' : 'new')) return;
+    reportError(`start: ${msg}`, true);
+    loader.classList.remove('show');
+    showCrash("Couldn't start the game", startErrorText(msg, navigator.onLine, hasWebGL()), [
+      { label: 'Try again', primary: true, run: () => void launch(useSave || !!trip) },
+      { label: 'Back to title', run: quit },
+    ]);
   }
+}
+
+/** The running game hit something it can't recover from (progress was saved first). */
+function crashed(reason: 'fault' | 'graphics', detail: string): void {
+  reportError(`crash ${reason}: ${detail}`, true);
+  // tear down after this frame has unwound
+  setTimeout(() => {
+    try {
+      game?.dispose();
+    } catch (e) {
+      console.error(e);
+    }
+    game = null;
+    app.replaceChildren();
+    showCrash(
+      reason === 'graphics' ? 'Your graphics driver restarted' : 'The game hit a problem',
+      reason === 'graphics' ? 'Your progress is saved. If this keeps happening, pick Low in the graphics settings.' : 'Your progress is saved. You can pick up right where you were.',
+      [
+        { label: 'Continue', primary: true, run: () => void launch(true) },
+        { label: 'Back to title', run: quit },
+      ],
+    );
+  }, 0);
 }
 
 function quit(): void {
@@ -259,7 +357,15 @@ cloudBtn.addEventListener('click', () => {
   void launch(true);
 });
 refreshTitle();
+let resume: string | null = null;
+try {
+  resume = sessionStorage.getItem(RESUME_KEY);
+  sessionStorage.removeItem(RESUME_KEY);
+} catch {
+  /* private mode */
+}
 if (autostart) void launch(false);
+else if (resume) void launch(resume === 'continue');
 else prefetchGame();
 
 /**

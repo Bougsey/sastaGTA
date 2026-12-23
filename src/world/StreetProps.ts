@@ -47,6 +47,24 @@ function hydrantGeo(): THREE.BufferGeometry {
   ])!;
 }
 
+/** India has no kerbside hydrants: a municipal water tap on its concrete post, with the pots queuing. */
+function tapGeo(): THREE.BufferGeometry {
+  const post = 0xa9a294, brass = 0xb0893a;
+  const pot = (x: number, z: number, c: number, s = 1) => [
+    part(new THREE.SphereGeometry(0.17 * s, 10, 7).scale(1, 0.95, 1), c, x, 0.17 * s, z),
+    part(new THREE.CylinderGeometry(0.1 * s, 0.075 * s, 0.09, 10), c, x, 0.36 * s, z),
+  ];
+  return mergeGeometries([
+    part(box(0.9, 0.09, 0.8), 0x8d877b, 0, 0.045, 0.1),
+    part(box(0.24, 1.05, 0.2), post, 0, 0.52, -0.12),
+    part(box(0.3, 0.07, 0.26), 0x2f6fb0, 0, 1.07, -0.12),
+    part(cyl(0.028, 0.26, 8).rotateX(Math.PI / 2), brass, 0, 0.8, 0.08),
+    part(cyl(0.03, 0.1, 8), brass, 0, 0.74, 0.2),
+    part(box(0.15, 0.025, 0.03), brass, 0, 0.88, 0.1),
+    ...pot(0, 0.24, 0xe2711d), ...pot(0.33, 0.34, 0x1f7fc4, 0.9), ...pot(-0.32, 0.3, 0x2f9e58, 0.95), ...pot(0.62, 0.16, 0xd9c22e, 0.85),
+  ])!;
+}
+
 function benchGeo(): THREE.BufferGeometry {
   const wood = 0x8a5a35, metal = 0x2a2d31;
   const parts: THREE.BufferGeometry[] = [];
@@ -109,7 +127,7 @@ export class StreetProps {
   constructor(private ctx: GameContext) {
     this.mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.15 });
     const spots = streetPropLayout(ctx.layout);
-    const builders: Record<PropKind, () => THREE.BufferGeometry> = { hydrant: hydrantGeo, bench: benchGeo, bin: binGeo, busStop: busStopGeo };
+    const builders: Record<PropKind, () => THREE.BufferGeometry> = { hydrant: ctx.theme.country === 'india' ? tapGeo : hydrantGeo, bench: benchGeo, bin: binGeo, busStop: busStopGeo };
     const counts: Record<PropKind, number> = { hydrant: 0, bench: 0, bin: 0, busStop: 0 };
     const matrices: Record<PropKind, THREE.Matrix4[]> = { hydrant: [], bench: [], bin: [], busStop: [] };
     const { R, world } = ctx.physics;

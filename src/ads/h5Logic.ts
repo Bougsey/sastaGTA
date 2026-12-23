@@ -12,7 +12,7 @@ export type H5BreakStatus = 'notReady' | 'timeout' | 'error' | 'noAdPreloaded' |
 
 export function h5BreakType(slot: AdSlotName, kind: AdKind): H5BreakType {
   if (kind === 'rewarded') return 'reward';
-  if (slot === 'resumeSession') return 'start';
+  if (slot === 'resumeSession' || slot === 'travel') return 'start';
   // respawn and mission complete are "between levels" moments
   return 'next';
 }

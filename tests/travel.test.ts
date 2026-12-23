@@ -119,7 +119,8 @@ describe('travel: security, cash and smuggling', () => {
   it('validates untrusted save data', () => {
     expect(validateTravel(null)).toEqual(createTravel());
     const v = validateTravel({ home: 'mars', visas: { india: 7, mars: 3, usa: 'x' }, illegal: { india: true, usa: 'yes' }, day: -4, trips: 2.7, visited: ['mumbai', 'nope'] });
-    expect(v.home).toBe('usa');
+    expect(v.home).toBe('india'); // new games are at home in India
+    expect(validateTravel(null, 'sasta').home).toBe('usa'); // old US saves with no passport keep theirs
     expect(v.visas).toEqual({ india: 7 });
     expect(v.illegal).toEqual({ india: true });
     expect(v.day).toBe(0);

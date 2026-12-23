@@ -195,7 +195,7 @@ export class MissionManager {
     this.resultPassed = true;
     this.resultTimer = 4;
     this.ctx.audio.hitmarker();
-    void this.ctx.ads.request('missionComplete');
+    this.ctx.offers.jobDone(pay);
   }
 
   private onFailed(): void {

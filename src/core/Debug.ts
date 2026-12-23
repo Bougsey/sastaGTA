@@ -1,4 +1,5 @@
 import { report, type ServiceKind } from '../ai/emergencyLogic';
+import type { TroubleKind } from '../ai/streetCrimeLogic';
 import * as THREE from 'three';
 import type { GameContext, DebugFlags } from './GameContext';
 import { VEHICLE_CONFIGS } from '../vehicles/configs';
@@ -9,6 +10,7 @@ import { CITIES, type CityId } from '../world/theme';
 import { CHEATS, type CheatId } from './cheatLogic';
 import { SIDE_JOBS } from '../missions/sideJobLogic';
 import { policeCarFor } from '../vehicles/liveries';
+import type { SystemGuard } from './SystemGuard';
 
 /**
  * Dev-only debug overlay: FPS/perf counters, feature toggles, spawners.
@@ -24,6 +26,8 @@ export class Debug {
   fps = 0;
   private lines: THREE.LineSegments | null = null;
   readonly allowed: boolean;
+  /** the game's system guards: faults and the slowest systems (set by Game) */
+  guards: SystemGuard[] = [];
   private talkN = 0;
   private propN = 0;
 
@@ -39,12 +43,12 @@ export class Debug {
           .map((k) => `<label><input type="checkbox" data-flag="${k}"> ${k}</label>`)
           .join('')}</div>
         <div class="debug-row">Spawn: ${Object.keys(VEHICLE_CONFIGS).map((k) => `<button data-spawn="${k}">${k}</button>`).join('')}</div>
-        <div class="debug-row">Wanted: <button data-w="+">+★</button><button data-w="0">clear</button> Events: <button data-thief="1">thief</button><button data-phone="1">phone</button><button data-fw="1">fireworks</button><button data-meet="1">car meet</button>
+        <div class="debug-row">Wanted: <button data-w="+">+★</button><button data-w="0">clear</button> Events: <button data-thief="1">thief</button><button data-trouble="mugging">mugging</button><button data-trouble="robbery">robbery</button><button data-trouble="shootout">shootout</button><button data-trouble="brawl">brawl</button><button data-trouble="off">street trouble on/off</button><button data-phone="1">phone</button><button data-fw="1">fireworks</button><button data-meet="1">car meet</button>
           Weather: <button data-weather="clear">clear</button><button data-weather="rain">rain</button><button data-weather="fog">fog</button><button data-strike="1">lightning</button><button data-flood="1">flood roads</button></div>
         <div class="debug-row">Jobs: ${ctx.missions.defs.map((m) => `<button data-mission="${m.id}">${m.title}</button>`).join('')}<button data-mission-skip>skip obj</button><button data-mission-fail>fail</button></div>
         <div class="debug-row">Races: <button data-race>start race</button><button data-race-abort>abort race</button></div>
         <div class="debug-row">Stunts: <button data-nitro>fill nitro</button><button data-stuntpark>go to stunt park</button><button data-sjnext>next stunt jump (at speed)</button><button data-sjzones>jump zones</button><button data-sjreset>reset stunt jumps</button></div>
-        <div class="debug-row">Shop: <button data-coins>+100 coins</button> Props: <button data-unbreak>restore streetlights</button> Camera: <button data-camview>next view</button> Radio: <button data-radio>next station</button></div>
+        <div class="debug-row">Shop: <button data-coins>+100 coins</button> Props: <button data-unbreak>restore streetlights</button> Camera: <button data-camview>next view</button> Radio: <button data-radio>next station</button> Music: <button data-mood="0">calm</button><button data-mood="1">uneasy</button><button data-mood="2">chase</button><button data-mood="auto">auto</button></div>
         <div class="debug-row">Pickups: <button data-pickup="cash">cash</button><button data-pickup="health">health</button><button data-pickup="ammo">ammo</button><button data-pickup="weapon">shotgun drop</button> Melee: <button data-knife>give knife</button><button data-fists>fists</button><button data-brawler>punch test (brawler)</button></div>
         <div class="debug-row">Car: <button data-repair>repair</button><button data-smash>smash front</button><button data-garage>go to respray</button> Progress: <button data-xp>+500 XP</button><button data-stash>go to a stash</button> Air: <button data-helipad>go to helipad</button><button data-map>open map</button><button data-garage2>go to garage</button> Sea: <button data-pier>go to pier</button><button data-island>go to island</button> 911: <button data-svc="fire">fire call</button><button data-svc="medical">medic call</button> <button data-skids>wipe skid marks</button></div>
         <div class="debug-row">US: <button data-gunshop>go to gun shop</button><button data-base>go to base</button><button data-armor>+armour</button> Talk: <button data-talk>talk test</button><label><input type="checkbox" data-barks checked> barks</label></div>
@@ -55,7 +59,7 @@ export class Debug {
           <button data-animals>spawn animals</button><label><input type="checkbox" data-strays checked> strays</label><label><input type="checkbox" data-ambience checked> street ambience</label></div>
         <div class="debug-row">India realism: <button data-inpolice>spawn Indian police</button><label><input type="checkbox" data-india-layer="clutter" checked> clutter</label><label><input type="checkbox" data-india-layer="wires" checked> wires</label><label><input type="checkbox" data-chaos checked> traffic chaos</label><label><input type="checkbox" data-crowd checked> crowd</label><label><input type="checkbox" data-birds checked> birds</label><span data-india-extra></span> Events: <button data-event="baraat">baraat</button><button data-event="breakdown">bus breakdown</button><button data-event="cricket">street cricket</button><button data-event="argument">fender-bender</button><button data-event="cow">cow in road</button><label><input type="checkbox" data-events checked> random events</label></div>
         <div class="debug-row">Online: ${import.meta.env.DEV ? '<label><input type="checkbox" data-fakepremium> fake premium (dev only)</label>' : ''}
-          Ads (${ctx.ads.providerName}): <button data-adtest="interstitial">test ad break</button><button data-adtest="rewarded">test rewarded ad</button>
+          Ads (${ctx.ads.providerName}): <button data-adtest="interstitial">test ad break</button><button data-adtest="rewarded">test rewarded ad</button><button data-offer="1">double-pay offer</button><button data-board="1">go to a billboard</button>
           Chat: <button data-chat>talk to nearest ped</button></div>
         <div class="debug-row">Homes: <button data-prop-go>go to next property</button><button data-prop-own>own nearest (free)</button><button data-prop-lv>level +5</button><button data-prop-cash>+$100k</button><button data-prop-roof>go to penthouse roof</button></div>
         <div class="debug-row">Side jobs: ${SIDE_JOBS[ctx.theme.id].map((j, i) => `<button data-sidejob="${i}">${j.name}</button>`).join('')}<button data-sidejob-skip>warp to stop</button><button data-sidejob-end>off duty</button></div>
@@ -129,6 +133,13 @@ export class Debug {
       if (b.dataset.phone) {
         ctx.phone.toggle();
         return;
+      }
+      if (b.dataset.trouble === 'off') ctx.hud.toast(`Street trouble ${(ctx.street.enabled = !ctx.street.enabled) ? 'on' : 'off'}`, 'info');
+      else if (b.dataset.trouble && !ctx.street.trigger(b.dataset.trouble as TroubleKind)) ctx.hud.toast('No room for that here', 'info');
+      if (b.dataset.offer) ctx.offers.jobDone(200);
+      if (b.dataset.board) {
+        const s = ctx.billboards.spots[Math.floor(Math.random() * ctx.billboards.spots.length)];
+        if (s) ctx.player.teleport(s.x - s.ox * 0.8 + (s.oz ? 12 : 0), s.z - s.oz * 0.8 + (s.ox ? 12 : 0));
       }
       if (b.dataset.thief) {
         if (!ctx.thief.trigger()) ctx.hud.toast('No one nearby to play the thief', 'info');
@@ -215,6 +226,7 @@ export class Debug {
         ctx.streetProps.restoreAll();
       }
       if (b.dataset.camview !== undefined) ctx.cameraRig.cycleView();
+      if (b.dataset.mood !== undefined) ctx.audio.forceMood = b.dataset.mood === 'auto' ? null : (Number(b.dataset.mood) as 0 | 1 | 2);
       if (b.dataset.radio !== undefined) ctx.hud.toast(ctx.audio.radioNext(), 'info');
       if (b.dataset.stuntpark !== undefined) this.queue(() => ctx.stuntPark.debugGotoPark());
       if (b.dataset.sjnext !== undefined) this.queue(() => ctx.stuntPark.debugNextJump());
@@ -313,6 +325,7 @@ export class Debug {
 
   setVisible(v: boolean): void {
     this.visible = v;
+    for (const g of this.guards) g.profile = v;
     this.root.classList.toggle('show', v);
   }
 
@@ -340,6 +353,7 @@ export class Debug {
           `wanted ★${ctx.wanted.stars} heat ${ctx.wanted.heat.toFixed(0)} unseen ${ctx.wanted.unseenTime.toFixed(1)}s seen ${ctx.wanted.seen}`,
           `pos ${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}  mode ${ctx.player.mode}`,
           `time ${ctx.env.timeOfDay.toFixed(2)}h  weather ${ctx.env.weather}  wet ${ctx.env.wet.toFixed(2)}`,
+          ...this.guards.map((x) => x.report()),
           ctx.player.vehicle ? `speed ${(ctx.player.vehicle.speed * 3.6).toFixed(0)} km/h  hp ${ctx.player.vehicle.health.toFixed(0)}` : '',
         ].join('\n');
       }

@@ -27,6 +27,7 @@ export type Shape =
 export type Mat =
   | 'chawl' | 'deco' | 'glass' | 'office' | 'shop' | 'plaster' // walls (window shaders for the first five)
   | 'tarp' | 'metal' | 'trim' | 'cloth' | 'stone' | 'gold' | 'leaf' | 'trunk' | 'lawn' | 'concrete' | 'sign'
+  | 'goods' // stocked shelves seen through an open shopfront
   | 'wire'; // overhead cables (thin, dark, unshadowed)
 
 /** debug-toggleable layers (Debug panel: clutter / wires) */
@@ -71,6 +72,8 @@ const DECO = [0xede3c8, 0xe8b9a8, 0xbfd8c2, 0xe6dccb, 0xd9cfb0];
 const SLUM_WALL = [0x9c5a3c, 0xa9a49a, 0x8f8a80, 0xb26b4a, 0x6f8fa8, 0xc9a56a, 0x7aa38a, 0xd0c4b0];
 const TARP = [0x2f6db5, 0x2a62a8, 0x3a7cc4, 0x2f6db5];
 const SHEET = [0x9ea3a6, 0x8a4b2a, 0x7d8286, 0xa45a30];
+/** flats: cream, peach, pale green, salmon, sky — never the US blue glass */
+const FLATS = [0xf1e4c6, 0xeec9ab, 0xd3e0c4, 0xe9b7a4, 0xc9dbe4, 0xf4e9d6, 0xe8d59a, 0xdcc9dc];
 const GLASS = [0x3d6c6a, 0x2f5a78, 0x4a7888, 0x355f66];
 const SHOP = [0xe8d7b0, 0xd9c09a, 0xf0e2c4, 0xc9b18f, 0xe6c79a, 0xbcd0c4, 0xe7b8a0];
 const AWNING = [0xd2232a, 0x2a6fb0, 0x1e7b3a, 0xf59e0b, 0x7a2430, 0x00838f, 0xff9933];
@@ -117,6 +120,7 @@ function waterTank(out: Piece[], x: number, y: number, z: number): void {
 // ------------------------------------------------------------------ dense street fabric
 /** faded, sun-bleached and pastel wall paints (mixed freely on one street) */
 const FADED = [0xd8c58a, 0x9db4c8, 0xc9b8a0, 0xd9b3a3, 0xb9c9a8, 0xe0d6c0, 0xc7d3d6, 0xe6c9a8, 0xa9c4b0, 0xd7a9a0, 0xcfc4e0, 0xeedc9a, 0x9fc6c0, 0xe8d0c0, 0xbfb6a8, 0xf0e8d8, 0xd9a07a, 0xb7a2c4];
+const LIT_SHOP = [0xffffff, 0xfff0d8, 0xe8f2ff, 0xfff6e8];
 const SHUTTER = [0x6e7276, 0x5d6a74, 0x7a7f84, 0x4f6a5a, 0x5a6478, 0x8a8f94, 0x3f5a78];
 const AC = 0xdcdcd4;
 /** shopfront heights above the kerb: awning, board (bottom), board max height, ground floor */
@@ -227,7 +231,7 @@ export function townBuilding(out: Piece[], p: Plot, front: { nx: number; nz: num
     for (let k = 0; k < n; k++) {
       const a = -span / 2 + (k + 0.5) * sw;
       const open = r() < 0.65;
-      out.push(onFront(f, 'box', open ? 'trim' : 'metal', a, 0.02, baseY + 0.02, sw * 0.86, open ? 2.4 : 2.6, 0.05, open ? 0x2a2620 : pick(r, SHUTTER)));
+      out.push(onFront(f, 'box', open ? 'goods' : 'metal', a, 0.02, baseY + 0.02, sw * 0.86, open ? 2.4 : 2.6, 0.05, open ? pick(r, LIT_SHOP) : pick(r, SHUTTER)));
       out.push(boardOn(f, a, baseY + BOARD_Y, Math.min(sw * 0.92, 5.5), r));
     }
     if (r() < 0.8) {
@@ -408,13 +412,51 @@ function decoBlock(lot: LotLike, baseY: number, r: Rand, maxH: number): Piece[] 
   return out;
 }
 
+/** Shutters, stocked shops, awnings and boards along one ground-floor frontage. */
+function shopLine(out: Piece[], f: Front, baseY: number, r: Rand): void {
+  const span = spanOf(f) - 0.6;
+  const n = Math.max(1, Math.round(span / 4.6)), sw = span / n;
+  for (let k = 0; k < n; k++) {
+    const a = -span / 2 + (k + 0.5) * sw, open = r() < 0.7;
+    out.push(onFront(f, 'box', open ? 'goods' : 'metal', a, 0.02, baseY + 0.02, sw * 0.88, 2.5, 0.05, open ? pick(r, LIT_SHOP) : pick(r, SHUTTER)));
+    out.push(boardOn(f, a, baseY + BOARD_Y, Math.min(sw * 0.94, 5.2), r));
+    if (r() < 0.75) out.push({ ...onFront(f, 'box', 'cloth', a, 0.55, baseY + AWNING_Y, sw * 0.94, 0.08, 1.1, pick(r, AWNING)), pitch: 0.18, perch: true, lod: 'mid' });
+  }
+}
+
+/** The Indian high-rise: pastel flats with stacked balconies, grilles and AC boxes over a row of shops. */
+function flatsTower(lot: LotLike, baseY: number, r: Rand): Piece[] {
+  const out: Piece[] = [];
+  const h = Math.max(26, lot.h * (0.75 + r() * 0.4));
+  const col = pick(r, FLATS), band = pick(r, FLATS);
+  const gf = 4.2, w = lot.w * 0.8, d = lot.d * 0.8;
+  out.push(P('box', 'shop', lot.x, baseY, lot.z, lot.w, gf, lot.d, 0xd8cfbf, { solid: true, foot: true }));
+  out.push(P('box', 'plaster', lot.x, baseY + gf, lot.z, lot.w + 0.3, 0.35, lot.d + 0.3, 0xb9ae9c));
+  out.push(P('box', 'deco', lot.x, baseY + gf, lot.z, w, h - gf, d, col, { solid: true }));
+  for (const [nx, nz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) shopLine(out, frontOf(lot.x, lot.z, lot.w, lot.d, { nx, nz }), baseY, r);
+  // balcony stacks: a column of slabs + parapets on two faces, a coloured shaft up the other two
+  const fh = 3.3;
+  for (const s of [-1, 1]) {
+    for (let y = baseY + gf + fh; y < baseY + h - 2; y += fh) {
+      for (const t of [-0.27, 0.27]) out.push(P('box', 'plaster', lot.x + t * w, y - 0.12, lot.z + s * (d / 2 + 0.55), w * 0.3, 1.1, 1.1, band, { lod: 'mid' }));
+    }
+    out.push(P('box', 'plaster', lot.x + s * (w / 2 + 0.15), baseY + gf, lot.z, 0.5, h - gf, d * 0.22, band));
+  }
+  out.push(P('box', 'plaster', lot.x, baseY + h, lot.z, w + 0.3, 1.1, d + 0.3, band));
+  out.push(P('box', 'plaster', lot.x, baseY + h + 1.1, lot.z, w * 0.3, 2.6, d * 0.3, col)); // lift room
+  waterTank(out, lot.x + w * 0.3, baseY + h + 1.1, lot.z - d * 0.28);
+  waterTank(out, lot.x - w * 0.3, baseY + h + 1.1, lot.z + d * 0.28);
+  return out;
+}
+
 function glassTower(lot: LotLike, baseY: number, r: Rand, keepHeight: boolean): Piece[] {
   const out: Piece[] = [];
   const h = keepHeight ? lot.h : Math.max(24, lot.h);
   const podium = !keepHeight && r() < 0.6;
   const color = pick(r, GLASS);
   if (podium) {
-    out.push(P('box', 'concrete', lot.x, baseY, lot.z, lot.w, 7, lot.d, 0x9c9a94, { solid: true, foot: true }));
+    out.push(P('box', 'shop', lot.x, baseY, lot.z, lot.w, 7, lot.d, 0xcfc6b6, { solid: true, foot: true }));
+    for (const [nx, nz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) shopLine(out, frontOf(lot.x, lot.z, lot.w, lot.d, { nx, nz }), baseY, r);
     out.push(P('box', 'glass', lot.x, baseY + 7, lot.z, lot.w * 0.7, h - 7, lot.d * 0.7, color, { solid: true }));
   } else {
     out.push(P('box', 'glass', lot.x, baseY, lot.z, lot.w, h, lot.d, color, { solid: true, foot: true }));
@@ -522,10 +564,10 @@ export function buildIndianLot(style: DistrictStyle, lot: LotLike, baseY: number
   const k = r();
   switch (style) {
     // chawls, with a slum pocket or a new glass tower squeezed in here and there
-    case 'in-chawl': return k < 0.12 ? slum(lot, baseY, r) : k < 0.2 ? glassTower(lot, baseY, r, false) : k < 0.3 ? chawl(lot, baseY, r) : townLot(lot, baseY, r, TOWN.chawl, 6, 14);
+    case 'in-chawl': return k < 0.12 ? slum(lot, baseY, r) : k < 0.2 ? flatsTower(lot, baseY, r) : k < 0.3 ? chawl(lot, baseY, r) : townLot(lot, baseY, r, TOWN.chawl, 6, 14);
     case 'in-slum': return k < 0.85 ? slum(lot, baseY, r) : townLot(lot, baseY, r, TOWN.mixed, 3, 6);
     // rich next to poor: towers, art-deco blocks, old mixed buildings and a slum belt
-    case 'in-highrise': return k < 0.36 ? glassTower(lot, baseY, r, false) : k < 0.52 ? decoBlock(lot, baseY, r, Math.max(18, lot.h)) : k < 0.86 ? townLot(lot, baseY, r, TOWN.mixed) : slum(lot, baseY, r);
+    case 'in-highrise': return k < 0.1 ? glassTower(lot, baseY, r, false) : k < 0.36 ? flatsTower(lot, baseY, r) : k < 0.52 ? decoBlock(lot, baseY, r, Math.max(18, lot.h)) : k < 0.86 ? townLot(lot, baseY, r, TOWN.mixed) : slum(lot, baseY, r);
     case 'in-seaface': return k < 0.6 ? decoBlock(lot, baseY, r, 24) : townLot(lot, baseY, r, TOWN.old);
     case 'in-techpark': return k < 0.8 ? techpark(lot, baseY, r) : townLot(lot, baseY, r, TOWN.market);
     case 'in-bungalow': return k < 0.65 ? bungalow(lot, baseY, r) : townLot(lot, baseY, r, TOWN.house, 6, 11);

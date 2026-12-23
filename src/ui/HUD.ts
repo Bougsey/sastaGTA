@@ -498,6 +498,7 @@ export class HUD {
     if (ctx.travel?.prompt) prompt = ctx.travel.prompt;
     if (ctx.properties?.prompt) prompt = ctx.properties.prompt;
     if (ctx.sideJobs?.prompt && !prompt) prompt = ctx.sideJobs.prompt;
+    if (ctx.street?.prompt) prompt = ctx.street.prompt;
     if (ctx.bribe?.prompt) prompt = ctx.bribe.prompt;
     if (ctx.cricket?.prompt) prompt = ctx.cricket.prompt;
     if (ctx.vigilante?.prompt && !prompt) prompt = ctx.vigilante.prompt;
@@ -733,7 +734,7 @@ export class HUD {
         this.blip(g, dx, dz, zoom, tb.color, 6);
       }
       // a fleeing bag snatcher (clamped to the edge)
-      for (const thb of [ctx.thief?.blip, ctx.vigilante?.blip, ctx.carMeet?.blip]) {
+      for (const thb of [ctx.thief?.blip, ctx.vigilante?.blip, ctx.carMeet?.blip, ...(ctx.street?.blips ?? [])]) {
         if (!thb?.active) continue;
         let dx = thb.x - p.x, dz = thb.z - p.z;
         const maxR = (half - 10) / zoom;

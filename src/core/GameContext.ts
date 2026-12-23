@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import type { Bribe } from '../ai/Bribe';
 import type { Thief } from '../ai/Thief';
+import type { StreetLife } from '../ai/StreetLife';
 import type { Fireworks } from '../fx/Fireworks';
 import type { GullyCricket } from '../world/GullyCricket';
 import type { NewsFlash } from '../news/NewsFlash';
@@ -52,6 +53,8 @@ import type { Police } from '../ai/Police';
 import type { Army } from '../ai/Army';
 import type { Combat } from '../combat/Combat';
 import type { AdManager } from '../ads/AdManager';
+import type { AdOffers } from '../ads/AdOffers';
+import type { Billboards } from '../world/Billboards';
 import type { MissionManager } from '../missions/MissionManager';
 import type { Pickups } from '../world/Pickups';
 import type { Ramps } from '../world/Ramps';
@@ -124,6 +127,8 @@ export interface GameContext {
   sideJobs: SideJobs;
   bribe: Bribe;
   thief: Thief;
+  /** muggings, hold-ups, crew shootouts, brawls, alms */
+  street: StreetLife;
   fireworks: Fireworks;
   cricket: GullyCricket;
   news: NewsFlash;
@@ -156,6 +161,10 @@ export interface GameContext {
   army: Army;
   combat: Combat;
   ads: AdManager;
+  /** roadside billboards (made-up brands, and any that pay: ads/sponsors.ts) */
+  billboards: Billboards;
+  /** ads the player asks for: double pay, free stuff */
+  offers: AdOffers;
   missions: MissionManager;
   pickups: Pickups;
   ramps: Ramps;

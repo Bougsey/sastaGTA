@@ -3,7 +3,9 @@ import type { GameContext } from '../core/GameContext';
 import { Radio } from './Radio';
 import { fillImpulse, reverbLevel, VERB_PROBE } from './reverbLogic';
 import { G, groups } from '../core/Physics';
-import { STATIONS } from './radioLogic';
+import { firstStation } from './radioLogic';
+import { Score } from './Score';
+import { moodFor, type Mood } from './scoreLogic';
 import { driveCurveData, engineRpm, engineVoice, firingHz, pulseHarmonics, screechLevel } from './engineLogic';
 
 /** Soft-clip curve for the engine's distortion stage (cached per drive amount). */
@@ -55,6 +57,11 @@ export class AudioSystem {
   private budget = 0;
   /** car radio (created with the AudioContext) */
   radio: Radio | null = null;
+  /** background score (on foot, or with the radio off) */
+  score: Score | null = null;
+  /** debug: force a mood (null = follow the game) */
+  forceMood: Mood | null = null;
+  private lastShot = -100;
   private wasDriving = false;
   /** the player picked a station (or off) themselves: don't auto-tune any more */
   private radioChosen = false;
@@ -246,6 +253,8 @@ export class AudioSystem {
     this.rain = { src: rs, gain: rg };
 
     this.radio = new Radio(ac, this.master, this.noise);
+    this.score = new Score(ac, this.master, this.noise, this.ctx.theme.id);
+    this.score.volume = this.ctx.settings.music;
   }
 
   /** R while driving: next station. Returns the station name for the HUD. */
@@ -254,8 +263,9 @@ export class AudioSystem {
     return this.radio ? this.radio.next() : 'Radio unavailable';
   }
 
-  setVolume(v: number): void {
+  setVolume(v: number, music = this.ctx.settings.music): void {
     if (this.master) this.master.gain.value = v;
+    if (this.score) this.score.volume = music;
   }
 
   suspend(on: boolean): void {
@@ -368,6 +378,7 @@ export class AudioSystem {
   }
 
   gunshot(pos: THREE.Vector3, weapon: string, byPlayer: boolean): void {
+    if (this.ac) this.lastShot = this.ac.currentTime; // the score tightens up
     this.wetNow = weapon === 'smg' ? 0.6 : 1;
     this.gunshotDry(pos, weapon, byPlayer);
     this.wetNow = 0;
@@ -468,6 +479,21 @@ export class AudioSystem {
   nitro(pos: THREE.Vector3): void {
     this.noiseBurst(pos, { gain: 0.7, dur: 0.9, type: 'bandpass', freq: 900, q: 0.8, sweepTo: 2400 });
     this.tone(pos, 90, 0.6, 0.3, 'sawtooth', 160);
+  }
+
+  /** a shop's burglar alarm ringing for a few seconds */
+  alarm(pos: THREE.Vector3): void {
+    const s = this.synth(pos, 0.5, 130);
+    if (!s) return;
+    const t = s.ac.currentTime, o = s.ac.createOscillator(), g = s.ac.createGain();
+    o.type = 'square';
+    for (let k = 0; k < 28; k++) o.frequency.setValueAtTime(k % 2 ? 1480 : 1170, t + k * 0.22);
+    g.gain.setValueAtTime(0.12, t);
+    g.gain.setValueAtTime(0.12, t + 5.4);
+    g.gain.linearRampToValueAtTime(0, t + 6.1);
+    o.connect(g).connect(s.out);
+    o.start(t);
+    o.stop(t + 6.2);
   }
 
   pickup(kind: 'cash' | 'health' | 'ammo' | 'coin'): void {
@@ -678,12 +704,16 @@ export class AudioSystem {
         this.carStation = null;
       }
       if (driving && !this.wasDriving) {
-        if (!this.radioChosen && this.radio.station < 0) this.radio.setStation(Math.floor(Math.random() * STATIONS.length));
+        if (!this.radioChosen && this.radio.station < 0) this.radio.setStation(firstStation(ctx.theme.country, Math.random()));
         if (this.radio.station >= 0) ctx.bus.emit('toast', { text: `Radio: ${this.radio.name}  (R to change)`, kind: 'info' });
       }
       this.radio.update(driving && !ctx.paused);
     }
     this.wasDriving = driving;
+    // the score: whenever no radio or venue is playing; it ducks while someone is speaking
+    const radioOn = venue >= 0 || (driving && (this.radio?.station ?? -1) >= 0);
+    const talking = typeof speechSynthesis !== 'undefined' && speechSynthesis.speaking;
+    this.score?.update(!radioOn && !ctx.paused, this.forceMood ?? moodFor(ctx.wanted.stars, t - this.lastShot), talking ? 1 : 0);
 
     const rainG = ctx.interiors.inside ? 0 : ctx.env.rain * 0.08;
     this.rain.gain.gain.setTargetAtTime(rainG, t, 0.3);
@@ -691,6 +721,7 @@ export class AudioSystem {
 
   dispose(): void {
     this.radio?.dispose();
+    this.score?.dispose();
     void this.ac?.close();
     this.ac = null;
   }

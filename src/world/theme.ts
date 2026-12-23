@@ -133,8 +133,13 @@ export const CITIES: Record<CityId, CityTheme> = {
   },
 };
 
+/** Where a new game starts. The US-like city is reached from here: by plane or ferry, with a visa. */
+export const DEFAULT_CITY: CityId = 'mumbai';
+/** cities a new game may start in (the home country) */
+export const START_CITIES: CityId[] = ['mumbai', 'bengaluru'];
+
 export function cityTheme(id: string | null | undefined): CityTheme {
-  return (id && (CITIES as Record<string, CityTheme>)[id]) || CITIES.sasta;
+  return (id && (CITIES as Record<string, CityTheme>)[id]) || CITIES[DEFAULT_CITY];
 }
 
 export function countryOf(city: CityId): Country {

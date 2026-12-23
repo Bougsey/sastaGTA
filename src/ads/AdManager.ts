@@ -44,9 +44,18 @@ export class PlaceholderAdProvider implements AdProvider {
   }
 }
 
+/** When things were last shown. One per page, so flying to another city doesn't reset the gaps. */
+export interface AdClock {
+  shown: Map<AdSlotName, number>;
+  interstitial: number;
+}
+export const newAdClock = (): AdClock => ({ shown: new Map(), interstitial: -Infinity });
+
 export class AdManager {
-  private lastShown = new Map<AdSlotName, number>();
-  private lastInterstitial = -Infinity;
+  /** an ad (or a sponsor card) is on screen: the game stands still */
+  showing = false;
+  /** every finished request, for analytics */
+  onResult?: (r: AdResult, provider: string) => void;
   enabled = true;
   /** premium players get no ads (wired to the Sasta Pass by Game) */
   isPremium: () => boolean = () => false;
@@ -57,6 +66,7 @@ export class AdManager {
     private provider: AdProvider = new PlaceholderAdProvider(),
     private now: () => number = () => performance.now() / 1000,
     private slots: Record<AdSlotName, AdSlot> = AD_SLOTS,
+    private clock: AdClock = newAdClock(),
   ) {
     this.hook(provider);
   }
@@ -80,14 +90,25 @@ export class AdManager {
     const cfg = this.slots[slot];
     if (this.isPremium()) return 'premium';
     const t = this.now();
-    const last = this.lastShown.get(slot);
-    if (last !== undefined && t - last < cfg.cooldownSec) return 'cooldown';
-    if (cfg.kind === 'interstitial' && cfg.globalInterstitialGapSec !== undefined && t - this.lastInterstitial < cfg.globalInterstitialGapSec) return 'interstitialGap';
+    if (this.cooldownLeft(slot) > 0) return 'cooldown';
+    if (cfg.kind === 'interstitial' && cfg.globalInterstitialGapSec !== undefined && t - this.clock.interstitial < cfg.globalInterstitialGapSec) return 'interstitialGap';
     if (!this.provider.isAvailable(cfg.kind)) return 'providerUnavailable';
     return null;
   }
 
+  /** seconds until this slot may show again (0 = ready) */
+  cooldownLeft(slot: AdSlotName): number {
+    const last = this.clock.shown.get(slot);
+    return last === undefined ? 0 : Math.max(0, this.slots[slot].cooldownSec - (this.now() - last));
+  }
+
   async request(slot: AdSlotName): Promise<AdResult> {
+    const r = await this.run(slot);
+    this.onResult?.(r, this.provider.name);
+    return r;
+  }
+
+  private async run(slot: AdSlotName): Promise<AdResult> {
     const cfg = this.slots[slot];
     const skip = this.canShow(slot);
     if (skip === 'premium') {
@@ -97,9 +118,24 @@ export class AdManager {
     }
     if (skip) return { slot, shown: false, rewarded: false, skippedReason: skip };
     const t = this.now();
-    this.lastShown.set(slot, t);
-    const { completed, shown = true } = await this.provider.show(cfg.kind, slot);
-    if (cfg.kind === 'interstitial' && shown) this.lastInterstitial = t;
+    const before = this.clock.shown.get(slot);
+    this.clock.shown.set(slot, t);
+    this.showing = true;
+    let res: { completed: boolean; shown?: boolean };
+    try {
+      res = await this.provider.show(cfg.kind, slot);
+    } catch {
+      res = { completed: false, shown: false }; // a broken ad must never break the game
+    } finally {
+      this.showing = false;
+    }
+    const { completed, shown = true } = res;
+    if (!shown) {
+      // nothing played: don't make the player wait out a cooldown for it
+      if (before === undefined) this.clock.shown.delete(slot);
+      else this.clock.shown.set(slot, before);
+    }
+    if (cfg.kind === 'interstitial' && shown) this.clock.interstitial = t;
     const rewarded = cfg.kind === 'rewarded' && completed;
     return { slot, shown, rewarded, reward: rewarded ? cfg.reward : undefined, skippedReason: shown ? undefined : 'noFill' };
   }
@@ -118,7 +154,7 @@ export class AdManager {
   }
 
   dispose(): void {
-    this.lastShown.clear();
     this.onAdActive = undefined;
+    this.onResult = undefined;
   }
 }

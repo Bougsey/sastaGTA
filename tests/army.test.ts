@@ -31,7 +31,7 @@ describe('6-7 stars: the army', () => {
 
 describe('flying in without a visa', () => {
   it('is an airspace violation and leaves you without papers', () => {
-    const t = createTravel();
+    const t = createTravel('usa');
     expect(airspaceViolation(t, 'sasta', 'mumbai')).toBe(true);
     completeTrip(t, 'sasta', 'mumbai', 'plane');
     expect(t.illegal.india).toBe(true);

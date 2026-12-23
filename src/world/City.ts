@@ -5,7 +5,7 @@ import { G, groups } from '../core/Physics';
 import { lightFor, mulberry32, type CityLayout, type DistrictId, type Lot } from './CityGen';
 import { makeBuildingMaterial, radialTexture } from './materials';
 import { inRampCorridor, rampLayout } from './Ramps';
-import { disposeSurfaces, shopfrontMaterial, surface, surfaceMaterial } from './textures';
+import { disposeSurfaces, shopfrontMaterial, surface, surfaceMaterial, useMetreUVs } from './textures';
 import { garageLayout, nearGarage } from './resprayLogic';
 import { helipadLayout, nearHelipad, tallestTower } from './helipadLogic';
 import { ChunkedInstances } from './chunks';
@@ -15,6 +15,9 @@ import { inBase, militaryBaseLayout } from './militaryBaseLogic';
 import { airportLayout, nearAirport } from './airportLogic';
 import { IndiaCity } from './india/IndiaCity';
 import { junctionControl, roadMarked } from './india/density';
+import { assemblyLot, plazaPier } from './india/icons';
+import { bandTexture, paverMaterial } from './india/StreetSkin';
+import { lookOf } from './india/streetLook';
 import type { Piece, WorshipKind } from './india/buildingGen';
 
 export interface DoorInfo {
@@ -107,6 +110,9 @@ export class City {
   readonly built = new Set<DistrictId>();
   readonly roadMat: THREE.MeshStandardMaterial;
   readonly sidewalkMat: THREE.MeshStandardMaterial;
+  /** dry colour of roads and pavements in this city (Environment darkens them when wet) */
+  readonly roadTint: THREE.Color;
+  readonly sidewalkTint: THREE.Color;
   readonly waterMat: THREE.MeshStandardMaterial;
   readonly neonMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
   readonly lampMat = new THREE.MeshBasicMaterial({ color: 0xffe2a8, toneMapped: false });
@@ -134,10 +140,17 @@ export class City {
   constructor(private ctx: GameContext) {
     this.group.name = 'city';
     this.harbor = harborLayout(ctx.layout);
+    // the arch plaza is laid like one more pier (first in the list: the ferry uses the last)
+    const plaza = plazaPier(ctx.theme, this.harbor.wallZ);
+    if (plaza) this.harbor.piers.splice(1, 0, plaza);
+    const look = lookOf(ctx.theme);
+    this.roadTint = new THREE.Color(look.road);
+    this.sidewalkTint = new THREE.Color(look.sidewalk);
+    this.poleMat.color.setHex(look.pole);
     ctx.scene.add(this.group);
     // photo-scanned PBR surfaces (CC0, public/textures), tiled in real-world metres
     this.roadMat = surfaceMaterial('asphalt', 7, { roughness: 0.92, color: 0x9a9a9a });
-    this.sidewalkMat = surfaceMaterial('paving', 2.4, { roughness: 0.95, color: 0xd8d4cc });
+    this.sidewalkMat = paverMaterial(look) ?? surfaceMaterial('paving', 2.4, { roughness: 0.95, color: 0xd8d4cc });
     this.waterMat = new THREE.MeshStandardMaterial({ color: 0x0d3550, roughness: 0.06, metalness: 0.4, envMapIntensity: 1.4 });
     this.poolMat = new THREE.MeshBasicMaterial({ map: radialTexture(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, color: 0xffcf8a });
     this.buildingMats = {
@@ -282,7 +295,8 @@ export class City {
     // Road markings: dashed center lines + stop lines + crosswalks
     const markGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     const markMat = new THREE.MeshStandardMaterial({ color: 0xe8e4d0, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 });
-    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xe0b020, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 });
+    const look = lookOf(this.ctx.theme);
+    const yellowMat = new THREE.MeshStandardMaterial({ color: look.whiteCentre ? 0xd9d4c6 : 0xe0b020, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 });
     this.disposables.push(markGeo, markMat, yellowMat);
     const dashes: THREE.Matrix4[] = [];
     const centers: THREE.Matrix4[] = [];
@@ -294,8 +308,17 @@ export class City {
         const c = L.roadCenters[r];
         // center double-yellow (as one wide strip)
         const mid = (a + b) / 2, len = b - a;
-        centers.push(new THREE.Matrix4().compose(_p.set(mid, 0.01, c), _q.identity(), _s.set(len, 1, 0.3)));
-        centers.push(new THREE.Matrix4().compose(_p.set(c, 0.01, mid), _q.identity(), _s.set(0.3, 1, len)));
+        if (look.whiteCentre) {
+          // India: a broken white line, some of it long worn away
+          for (let t = a + 2; t < b - 2; t += 5) {
+            if (Math.abs(Math.sin(t * 7.3 + r * 3.1 + seg)) < 0.28) continue;
+            centers.push(new THREE.Matrix4().compose(_p.set(t, 0.01, c), _q.identity(), _s.set(2.6, 1, 0.14)));
+            centers.push(new THREE.Matrix4().compose(_p.set(c, 0.01, t), _q.identity(), _s.set(0.14, 1, 2.6)));
+          }
+        } else {
+          centers.push(new THREE.Matrix4().compose(_p.set(mid, 0.01, c), _q.identity(), _s.set(len, 1, 0.3)));
+          centers.push(new THREE.Matrix4().compose(_p.set(c, 0.01, mid), _q.identity(), _s.set(0.3, 1, len)));
+        }
         // crosswalk stripes at both ends of each segment
         for (const end of [a - 1.2, b + 1.2]) {
           for (let k = -2; k <= 2; k++) {
@@ -344,7 +367,14 @@ export class City {
         this.bulbInfo.push({ node: idx, axis });
       }
     });
-    this.group.add(this.chunked(this.sharedBox, poleMat, poles, true, true, 320));
+    let signalMat = poleMat;
+    if (look.signalPole) {
+      const bands = bandTexture(look.signalPole, true);
+      signalMat = new THREE.MeshStandardMaterial({ map: bands, roughness: 0.7 });
+      useMetreUVs(signalMat, 1);
+      this.disposables.push(bands, signalMat);
+    }
+    this.group.add(this.chunked(this.sharedBox, signalMat, poles, true, true, 320));
     this.group.add(this.chunked(this.sharedBox, poleMat, heads, true, true, 320));
     const bulbGeo = new THREE.SphereGeometry(0.5, 8, 6);
     const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
@@ -414,7 +444,11 @@ export class City {
       for (const lot of b.lots) {
         if (lot.kind === 'park') {
           parkTops.push(new THREE.Matrix4().compose(_p.set(lot.x, CURB_H, lot.z), _q.identity(), _s.set(lot.w, 0.02, lot.d)));
-          for (let k = 0; k < 14; k++) trees.push([lot.x + (rand() - 0.5) * lot.w * 0.85, lot.z + (rand() - 0.5) * lot.d * 0.85]);
+          const hall = lot === assemblyLot(L, this.ctx.theme); // its lawns stay open
+          for (let k = 0; k < 14; k++) {
+            const tx = lot.x + (rand() - 0.5) * lot.w * 0.85, tz = lot.z + (rand() - 0.5) * lot.d * 0.85;
+            if (!hall) trees.push([tx, tz]);
+          }
           continue;
         }
         if (style && this.india) {
@@ -856,7 +890,7 @@ export class City {
   update(dt: number, time: number): void {
     const cam = this.ctx.camera.position;
     for (const ch of this.chunkSets) ch.cull(cam.x, cam.z);
-    this.india?.update(this.ctx.env.night);
+    this.india?.update(dt, this.ctx.env.night);
     // shopfronts glow warm after dark
     for (const g of this.shopGlass) g.emissiveIntensity = 0.15 + 0.7 * this.ctx.env.night;
     if (this.waterNormal) {

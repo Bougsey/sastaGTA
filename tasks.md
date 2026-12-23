@@ -446,3 +446,15 @@ Still open from the wishlist:
 - [x] Long-gun reload: gun drops to low ready, support hand goes mag → belt → mag → foregrip (Combat sets `model.reload` progress). Live: sequence plays, mag refills, aim returns
 - [x] Sprint FOV kick +5° on foot (eases in, Camera feel setting). Live: 70 → 74.9 → 70.1
 - [x] Hats (cap, beanie, fedora, straw hat, bandana; 7 colours) + sunglasses in the Look tab (`accessories.ts`, validated in `lookLogic`, tested). Skinned model: head anchor made in the rest pose (top of the bbox, attached to the Head bone), live swap from the pause menu. Live: all five fit the head, shades at eye level
+
+## Batch 40 (Dec 23): India first, music, street life, sturdier, ads (owner: "make India the default", "more India", "background music", "better error mechanisms", "make money")
+- [x] New games start in Mumbai or Bengaluru (title picker); US by visa + ticket. Old US saves keep their US home
+- [x] India look: kerbs, pavers, potholes, speed breakers, dust, avenue trees, metro viaduct + trains, shop shelves, pastel towers; Mumbai arch + sea link, Bengaluru assembly house; haze; sky fix on Low
+- [x] Adaptive score (`scoreLogic.ts`, `Score.ts`): calm / uneasy / chase from stars and gunfire; two Indian radio stations; Music slider
+- [x] Street life (`streetCrimeLogic.ts`, `StreetLife.ts`): US muggings, hold-ups, crew shootouts; India alms + the odd brawl. Crooks come from the same mixed crowd as everyone else (tested: the look changes clothes only)
+- [x] System guards: a failing system is benched, critical ones and a dead renderer end with a message and the save kept; fall-out-of-map recovery; WebGL context loss; stale-build reload
+- [x] Ads: 10 slots (6 the player's choice), double-pay offer (Y), free-stuff menu, sponsor card fallback, 18-26 billboards sold through `ads/sponsors.ts`, `ad_result` analytics event
+- [x] Browser checks (silent): US events, alms, brawl, ad flow, crash paths. No console errors
+- [ ] Info pages (about, privacy, terms, refunds, contact, advertise), sitemap, share tags
+- [ ] Razorpay without accounts
+- [ ] AdSense / Analytics / Razorpay dashboards; reels

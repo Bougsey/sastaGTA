@@ -3,7 +3,7 @@ import * as THREE from 'three';
 /**
  * Headwear and sunglasses from the character creator, built from a few primitives. Built in
  * metres around the top of the head (origin), +z = the way the face points, y up.
- * 1 cap · 2 beanie · 3 fedora · 4 straw hat · 5 bandana
+ * 1 cap · 2 beanie · 3 fedora · 4 straw hat · 5 bandana · 6 ski mask (street crooks only)
  */
 
 const geo = {
@@ -12,6 +12,7 @@ const geo = {
   crown: new THREE.CylinderGeometry(0.9, 1, 1, 16),
   ring: new THREE.TorusGeometry(1, 0.12, 6, 20),
   box: new THREE.BoxGeometry(1, 1, 1),
+  ball: new THREE.SphereGeometry(1, 16, 12),
 };
 
 function part(g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, sx: number, sy: number, sz: number): THREE.Mesh {
@@ -24,7 +25,7 @@ function part(g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, 
 
 /** `mats` collects the materials made so the caller can dispose them. */
 export function makeHeadwear(kind: number, color: number, mats: THREE.Material[]): THREE.Group | null {
-  if (kind < 1 || kind > 5) return null;
+  if (kind < 1 || kind > 6) return null;
   const g = new THREE.Group();
   const main = new THREE.MeshStandardMaterial({ color: kind === 4 ? 0xd8bd78 : color, roughness: kind === 3 ? 0.6 : 0.85 });
   const band = new THREE.MeshStandardMaterial({ color: kind === 4 ? color : 0x1a1a1a, roughness: 0.7 });
@@ -53,6 +54,12 @@ export function makeHeadwear(kind: number, color: number, mats: THREE.Material[]
       g.add(part(geo.dome, main, 0, -0.06, -0.005, 0.106, 0.07, 0.11));
       g.add(part(geo.box, main, 0, -0.07, -0.12, 0.035, 0.03, 0.03));
       break;
+    case 6: { // ski mask: the whole head, with a light band where the eyes look out
+      g.add(part(geo.ball, main, 0, -0.115, 0.004, 0.094, 0.135, 0.112));
+      band.color.setHex(0xb9b2a6);
+      g.add(part(geo.box, band, 0, -0.108, 0.1, 0.088, 0.02, 0.022));
+      break;
+    }
   }
   return g;
 }

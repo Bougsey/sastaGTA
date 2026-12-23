@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CITIES, cityTheme, COUNTRIES, countryOf, pickTraffic } from '../src/world/theme';
+import { CITIES, cityTheme, COUNTRIES, countryOf, pickTraffic, START_CITIES } from '../src/world/theme';
 import { generateCity } from '../src/world/CityGen';
 
 describe('city themes', () => {
@@ -14,7 +14,8 @@ describe('city themes', () => {
       expect(L.blocks.length).toBe(c.n * c.n);
     }
     expect(countryOf('mumbai').id).toBe('india');
-    expect(cityTheme('nope').id).toBe('sasta');
+    expect(cityTheme('nope').id).toBe('mumbai'); // India is where the game starts
+    expect(START_CITIES.every((c) => CITIES[c].country === 'india')).toBe(true);
   });
   it('India-like cities are denser, noisier and have strays; only the US-like city has guns and a base', () => {
     const us = CITIES.sasta, mum = CITIES.mumbai;

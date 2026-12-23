@@ -3,7 +3,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import type { GameContext } from '../core/GameContext';
 import { G, groups } from '../core/Physics';
 import { addCrime, noteSighting } from '../ai/wanted';
-import { CITIES, COUNTRIES, type CityId, type CountryId } from './theme';
+import { CITIES, COUNTRIES, type CityId, type CountryId, START_CITIES } from './theme';
 import { cityFeatures, cityTitle } from './themeHelpers';
 import { airportLayout, atOpenSea, ferryLayout, inAirside, type AirportLayout, type FerryLayout } from './airportLogic';
 import {
@@ -97,6 +97,7 @@ export class Travel {
   private staffModels: CharacterModel[] = [];
 
   constructor(private ctx: GameContext) {
+    this.state = createTravel('india', START_CITIES.includes(ctx.theme.id) ? ctx.theme.id : undefined);
     const L = ctx.layout;
     const f = cityFeatures(ctx.theme);
     this.airport = f.airport ? airportLayout(L) : null;
@@ -724,7 +725,7 @@ export class Travel {
   }
 
   load(o: unknown): void {
-    this.state = validateTravel(o);
+    this.state = validateTravel(o, this.ctx.theme.id);
     if (!this.state.visited.includes(this.ctx.theme.id)) this.state.visited.push(this.ctx.theme.id);
   }
 

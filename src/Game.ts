@@ -6,6 +6,7 @@ import { dayNumber, visit } from './progress/streakLogic';
 import { PLAYER_APPEARANCE } from './character/CharacterRig';
 import { Bribe } from './ai/Bribe';
 import { Thief } from './ai/Thief';
+import { StreetLife } from './ai/StreetLife';
 import { Fireworks } from './fx/Fireworks';
 import { GullyCricket } from './world/GullyCricket';
 import { NewsFlash } from './news/NewsFlash';
@@ -16,6 +17,9 @@ import { renderDashboard } from './ui/ProfileDashboard';
 import type { GameContext } from './core/GameContext';
 import { EventBus } from './core/EventBus';
 import { FixedLoop } from './core/FixedLoop';
+import { SystemGuard, type GuardedSystem } from './core/SystemGuard';
+import { badPosition, DRAW_FATAL } from './core/faultLogic';
+import { reportError } from './core/errorReport';
 import { Input } from './core/Input';
 import { Physics } from './core/Physics';
 import { effectiveProfile, saveSettings, safeStorage, type Settings } from './core/Settings';
@@ -45,7 +49,10 @@ import { Combat } from './combat/Combat';
 import { WEAPONS, WEAPON_ORDER } from './combat/weapons/configs';
 import { createWeaponState } from './combat/weapons/WeaponState';
 import { AdManager } from './ads/AdManager';
-import { createAdProvider } from './ads/providers';
+import { adClock, createAdProvider } from './ads/providers';
+import { AdOffers } from './ads/AdOffers';
+import { Billboards } from './world/Billboards';
+import { track } from './online/analytics';
 import { NpcChat } from './dialogue/NpcChat';
 import type { OnlineServices } from './online/types';
 import { SaveSystem, SAVE_VERSION, type SaveData } from './save/SaveSystem';
@@ -113,6 +120,8 @@ export interface GameOptions {
   /** set when this load is the end of a trip: where the player turns up */
   arrival?: ArrivalKind | null;
   onQuit: () => void;
+  /** the session can't go on (a poisoned physics world, a lost graphics driver): progress was saved */
+  onCrash?: (reason: 'fault' | 'graphics', detail: string) => void;
   /** a trip was booked: the game saved `save` (already pointing at the new city); reload into it */
   onTravel?: (save: SaveData, how: ArrivalKind) => void;
   onProgress?: (p: number, label: string) => void;
@@ -145,6 +154,16 @@ export class Game {
   private running = false;
   private lastPauseChange = 0;
   readonly input: Input;
+  /** every fixed-step system behind a try/catch (core/SystemGuard) */
+  private guard!: SystemGuard;
+  /** render-side updates, guarded the same way */
+  private renderGuard!: SystemGuard;
+  /** a clock for the guards that never pauses or rewinds */
+  private guardClock = 0;
+  private crashed = false;
+  private drawFaults = 0;
+  /** last good spot, to come back to if the maths ever breaks */
+  private safeSpot = { x: 0, y: 0, z: 0 };
 
   private constructor(private container: HTMLElement, private opts: GameOptions, ctx: GameContext) {
     this.ctx = ctx;
@@ -191,7 +210,7 @@ export class Game {
       wanted: createWanted(),
       debug: { godMode: false, infiniteAmmo: false, physicsLines: false, freezeTime: false, noPolice: false, noIntercept: false },
       time: 0, alpha: 0, paused: false, theme,
-      ads: new AdManager(createAdProvider(opts.online?.premium ?? false)),
+      ads: new AdManager(createAdProvider(opts.online?.premium ?? false), undefined, undefined, adClock),
       online: opts.online ?? undefined,
     } as unknown as GameContext;
     const game = new Game(container, opts, ctx);
@@ -212,6 +231,8 @@ export class Game {
     // Sasta Pass: no ads; game audio pauses while an ad plays
     ctx.ads.isPremium = () => !!ctx.online?.premium;
     ctx.ads.onAdActive = (on) => ctx.audio.suspend(on || ctx.paused);
+    ctx.ads.onResult = (r, provider) => track('ad_result', { slot: r.slot, provider, shown: r.shown, rewarded: r.rewarded, reason: r.skippedReason ?? 'ok' });
+    ctx.offers = new AdOffers(ctx, container);
     ctx.hud = new HUD(ctx, container);
     ctx.env = new Environment(ctx);
     ctx.interiors = new Interiors(ctx);
@@ -229,6 +250,7 @@ export class Game {
     ctx.ramps = new Ramps(ctx);
     ctx.respray = new Respray(ctx);
     ctx.streetProps = new StreetProps(ctx);
+    ctx.billboards = new Billboards(ctx);
     ctx.breakables = new Breakables(ctx);
     progress(0.82, 'Loading characters');
     // detailed skinned humans only on High (each one is its own animated mesh); Medium / Low keep the instanced ones
@@ -258,6 +280,7 @@ export class Game {
     ctx.sideJobs = new SideJobs(ctx, container);
     ctx.bribe = new Bribe(ctx);
     ctx.thief = new Thief(ctx);
+    ctx.street = new StreetLife(ctx);
     ctx.fireworks = new Fireworks(ctx);
     ctx.cricket = new GullyCricket(ctx, container);
     ctx.news = new NewsFlash(ctx, container);
@@ -306,6 +329,7 @@ export class Game {
     }
     game.setupUI();
     game.wireEvents();
+    game.setupGuards();
     if (opts.save) game.applySave(opts.save);
     if (opts.arrival) game.placeArrival(opts.arrival);
     game.applyScenario(opts.scenario);
@@ -334,6 +358,20 @@ export class Game {
     this.composer = composer;
   }
 
+  private setupGuards(): void {
+    this.guard = new SystemGuard(this.fixedSystems());
+    this.renderGuard = new SystemGuard(this.renderSystems());
+    this.safeSpot = { x: this.ctx.player.position.x, y: 0, z: this.ctx.player.position.z };
+    for (const g of [this.guard, this.renderGuard]) {
+      g.onFatal = (name, e) => this.crash('fault', `${name}: ${e.message}`);
+      g.onFault = (name, e) => reportError(`${name}: ${e.message}`);
+    }
+    this.debugUI.guards = [this.guard, this.renderGuard];
+    const el = this.ctx.renderer.domElement;
+    el.addEventListener('webglcontextlost', this.onContextLost);
+    el.addEventListener('webglcontextrestored', this.onContextRestored);
+  }
+
   private setupUI(): void {
     const ctx = this.ctx;
     this.debugUI = new Debug(ctx, this.container, this.opts.debug);
@@ -350,12 +388,7 @@ export class Game {
         this.save();
         this.opts.onQuit();
       },
-      refillAd: () =>
-        ctx.ads.request('refillAmmo').then((r) => {
-          if (r.rewarded) for (const id of WEAPON_ORDER) if (ctx.combat.owned[id]) ctx.combat.states[id].reserve = WEAPONS[id].maxReserve;
-          if (r.rewarded) return r.skippedReason === 'premium' ? 'Ammo refilled (Sasta Pass: no ad)' : 'Ammo refilled';
-          return r.skippedReason === 'cooldown' ? 'Not yet: try again in a minute' : r.shown ? 'Ad closed early: no refill' : 'No ad available right now';
-        }),
+      claimFree: (slot) => ctx.offers.claim(slot),
       renderProfile: (panel) =>
         renderDashboard(panel, {
           storage: safeStorage(),
@@ -379,7 +412,7 @@ export class Game {
       cheated: () => ctx.cheats.cheated,
       settingsChanged: (s) => {
         saveSettings(s);
-        ctx.audio.setVolume(s.volume);
+        ctx.audio.setVolume(s.volume, s.music);
         this.touch?.setScale(s.touchScale);
         // render resolution applies live
         const pr = Math.min(window.devicePixelRatio, effectiveProfile(s).pixelRatio);
@@ -478,7 +511,7 @@ export class Game {
       return;
     }
     const t = this.ctx.travel;
-    if (!document.pointerLockElement && this.running && !this.ctx.paused && !this.ctx.map.open && !this.ctx.chat.open && !this.ctx.gunShop?.counterOpen && !this.ctx.properties.menuOpen && !t.menuOpen && !t.cinematicActive && this.ctx.player.mode !== 'dead') this.setPaused(true);
+    if (!document.pointerLockElement && this.running && !this.ctx.paused && !this.ctx.ads.showing && !this.ctx.map.open && !this.ctx.chat.open && !this.ctx.gunShop?.counterOpen && !this.ctx.properties.menuOpen && !t.menuOpen && !t.cinematicActive && this.ctx.player.mode !== 'dead') this.setPaused(true);
   };
   private onVisibility = () => {
     if (document.hidden && this.running && !this.ctx.paused) this.setPaused(true);
@@ -791,74 +824,202 @@ export class Game {
     }
   }
 
-  private fixedStep = (dt: number) => {
+  /** Everything that runs in a fixed step, in order. Each one is guarded: a failure skips that system, not the game. */
+  private fixedSystems(): GuardedSystem[] {
     const ctx = this.ctx;
-    ctx.time += dt;
-    while (this.pendingFixed.length) this.pendingFixed.shift()!();
-    this.debugUI.fixedUpdate();
-    // travel desks consume F before jobs / the player
-    ctx.travel.update(dt);
-    ctx.interiors.update(dt);
-    ctx.chat.update(dt);
-    ctx.missions.update(dt);
-    ctx.races.update(dt);
-    // property doors consume F before the player does
-    ctx.properties.update(dt);
-    ctx.phone.update(dt);
-    ctx.bribe.update(dt);
-    ctx.cricket.update(dt);
-    ctx.animals.interact();
-    ctx.food.update(dt);
-    ctx.nightlife.update(dt);
-    ctx.rides.update(dt);
-    ctx.cheats.update(dt);
-    ctx.vigilante.update(dt);
-    ctx.sideJobs.update(dt);
-    ctx.thief.update(dt);
-    ctx.news.update(dt);
-    ctx.carMeet?.update(dt);
-    ctx.waterlog?.update(dt);
-    ctx.player.update(dt);
-    ctx.combat.update(dt);
-    ctx.traffic.update(dt);
-    ctx.police.update(dt);
-    ctx.army.update(dt);
-    ctx.emergency.update(dt);
-    ctx.peds.update(dt);
-    ctx.militaryBase?.update(dt);
-    ctx.gunShop?.update(dt);
-    ctx.dialogue?.update(dt);
-    ctx.animals.update(dt);
-    ctx.ambience?.update(dt);
-    ctx.crowd?.update(dt);
-    ctx.birds?.update(dt);
-    ctx.roadEvents?.update(dt);
-    ctx.pickups.update(dt);
-    ctx.breakables.update(dt);
-    ctx.streetProps.update(dt);
-    ctx.respray.update(dt);
-    ctx.helipads.update(dt);
-    ctx.garage.update(dt);
-    ctx.harbor.update(dt);
-    ctx.stuntPark.update(dt);
-    ctx.map.update(dt);
-    ctx.gps.update(dt);
-    ctx.vehicles.update(dt);
-    ctx.physics.step();
-    ctx.vehicles.afterStep(dt);
-    ctx.skids.update();
-    ctx.stunts.update(dt);
-    ctx.shop.update(dt);
-    ctx.progress.update(dt);
-    ctx.env.update(dt);
-    this.autosaveTimer -= dt;
-    if (this.autosaveTimer <= 0) {
-      this.autosaveTimer = 90;
-      if (ctx.player.mode === 'onFoot' && ctx.wanted.stars === 0) this.save();
+    const list: GuardedSystem[] = [
+      {
+        name: 'pending', run: () => {
+          while (this.pendingFixed.length) this.pendingFixed.shift()!();
+        },
+      },
+      { name: 'debug', run: () => this.debugUI.fixedUpdate() },
+      // travel desks consume F before jobs / the player; property doors consume it before the player does
+      { name: 'travel', run: (dt) => ctx.travel.update(dt) },
+      { name: 'interiors', run: (dt) => ctx.interiors.update(dt) },
+      { name: 'chat', run: (dt) => ctx.chat.update(dt) },
+      { name: 'missions', run: (dt) => ctx.missions.update(dt) },
+      { name: 'races', run: (dt) => ctx.races.update(dt) },
+      { name: 'properties', run: (dt) => ctx.properties.update(dt) },
+      { name: 'phone', run: (dt) => ctx.phone.update(dt) },
+      { name: 'bribe', run: (dt) => ctx.bribe.update(dt) },
+      { name: 'street', run: (dt) => ctx.street.update(dt) },
+      { name: 'billboards', run: () => ctx.billboards.update() },
+      { name: 'offers', run: (dt) => ctx.offers.update(dt) },
+      { name: 'cricket', run: (dt) => ctx.cricket.update(dt) },
+      { name: 'animals.interact', run: () => ctx.animals.interact() },
+      { name: 'food', run: (dt) => ctx.food.update(dt) },
+      { name: 'nightlife', run: (dt) => ctx.nightlife.update(dt) },
+      { name: 'rides', run: (dt) => ctx.rides.update(dt) },
+      { name: 'cheats', run: (dt) => ctx.cheats.update(dt) },
+      { name: 'vigilante', run: (dt) => ctx.vigilante.update(dt) },
+      { name: 'sideJobs', run: (dt) => ctx.sideJobs.update(dt) },
+      { name: 'thief', run: (dt) => ctx.thief.update(dt) },
+      { name: 'news', run: (dt) => ctx.news.update(dt) },
+      { name: 'carMeet', run: (dt) => ctx.carMeet?.update(dt) },
+      { name: 'waterlog', run: (dt) => ctx.waterlog?.update(dt) },
+      { name: 'player', critical: true, run: (dt) => ctx.player.update(dt) },
+      { name: 'combat', run: (dt) => ctx.combat.update(dt) },
+      { name: 'traffic', run: (dt) => ctx.traffic.update(dt) },
+      { name: 'police', run: (dt) => ctx.police.update(dt) },
+      { name: 'army', run: (dt) => ctx.army.update(dt) },
+      { name: 'emergency', run: (dt) => ctx.emergency.update(dt) },
+      { name: 'peds', run: (dt) => ctx.peds.update(dt) },
+      { name: 'militaryBase', run: (dt) => ctx.militaryBase?.update(dt) },
+      { name: 'gunShop', run: (dt) => ctx.gunShop?.update(dt) },
+      { name: 'dialogue', run: (dt) => ctx.dialogue?.update(dt) },
+      { name: 'animals', run: (dt) => ctx.animals.update(dt) },
+      { name: 'ambience', run: (dt) => ctx.ambience?.update(dt) },
+      { name: 'crowd', run: (dt) => ctx.crowd?.update(dt) },
+      { name: 'birds', run: (dt) => ctx.birds?.update(dt) },
+      { name: 'roadEvents', run: (dt) => ctx.roadEvents?.update(dt) },
+      { name: 'pickups', run: (dt) => ctx.pickups.update(dt) },
+      { name: 'breakables', run: (dt) => ctx.breakables.update(dt) },
+      { name: 'streetProps', run: (dt) => ctx.streetProps.update(dt) },
+      { name: 'respray', run: (dt) => ctx.respray.update(dt) },
+      { name: 'helipads', run: (dt) => ctx.helipads.update(dt) },
+      { name: 'garage', run: (dt) => ctx.garage.update(dt) },
+      { name: 'harbor', run: (dt) => ctx.harbor.update(dt) },
+      { name: 'stuntPark', run: (dt) => ctx.stuntPark.update(dt) },
+      { name: 'map', run: (dt) => ctx.map.update(dt) },
+      { name: 'gps', run: (dt) => ctx.gps.update(dt) },
+      { name: 'vehicles', critical: true, run: (dt) => ctx.vehicles.update(dt) },
+      { name: 'physics.step', critical: true, run: () => ctx.physics.step() },
+      { name: 'vehicles.afterStep', critical: true, run: (dt) => ctx.vehicles.afterStep(dt) },
+      { name: 'skids', run: () => ctx.skids.update() },
+      { name: 'stunts', run: (dt) => ctx.stunts.update(dt) },
+      { name: 'shop', run: (dt) => ctx.shop.update(dt) },
+      { name: 'progress', run: (dt) => ctx.progress.update(dt) },
+      { name: 'env', run: (dt) => ctx.env.update(dt) },
+      { name: 'recover', run: () => this.recoverLost() },
+      {
+        name: 'autosave', run: (dt) => {
+          this.autosaveTimer -= dt;
+          if (this.autosaveTimer > 0) return;
+          this.autosaveTimer = 90;
+          if (ctx.player.mode === 'onFoot' && ctx.wanted.stars === 0) this.save();
+        },
+      },
+    ];
+    return list;
+  }
+
+  /** Broken maths (NaN) or a fall out of the world: back to the last good spot instead of a dead game. */
+  private recoverLost(): void {
+    const ctx = this.ctx;
+    const p = ctx.player;
+    const at = p.position;
+    const half = ctx.layout.half;
+    if (!badPosition(at.x, at.y, at.z, half)) {
+      if (p.mode === 'onFoot' && !ctx.interiors.inside && at.y > -1) {
+        this.safeSpot.x = at.x;
+        this.safeSpot.y = at.y;
+        this.safeSpot.z = at.z;
+      }
+      return;
     }
+    if (p.mode === 'dead') return;
+    if (p.vehicle) {
+      p.vehicle.driver = 'none';
+      p.vehicle = null;
+    }
+    ctx.interiors.reset();
+    p.state = { mode: 'onFoot', timer: 0, progress: 0 };
+    p.teleport(this.safeSpot.x, this.safeSpot.z, this.safeSpot.y);
+    ctx.cameraRig.setMode('foot');
+    ctx.hud.toast('You slipped out of the map: back to where you were', 'info');
+  }
+
+  private fixedStep = (dt: number) => {
+    if (this.crashed) return;
+    this.ctx.time += dt;
+    this.guard.run(dt, this.guardClock);
   };
 
+  /** The session can't continue: keep the progress, stop the loop, tell the shell. */
+  private crash(reason: 'fault' | 'graphics', detail: string): void {
+    if (this.crashed) return;
+    this.crashed = true;
+    this.running = false;
+    cancelAnimationFrame(this.raf);
+    try {
+      if (!badPosition(this.ctx.player.position.x, this.ctx.player.position.y, this.ctx.player.position.z, this.ctx.layout.half)) this.save();
+    } catch {
+      /* the last autosave stands */
+    }
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.opts.onCrash?.(reason, detail);
+  }
+
+  private lostTimer = 0;
+  /** The graphics driver reset (common on laptops): the browser usually hands the context back. */
+  private onContextLost = (e: Event) => {
+    e.preventDefault(); // without this it is never restored
+    if (this.running) this.setPaused(true);
+    this.ctx.hud.toast('Graphics restarting...', 'warn');
+    window.clearTimeout(this.lostTimer);
+    this.lostTimer = window.setTimeout(() => this.crash('graphics', 'WebGL context lost'), 6000);
+  };
+  private onContextRestored = () => {
+    window.clearTimeout(this.lostTimer);
+    this.ctx.hud.toast('Graphics are back', 'info');
+  };
+
+  /** real frame time (rdt, the argument render systems get, is 0 while frozen) */
+  private frameDt = 0;
+
+  private renderSystems(): GuardedSystem[] {
+    const ctx = this.ctx;
+    return [
+      { name: 'r:vehicles', run: () => ctx.vehicles.render(ctx.alpha, ctx.time, ctx.env.night) },
+      { name: 'r:player', run: () => ctx.player.render(this.frameDt) },
+      { name: 'r:camera', run: (rdt) => (ctx.photo.open ? ctx.photo.update(this.frameDt) : ctx.cameraRig.update(rdt)) },
+      { name: 'r:travel', run: (rdt) => ctx.travel.render(rdt) },
+      { name: 'r:gps', run: (rdt) => ctx.gps.render(rdt) },
+      {
+        name: 'r:env', run: (rdt) => {
+          ctx.player.renderPosition(_v);
+          ctx.env.render(rdt, _v);
+        },
+      },
+      { name: 'r:city', run: (rdt) => ctx.city.update(rdt, ctx.time) },
+      { name: 'r:peds', run: (rdt) => ctx.peds.render(ctx.alpha, rdt) },
+      { name: 'r:dialogue', run: () => ctx.dialogue?.render(ctx.alpha) },
+      { name: 'r:gunShop', run: (rdt) => ctx.gunShop?.render(rdt) },
+      { name: 'r:militaryBase', run: (rdt) => ctx.militaryBase?.render(rdt) },
+      { name: 'r:animals', run: () => ctx.animals.render(ctx.alpha) },
+      { name: 'r:crowd', run: () => ctx.crowd?.render() },
+      { name: 'r:birds', run: () => ctx.birds?.render(ctx.alpha) },
+      { name: 'r:missions', run: (rdt) => ctx.missions.render(rdt) },
+      { name: 'r:races', run: (rdt) => ctx.races.render(rdt) },
+      { name: 'r:pickups', run: (rdt) => ctx.pickups.render(rdt) },
+      { name: 'r:breakables', run: (rdt) => ctx.breakables.render(rdt) },
+      { name: 'r:streetProps', run: (rdt) => ctx.streetProps.render(rdt) },
+      { name: 'r:garage', run: (rdt) => ctx.garage.render(rdt) },
+      { name: 'r:properties', run: (rdt) => ctx.properties.render(rdt) },
+      { name: 'r:food', run: (rdt) => ctx.food.render(rdt) },
+      { name: 'r:nightlife', run: (rdt) => ctx.nightlife.render(rdt) },
+      { name: 'r:rides', run: (rdt) => ctx.rides.render(rdt) },
+      { name: 'r:sideJobs', run: (rdt) => ctx.sideJobs.render(rdt) },
+      { name: 'r:thief', run: () => ctx.thief.render() },
+      { name: 'r:fireworks', run: (rdt) => ctx.fireworks.render(rdt) },
+      { name: 'r:cricket', run: () => ctx.cricket.render() },
+      { name: 'r:waterlog', run: () => ctx.waterlog?.render() },
+      { name: 'r:respray', run: (rdt) => ctx.respray.render(rdt) },
+      { name: 'r:police', run: () => ctx.police.render() },
+      { name: 'r:shop', run: (rdt) => ctx.shop.render(rdt) },
+      { name: 'r:progress', run: (rdt) => ctx.progress.render(rdt) },
+      { name: 'r:effects', run: (rdt) => ctx.effects.render(rdt) },
+      { name: 'r:debris', run: (rdt) => ctx.debris.render(rdt) },
+      { name: 'r:hud', run: () => ctx.hud.update(this.frameDt) },
+      { name: 'r:audio', run: () => ctx.audio.update() },
+      { name: 'r:debug', run: () => this.debugUI.update(this.frameDt) },
+    ];
+  }
+
   private frame(dt: number): void {
+    if (this.crashed) return;
+    this.guardClock += dt;
     const ctx = this.ctx;
     const input = ctx.input;
     input.pollGamepad();
@@ -876,7 +1037,7 @@ export class Game {
     if (input.consume('debug')) this.debugUI.toggle();
 
     // weapon wheel (slow motion while it's open); the full map freezes the game
-    const frozen = ctx.paused || ctx.map.open || ctx.photo.open || ctx.travel.menuOpen;
+    const frozen = ctx.paused || ctx.ads.showing || ctx.map.open || ctx.photo.open || ctx.travel.menuOpen;
     // (+ hit-stop: a few frames of near-freeze on a headshot, a kill or a big crash)
     // (+ the moment you die plays out in slow motion while the colour drains away)
     const dead = ctx.player.mode === 'dead';
@@ -902,47 +1063,10 @@ export class Game {
       this.composer?.setPixelRatio?.(pr);
     }
 
-    // Render-side updates (interpolated, read-only w.r.t. physics)
-    ctx.vehicles.render(ctx.alpha, ctx.time, ctx.env.night);
-    ctx.player.render(dt);
-    if (ctx.photo.open) ctx.photo.update(dt);
-    else ctx.cameraRig.update(rdt);
-    ctx.travel.render(rdt);
-    ctx.gps.render(rdt);
-    ctx.player.renderPosition(_v);
-    ctx.env.render(rdt, _v);
-    ctx.city.update(rdt, ctx.time);
-    ctx.peds.render(ctx.alpha, rdt);
-    ctx.dialogue?.render(ctx.alpha);
-    ctx.gunShop?.render(rdt);
-    ctx.militaryBase?.render(rdt);
-    ctx.animals.render(ctx.alpha);
-    ctx.crowd?.render();
-    ctx.birds?.render(ctx.alpha);
-    ctx.missions.render(rdt);
-    ctx.races.render(rdt);
-    ctx.pickups.render(rdt);
-    ctx.breakables.render(rdt);
-    ctx.streetProps.render(rdt);
-    ctx.garage.render(rdt);
-    ctx.properties.render(rdt);
-    ctx.food.render(rdt);
-    ctx.nightlife.render(rdt);
-    ctx.rides.render(rdt);
-    ctx.sideJobs.render(rdt);
-    ctx.thief.render();
-    ctx.fireworks.render(rdt);
-    ctx.cricket.render();
-    ctx.waterlog?.render();
-    ctx.respray.render(rdt);
-    ctx.police.render();
-    ctx.shop.render(rdt);
-    ctx.progress.render(rdt);
-    ctx.effects.render(rdt);
-    ctx.debris.render(rdt);
-    ctx.hud.update(dt);
-    ctx.audio.update();
-    this.debugUI.update(dt);
+    // Render-side updates (interpolated, read-only w.r.t. physics), each guarded
+    this.frameDt = dt;
+    this.renderGuard.run(rdt, this.guardClock);
+    if (this.crashed) return;
 
     // Death screen after a short beat
     if (ctx.player.mode === 'dead' && ctx.player.deadTime > 2.2 && !this.deathShown) {
@@ -958,8 +1082,15 @@ export class Game {
       this.bloomPass.threshold = 0.95 + day * 0.75;
       this.bloomPass.strength = 0.4 - day * 0.3; // sun glints on chrome shouldn't flare into white blobs
     }
-    if (this.composer) this.composer.render(dt);
-    else ctx.renderer.render(ctx.scene, ctx.camera);
+    // a failed draw is skipped; if it keeps failing the picture is gone for good, so say so
+    try {
+      if (this.composer) this.composer.render(dt);
+      else ctx.renderer.render(ctx.scene, ctx.camera);
+      this.drawFaults = 0;
+    } catch (e) {
+      if (++this.drawFaults === 1) console.error('[draw] failed', e);
+      if (this.drawFaults >= DRAW_FATAL) return this.crash('graphics', String((e as Error)?.message ?? e));
+    }
     ctx.photo.afterRender(ctx.renderer.domElement);
   }
 
@@ -972,7 +1103,10 @@ export class Game {
     window.removeEventListener('beforeunload', this.onBeforeUnload);
     document.removeEventListener('visibilitychange', this.onVisibility);
     for (const o of this.offs) o();
+    window.clearTimeout(this.lostTimer);
     const c = this.ctx;
+    c.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLost);
+    c.renderer.domElement.removeEventListener('webglcontextrestored', this.onContextRestored);
     c.missions.dispose();
     c.pickups.dispose();
     c.stunts.dispose();
@@ -992,6 +1126,9 @@ export class Game {
     c.sideJobs.dispose();
     c.bribe.dispose();
     c.thief.dispose();
+    c.street.dispose();
+    c.offers.dispose();
+    c.billboards.dispose();
     c.fireworks.dispose();
     c.cricket.dispose();
     c.news.dispose();

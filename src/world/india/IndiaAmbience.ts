@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { GameContext } from '../../core/GameContext';
 import { honk, templeBell, trainHorn } from '../../audio/ambientSounds';
 import { honkChance, potholeHit } from './ambienceLogic';
+import { crossedBreaker } from './streetLook';
 
 /**
  * Indian-city street ambience (created only when the theme is an Indian city): constant
@@ -16,6 +17,8 @@ export class IndiaAmbience {
   private bellTimer = 3;
   private trainTimer = 25;
   private potCd = 0;
+  private lastX = 0;
+  private lastZ = 0;
   /** debug toggle */
   enabled = true;
 
@@ -61,6 +64,18 @@ export class IndiaAmbience {
     // potholes: a jolt for the player's car / bike when a wheel drops in
     this.potCd = Math.max(0, this.potCd - dt);
     const v = ctx.player.inVehicle ? ctx.player.vehicle : null;
+    // speed breakers: a soft hop, never enough to lose the car
+    if (v && india?.skin) {
+      const s = Math.abs(v.speed);
+      if (s > 3 && v.currPos.y < 3 && !v.cfg.heli && !v.cfg.boat && crossedBreaker(india.skin.breakers, this.lastX, this.lastZ, v.currPos.x, v.currPos.z, ctx.layout.roadWidth / 2)) {
+        const k = Math.min(1, s / 18);
+        v.body.applyImpulse({ x: 0, y: v.cfg.mass * (v.cfg.bike ? 0.5 : 1.1) * k, z: 0 }, true);
+        ctx.cameraRig.shake(0.04 + 0.1 * k);
+        ctx.audio.impact(v.currPos, 0.18 * k);
+      }
+      this.lastX = v.currPos.x;
+      this.lastZ = v.currPos.z;
+    }
     if (india && v && this.potCd <= 0 && !v.cfg.heli && !v.cfg.boat && Math.abs(v.speed) > 3) {
       v.forward(_f);
       const hit = potholeHit(india.potholes, v.currPos.x, v.currPos.z, _f.x, _f.z, v.cfg.halfExtents[0], v.cfg.halfExtents[2]);

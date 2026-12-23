@@ -29,18 +29,20 @@ export type ExtraKind =
   | 'skirtShort' // above-the-knee skirt
   | 'jacket' // open jacket / blazer
   | 'quiff' // styled, swept-up hair
-  | 'chain'; // gold chain
+  | 'chain' // gold chain
+  | 'balaclava' // ski mask with an eye slit
+  | 'bandana';
 
 export const EXTRA_KINDS: ExtraKind[] = [
   'skirtLong', 'wrapLong', 'tunic', 'pallu', 'dupatta', 'turban', 'hijab', 'skullcap',
   'beard', 'moustache', 'bun', 'braid', 'bindi', 'tilak', 'sindoor', 'pendant',
-  'sunglasses', 'skirtShort', 'jacket', 'quiff', 'chain',
+  'sunglasses', 'skirtShort', 'jacket', 'quiff', 'chain', 'balaclava', 'bandana',
 ];
 
 /** which rig part each extra follows */
 export const EXTRA_PART: Record<ExtraKind, 'pelvis' | 'chest' | 'head'> = {
   skirtLong: 'pelvis', wrapLong: 'pelvis', tunic: 'pelvis',
-  pallu: 'chest', dupatta: 'chest', pendant: 'chest', jacket: 'chest', chain: 'chest', skirtShort: 'pelvis', sunglasses: 'head', quiff: 'head',
+  pallu: 'chest', dupatta: 'chest', pendant: 'chest', jacket: 'chest', chain: 'chest', skirtShort: 'pelvis', sunglasses: 'head', quiff: 'head', balaclava: 'head', bandana: 'head',
   turban: 'head', hijab: 'head', skullcap: 'head', beard: 'head', moustache: 'head',
   bun: 'head', braid: 'head', bindi: 'head', tilak: 'head', sindoor: 'head',
 };

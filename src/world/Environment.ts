@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { lookOf, type StreetLook } from './india/streetLook';
 import { FLASH_TIME, flashAt, strikeChance, thunderFor } from './stormLogic';
 import type { GameContext } from '../core/GameContext';
 import { buildingUniforms } from './materials';
@@ -65,6 +66,9 @@ void main(){
   float star = step(0.9975, hash(sp)) * uNight * clamp(h * 3.0, 0.0, 1.0) * (1.0 - uCloud);
   col += vec3(star);
   gl_FragColor = vec4(col, 1.0);
+  // convert for the screen when drawn straight to it (Low quality has no composer): without this
+  // the sky came out as raw linear values, far too dark
+  #include <colorspace_fragment>
 }`;
 
 export class Environment {
@@ -100,6 +104,7 @@ export class Environment {
   static hdrSky = true;
 
   constructor(private ctx: GameContext) {
+    this.look = lookOf(ctx.theme);
     const scene = ctx.scene;
     this.sun = new THREE.DirectionalLight(0xffffff, 3);
     this.sun.castShadow = ctx.quality.shadows;
@@ -237,6 +242,15 @@ export class Environment {
     sample(h, 'top', this.skyMat.uniforms.uTop.value as THREE.Color).lerp(_rainGrey, cloud * 0.7 * (1 - this.night * 0.7));
     sample(h, 'horizon', this.skyMat.uniforms.uHorizon.value as THREE.Color).lerp(_fogGrey, cloud * 0.6 * (1 - this.night * 0.8));
     sample(h, 'sun', this.skyMat.uniforms.uSunColor.value as THREE.Color);
+    // the city's own air: sea haze and dust in Mayanagri, a softer light in Udyana Nagara
+    const haze = this.look.haze;
+    let hazeLight = 0;
+    const hz = haze ? haze.amount * Math.max(0, 1 - this.night * 1.4) * (1 - cloud * 0.7) : 0;
+    if (haze) {
+      (this.skyMat.uniforms.uTop.value as THREE.Color).lerp(_a.setHex(haze.top), hz);
+      (this.skyMat.uniforms.uHorizon.value as THREE.Color).lerp(_a.setHex(haze.horizon), hz);
+      hazeLight = hz;
+    }
     (this.skyMat.uniforms.uSunDir.value as THREE.Vector3).copy(this.sunDir);
     this.skyMat.uniforms.uNight.value = this.night;
     this.skyMat.uniforms.uCloud.value = cloud;
@@ -244,6 +258,8 @@ export class Environment {
     sample(h, 'sun', this.sun.color);
     this.sun.intensity = sample(h, 'sunI') * (1 - cloud * 0.65);
     this.hemi.intensity = sample(h, 'hemiI') * (1 - cloud * 0.25) + 0.05;
+    // no reflection environment on Low: make up its bounce light, or shaded walls go black
+    if (!this.pmrem) this.hemi.intensity *= 1 + 0.55 * (1 - this.night);
     // thunderstorm: lightning lights everything for a moment, thunder follows
     if (dt > 0 && !this.ctx.interiors?.inside && Math.random() < strikeChance(this.rain, dt)) this.strike();
     if (this.flashT >= 0) {
@@ -258,6 +274,9 @@ export class Environment {
       this.thunderIn -= dt;
       if (this.thunderIn < 0) this.ctx.audio?.thunder(this.thunderGain);
     }
+    // dusty air scatters: softer sun, brighter shade
+    this.sun.intensity *= 1 - hazeLight * 0.22;
+    this.hemi.intensity *= 1 + hazeLight * 0.35;
     this.hemi.color.copy(this.skyMat.uniforms.uTop.value as THREE.Color).lerp(_a.setHex(0xffffff), 0.5);
     this.sun.position.copy(focus).addScaledVector(lightDir, 150);
     this.sun.target.position.copy(focus);
@@ -265,6 +284,7 @@ export class Environment {
     this.sun.shadow.camera.updateMatrixWorld();
 
     sample(h, 'fog', this.fog.color).lerp(_fogGrey, cloud * 0.5 * (1 - this.night * 0.85));
+    if (haze) this.fog.color.lerp(_a.setHex(haze.fog), hz);
     const dd = ctx.quality.drawDistance;
     this.fog.near = 40 * (1 - this.fogAmount * 0.85) + 5;
     this.fog.far = dd * (1 - this.fogAmount * 0.72);
@@ -283,14 +303,14 @@ export class Environment {
     // Wet roads: lower roughness -> environment reflections + darker albedo
     city.roadMat.roughness = 0.92 - this.wet * 0.72;
     city.roadMat.metalness = this.wet * 0.25;
-    city.roadMat.color.setScalar(1 - this.wet * 0.45);
+    city.roadMat.color.copy(city.roadTint).multiplyScalar(1 - this.wet * 0.45);
     city.sidewalkMat.roughness = 0.95 - this.wet * 0.5;
-    city.sidewalkMat.color.setScalar(1 - this.wet * 0.3);
+    city.sidewalkMat.color.copy(city.sidewalkTint).multiplyScalar(1 - this.wet * 0.3);
     ctx.renderer.toneMappingExposure = 0.88 + n * 0.37; // a touch darker by day: richer colours, no chalky roads
     if (this.hdrMat) {
       // the photo sky shows by day and fades out at dusk; overcast weather hides it
       const day = Math.max(0, 1 - n * 1.8);
-      this.hdrMat.opacity = day * (1 - Math.max(this.rain, this.fogAmount) * 0.85);
+      this.hdrMat.opacity = day * (1 - Math.max(this.rain, this.fogAmount) * 0.85) * (1 - hz * 0.95);
       this.hdrMeshes[0].visible = this.hdrMat.opacity > 0.01;
       this.hdrMeshes[0].position.copy(ctx.camera.position);
     }
@@ -342,6 +362,7 @@ export class Environment {
   }
 
   private disposed = false;
+  private look: StreetLook;
 
   dispose(): void {
     this.disposed = true;

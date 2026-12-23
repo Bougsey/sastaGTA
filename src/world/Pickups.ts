@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { assemblyLot } from './india/icons';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameContext } from '../core/GameContext';
 import { WEAPONS, WEAPON_ORDER } from '../combat/weapons/configs';
@@ -95,7 +96,9 @@ export class Pickups {
     const rng = mulberry32(4242);
     for (const lot of ctx.layout.lots) {
       if (lot.kind !== 'park') continue;
-      this.spawn(rng() < 0.6 ? 'health' : 'ammo', lot.x + (rng() - 0.5) * lot.w * 0.4, 0, lot.z + (rng() - 0.5) * lot.d * 0.4, 50, true);
+      const kind = rng() < 0.6 ? 'health' : 'ammo', px = lot.x + (rng() - 0.5) * lot.w * 0.4, pz = lot.z + (rng() - 0.5) * lot.d * 0.4;
+      // (not inside the assembly house: out on its front lawn)
+      this.spawn(kind, px, 0, lot === assemblyLot(ctx.layout, ctx.theme) ? lot.z + 12 : pz, 50, true);
     }
 
     // secret stashes: never respawn (found ones are hidden again by syncStashes after a load)

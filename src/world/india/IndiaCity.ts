@@ -18,6 +18,10 @@ import { streetLife, type StreetSpot } from './streetLife';
 import { streetPropLayout, PROP_RADIUS } from '../propLayout';
 import { grimeTexture, disposeGrime } from './grime';
 import { daraviBuild, daraviSite, type DaraviSite } from './daravi';
+import { assemblyHouse, assemblyLot, plazaPier, seaArch, seaLink } from './icons';
+import { MetroRail } from './MetroRail';
+import { railLine } from './railLogic';
+import { shopShelfTexture, StreetSkin } from './StreetSkin';
 import { assignWorship, hillLayout, isIndianStyle, potholeLayout, seafrontLayout, type Hill, type Pothole } from './landmarks';
 
 /**
@@ -101,6 +105,11 @@ export class IndiaCity {
   /** Daravi Street (Mayanagri only): where it is, and where its kids play */
   daravi: DaraviSite | null = null;
   readonly playSpots: { x: number; z: number }[] = [];
+  /** kerbs, potholes, breakers, avenue trees; the elevated metro (theme.landmarks.trainLine) */
+  skin: StreetSkin | null = null;
+  metro: MetroRail | null = null;
+  /** open shops light up after dark */
+  private goodsMat: THREE.MeshStandardMaterial | null = null;
   /** debug-toggleable groups */
   private layers: Record<PieceLayer, THREE.Group> = { clutter: new THREE.Group(), wires: new THREE.Group() };
 
@@ -140,6 +149,13 @@ export class IndiaCity {
       case 'plaster': mat = makeBuildingMaterial({ winW: 3, winH: 3, litChance: 0, minY: 9999, roughness: 0.92, wall: { map: grimeTexture(), metres: 5, strength: 0.75 } }); break;
       case 'concrete': case 'stone': mat = std({ roughness: 0.9 }); break;
       case 'wire': mat = std({ roughness: 1 }); break;
+      case 'goods': {
+        const t = shopShelfTexture();
+        this.disposables.push(t);
+        this.goodsMat = std({ map: t, emissiveMap: t, emissive: 0xffe6bd, emissiveIntensity: 0.12, roughness: 0.8 });
+        mat = this.goodsMat;
+        break;
+      }
       case 'tarp': mat = std({ roughness: 0.6 }); break;
       case 'metal': mat = std({ roughness: 0.45, metalness: 0.6 }); break;
       case 'trim': mat = std({ roughness: 0.6 }); break;
@@ -211,6 +227,9 @@ export class IndiaCity {
     this.spots.push(...life.spots);
     this.wirePoints.push(...life.wirePoints);
     this.addPieces(life.pieces);
+    const rail = railLine(L, this.ctx.theme);
+    if (rail) this.metro = new MetroRail(this.ctx, rail);
+    this.skin = new StreetSkin(this.ctx, this.potholes, rail, [...this.spots, ...this.worshipSpots]);
   }
 
   /** Pieces for one lot (building or place of worship). */
@@ -230,6 +249,14 @@ export class IndiaCity {
     const ctx = this.ctx;
     const L = ctx.layout;
     const th = ctx.theme;
+    // the city's landmark: sea-front arch + sea link, or the domed assembly house in the park
+    const plaza = plazaPier(th, southEdge);
+    if (plaza) {
+      this.addPieces(seaArch(plaza), 900);
+      this.addPieces(seaLink(L, southEdge), 1100);
+    }
+    const hall = assemblyLot(L, th);
+    if (hall) this.addPieces(assemblyHouse(hall, 0.18), 700);
     // Daravi Street (Mayanagri): the settlement on the land north of the airport fence
     this.daravi = daraviSite(L, th);
     if (this.daravi) {
@@ -243,27 +270,8 @@ export class IndiaCity {
         else this.spots.push({ kind: 'stall', x: s.x, z: s.z, yaw: 0 });
       }
     }
-    // potholes: dark holes and lighter broken patches (decals, no colliders)
+    // potholes: where they are (StreetSkin draws them, IndiaAmbience makes you feel them)
     this.potholes.push(...potholeLayout(L, th.potholes, th.seed));
-    if (this.potholes.length) {
-      const holeGeo = new THREE.CircleGeometry(1, 9).rotateX(-Math.PI / 2);
-      const pos = holeGeo.attributes.position as THREE.BufferAttribute;
-      for (let i = 1; i < pos.count; i++) {
-        const k = 0.75 + 0.5 * Math.abs(Math.sin(i * 2.3));
-        pos.setXYZ(i, pos.getX(i) * k, 0, pos.getZ(i) * k * 0.8);
-      }
-      const holeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.98, polygonOffset: true, polygonOffsetFactor: -1 });
-      this.disposables.push(holeGeo, holeMat);
-      const ms: THREE.Matrix4[] = [], cs: number[] = [];
-      for (const h of this.potholes) {
-        _q.setFromAxisAngle(UP, h.rot);
-        ms.push(new THREE.Matrix4().compose(_p.set(h.x, 0.006, h.z), _q, _s.set(h.r * (h.kind === 'patch' ? 1.5 : 1), 1, h.r)));
-        cs.push(h.kind === 'hole' ? 0x1b1a19 : 0x6a6864);
-      }
-      const ch = new ChunkedInstances(holeGeo, holeMat, ms, { cell: CHUNK_CELL, maxDist: 220, receiveShadow: true, colors: cs });
-      this.chunkSets.push(ch);
-      this.group.add(ch.group);
-    }
     // hills (Bengaluru-like): rocky cone mounds with boulders and trees, on the north margin
     if (th.landmarks.hills) {
       const ramps = rampLayout(L), garages = garageLayout(L), pads = helipadLayout(L), park = stuntParkLayout(L);
@@ -317,15 +325,20 @@ export class IndiaCity {
     }
   }
 
-  /** visual only: chunk culling + sign glow at night */
-  update(night: number): void {
+  /** visual only: chunk culling, trains, sign glow at night */
+  update(dt: number, night: number): void {
     const cam = this.ctx.camera.position;
     for (const ch of this.chunkSets) ch.cull(cam.x, cam.z);
+    if (this.goodsMat) this.goodsMat.emissiveIntensity = 0.12 + night * 0.75;
+    this.skin?.cull(cam.x, cam.z);
+    this.metro?.update(dt, night);
     this.signs.setNight(night);
   }
 
   dispose(): void {
     this.ctx.scene.remove(this.group);
+    this.skin?.dispose();
+    this.metro?.dispose();
     for (const ch of this.chunkSets) ch.dispose();
     for (const d of this.disposables) d.dispose();
     disposeGrime();

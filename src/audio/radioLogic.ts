@@ -23,7 +23,9 @@ export interface Station {
   lead: number[];
   /** swing amount (0..0.3) applied to odd 16ths */
   swing: number;
-  style: 'synthwave' | 'lofi' | 'techno';
+  style: 'synthwave' | 'lofi' | 'techno' | 'bhangra';
+  /** the country whose cars tune to it first (every station works everywhere) */
+  home?: 'usa' | 'india';
 }
 
 export const STATIONS: Station[] = [
@@ -54,7 +56,31 @@ export const STATIONS: Station[] = [
     bass:  [0, 0, 3, 0, 0, 2, 0, 1, 0, 0, 3, 0, 1, 0, 2, 3],
     lead:  [-1, -1, -1, -1, -1, -1, 7, -1, -1, -1, -1, -1, -1, -1, 9, -1],
   },
+  {
+    name: 'Radio Mayanagri', style: 'bhangra', bpm: 104, root: 45, home: 'india', // dhol-driven party loop
+    progression: [0, 0, 5, 1], chord: [0, 4, 7, 12], swing: 0.16,
+    kick:  [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0],
+    snare: [0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0],
+    hat:   [1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 1],
+    bass:  [0, -1, -1, 0, -1, -1, 2, -1, 0, -1, -1, 0, -1, 1, -1, -1],
+    lead:  [4, 5, 4, -1, 6, -1, 5, 4, -1, 5, 4, 3, -1, 2, 4, -1],
+  },
+  {
+    name: 'Namma FM', style: 'lofi', bpm: 84, root: 48, home: 'india', // rainy-window filter-coffee beats
+    progression: [0, 7, 9, 5], chord: [0, 4, 7, 9, 14], swing: 0.2,
+    kick:  [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0],
+    snare: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1],
+    hat:   [1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0],
+    bass:  [0, -1, -1, -1, -1, -1, 2, -1, 0, -1, -1, 1, -1, -1, -1, -1],
+    lead:  [-1, 5, -1, 7, -1, -1, 6, -1, 5, -1, -1, 3, -1, 4, -1, -1],
+  },
 ];
+
+/** The station a car is tuned to the first time you get in (r in [0,1)): local ones first. */
+export function firstStation(country: 'usa' | 'india', r: number): number {
+  const own = STATIONS.flatMap((s, i) => ((s.home ?? 'usa') === country ? [i] : []));
+  return own[Math.min(own.length - 1, Math.floor(r * own.length))];
+}
 
 /** Seconds per 16th-note step. */
 export const stepDuration = (bpm: number) => 60 / bpm / 4;

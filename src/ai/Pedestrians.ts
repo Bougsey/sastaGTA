@@ -8,7 +8,7 @@ import { insideBuilding, type Block } from '../world/CityGen';
 import { applyFlinch, applyMeleePose, baseMatrix, computePose, copAppearance, newPartMatrices, newPose, PART_COLOR, PARTS, partGeometry, PLAYER_APPEARANCE, RigEvaluator, type Appearance, type CharacterVisual, type PartName } from '../character/CharacterRig';
 import { characterModelsLoaded, createNpcVisual, createPooledNpcVisual, hasCharacterModel, type SkinnedCharacter } from '../character/CharacterAssets';
 import { NEAR_HOLD, NEAR_RANGE, NEAR_SKINNED, pickNear } from './pedLodLogic';
-import { applyDancePose } from '../character/CharacterRig';
+import { applyActPose, applyDancePose } from '../character/CharacterRig';
 import { explosionDamage } from '../vehicles/damage';
 import { pushOutOfBox } from '../world/breakLogic';
 import { policeBudget } from './wanted';
@@ -25,6 +25,9 @@ const _fwdC = new THREE.Vector3();
 const CURB_Y = 0.18;
 
 /** One pedestrian slot (index = the ped's id for combat, dialogue, ...). */
+/** directed poses: aiming a gun, hands up, trading punches, sitting / standing with a hand out */
+export type PedAct = 'aim' | 'handsUp' | 'punch' | 'sit' | 'ask';
+
 export interface Ped {
   active: boolean;
   /** 'soldier': army guard (world/MilitaryBase): holds a post, tougher, rifle */
@@ -77,6 +80,11 @@ export interface Ped {
   seed: number;
   /** soldiers: guard post */
   postX: number; postZ: number; postYaw: number;
+  /** told what to do by ai/StreetLife.ts (null = ordinary crowd AI); faces (actX, actZ) */
+  act: PedAct | null;
+  actX: number; actZ: number;
+  /** the player landed the last blow */
+  byPlayer: boolean;
   /** walking line, m in from the block edge (India: some at the kerb or out on the road, < 0) */
   lane: number;
 }
@@ -97,6 +105,8 @@ const _sep = { x: 0, z: 0 };
 const _q = new THREE.Quaternion();
 const _muzzle = new THREE.Vector3();
 const FLINCH = 0.35;
+/** the sitting clip is made for a seat: this far down it is the ground */
+const SIT_DROP = 0.42;
 
 /** Olive fatigues and a helmet (the short-hair cap, in olive drab). */
 function soldierAppearance(): Appearance {
@@ -215,6 +225,55 @@ export class Pedestrians {
     if (p.active && p.state !== 'dead') this.flee(p, x, z, 6);
   }
 
+  /** a different person in slot `i` (casting for street scenes) */
+  redress(i: number): void {
+    this.dress(i, generateAppearance(this.pool, Math.random));
+  }
+
+  /** new clothes for ped `i` (same person: skin, hair and build come with `app`) */
+  dress(i: number, app: Appearance): void {
+    const p = this.peds[i];
+    p.app = app;
+    this.setAppearance(i, p, p);
+  }
+
+  /** armed criminals are at it here: shooting back isn't reported as a crime (ai/StreetLife.ts) */
+  lawless: { x: number; z: number; r: number } | null = null;
+
+  /** gunfire that isn't the player's: everyone near (x, z) who isn't part of it runs */
+  scare(x: number, z: number, radius: number): void {
+    for (const p of this.peds) {
+      if (!p.active || p.role !== 'civ' || p.act || p.thief || (p.state !== 'wander' && p.state !== 'idle')) continue;
+      if ((p.x - x) ** 2 + (p.z - z) ** 2 < radius * radius) this.flee(p, x, z, 7);
+    }
+  }
+
+  killedByPlayer(i: number): boolean {
+    return this.peds[i]?.byPlayer ?? false;
+  }
+
+  private updateActor(p: Ped, dt: number): void {
+    p.speed = 0;
+    const want = Math.atan2(p.actX - p.x, p.actZ - p.z);
+    const dy = Math.atan2(Math.sin(want - p.yaw), Math.cos(want - p.yaw));
+    p.yaw += dy * Math.min(1, dt * 8);
+    if (p.act !== 'punch') return;
+    if (p.punchT > 0) {
+      p.punchT += dt;
+      if (!p.punchHit && p.punchT >= NPC_PUNCH.windup) {
+        p.punchHit = true;
+        this.ctx.audio.punch(_v2.set(p.actX, p.y + 1.4, p.actZ), false);
+        for (const o of this.peds) if (o !== p && o.active && o.act === 'punch' && Math.hypot(o.x - p.x, o.z - p.z) < 1.8) o.flinch = FLINCH;
+      }
+      if (p.punchT >= PUNCH_TOTAL) p.punchT = 0;
+    } else if (p.fireCd <= 0) {
+      p.punchT = 1e-4;
+      p.punchHit = false;
+      p.punchMove = p.punchMove === 0 ? 1 : 0;
+      p.fireCd = 0.9 + Math.random() * 1.2;
+    }
+  }
+
   pedAt(i: number): Ped | null {
     return this.peds[i] ?? null;
   }
@@ -294,7 +353,7 @@ export class Pedestrians {
       armed: false, brave: false, block: 0, corner: 0, dir: 1, tx: 0, tz: 0, crossing: false, timer: 0, fireCd: 0,
       threatX: 0, threatZ: 0, phase: 0, deadTime: 0, vx: 0, vz: 0, vy: 0, tumble: 0, tumbleVel: 0, roll: 0, hitCd: 0, reportTimer: -1, losTimer: 0, hasLos: false,
       fists: false, agile: false, dodge: 0, dodgeT: 0, flinch: 0, punchT: 0, watching: false, thief: false, punchHit: false, punchMove: 0,
-      app: PLAYER_APPEARANCE, visual: null, seed: (Math.random() * 0x7fffffff) | 0, postX: 0, postZ: 0, postYaw: 0, lane: 1.75,
+      app: PLAYER_APPEARANCE, visual: null, seed: (Math.random() * 0x7fffffff) | 0, postX: 0, postZ: 0, postYaw: 0, lane: 1.75, act: null, actX: 0, actZ: 0, byPlayer: false,
     };
   }
 
@@ -641,11 +700,13 @@ export class Pedestrians {
     for (const p of this.peds) {
       if (!p.active || p.state === 'dead') continue;
       const d = Math.hypot(p.x - pos.x, p.z - pos.z);
-      if (d > radius) continue;
+      if (d > radius || (p.act && p.thief)) continue;
       witnesses++;
       this.react(p, pos.x, pos.z);
     }
     // A burst of gunfire counts as one incident (at most one report per 1.5 s)
+    const lw = this.lawless;
+    if (lw && (pos.x - lw.x) ** 2 + (pos.z - lw.z) ** 2 < lw.r * lw.r) return;
     if (witnesses > 0 && this.ctx.time - this.lastShotsReport > 1.5) {
       this.lastShotsReport = this.ctx.time;
       this.ctx.bus.emit('crime', { type: 'shotsFired', position: pos });
@@ -754,6 +815,7 @@ export class Pedestrians {
     if (!p.active || p.state === 'dead') return;
     p.health -= amount;
     p.flinch = FLINCH;
+    p.byPlayer = byPlayer;
     const pos = _v2.set(p.x, p.y + 1, p.z);
     if (p.health <= 0) {
       p.state = 'dead';
@@ -768,13 +830,14 @@ export class Pedestrians {
       }
       // nearby peds panic
       for (const o of this.peds) {
-        if (o !== p && o.active && o.state !== 'dead' && Math.hypot(o.x - p.x, o.z - p.z) < 25) this.react(o, p.x, p.z);
+        if (o !== p && o.active && o.state !== 'dead' && !o.act && Math.hypot(o.x - p.x, o.z - p.z) < 25) this.react(o, p.x, p.z);
       }
       this.ctx.audio.grunt(pos, true);
     } else {
       if (byPlayer && !p.thief) this.ctx.bus.emit('crime', { type: p.role !== 'civ' ? 'copAssault' : 'pedAssault', position: pos });
       const pl = this.ctx.player.position;
-      this.react(p, pl.x, pl.z);
+      // shot by someone else in a street gunfight: they stay in it
+      if (byPlayer || !p.act) this.react(p, pl.x, pl.z);
       this.ctx.audio.grunt(pos, false);
     }
   }
@@ -999,6 +1062,12 @@ export class Pedestrians {
       if (i === this.talkIndex && p.role === 'civ' && (p.state === 'wander' || p.state === 'idle')) {
         p.speed = 0;
         p.yaw = Math.atan2(pl.x - p.x, pl.z - p.z);
+        if (p.vy === 0) p.y = this.groundAt(p.x, p.z);
+        continue;
+      }
+      // directed by StreetLife: hold the pose, face the target
+      if (p.act && (p.state === 'wander' || p.state === 'idle')) {
+        this.updateActor(p, dt);
         if (p.vy === 0) p.y = this.groundAt(p.x, p.z);
         continue;
       }
@@ -1454,19 +1523,21 @@ export class Pedestrians {
       const z = p.pz + (p.z - p.pz) * alpha;
       const y = p.py + (p.y - p.py) * alpha;
       const lying = p.state === 'dead' ? Math.min(1, p.deadTime * 4) : 0;
-      const aiming = p.state === 'fight' && p.speed === 0 && p.armed;
-      const brawl = p.state === 'fight' && !p.armed && !lying;
+      const act = p.act && (p.state === 'wander' || p.state === 'idle') ? p.act : null;
+      const aiming = (p.state === 'fight' && p.speed === 0 && p.armed) || act === 'aim';
+      const brawl = ((p.state === 'fight' && !p.armed) || act === 'punch') && !lying;
       const panic = p.state === 'flee' && p.role === 'civ' && Math.sin(p.phase * 0.1) > 0.3;
       const vis: CharacterVisual | null = this.skinned ? p.visual : this.nearPool.length && this.nearSlot[i] >= 0 ? this.nearPool[this.nearSlot[i]].v : null;
       if (vis) {
-        vis.gunVisible = p.armed && p.state === 'fight';
+        vis.gunVisible = (p.armed && p.state === 'fight') || act === 'aim';
         // full-body clips: punches in a brawl, talking with you, the odd chat while standing about
-        vis.setPose?.(brawl && p.punchT > 0 ? 'punch' : p.watching ? (i % 2 ? 'dance' : 'talk') : i === this.talkIndex ? 'talk' : p.state === 'idle' && p.role === 'civ' && i % 3 === 0 ? 'talk' : 'none');
-        vis.update(x, y, z, p.yaw, p.phase, lying ? 0 : p.speed, aiming, 0, lying, dt);
+        vis.setPose?.(brawl && p.punchT > 0 ? 'punch' : act === 'handsUp' ? 'handsUp' : act === 'sit' ? 'sit' : act === 'ask' ? 'talk' : p.watching ? (i % 2 ? 'dance' : 'talk') : i === this.talkIndex ? 'talk' : p.state === 'idle' && p.role === 'civ' && i % 3 === 0 ? 'talk' : 'none');
+        vis.update(x, act === 'sit' ? y - SIT_DROP : y, z, p.yaw, p.phase, lying ? 0 : p.speed, aiming, 0, lying, dt);
         continue;
       }
       baseMatrix(this.base, x, y, z, p.yaw, lying, p.tumble, p.roll);
       computePose(this.pose, { phase: p.phase, speed: lying ? 0 : p.speed, aiming: aiming && !lying, aimPitch: 0, time: this.time + i * 1.7, panic, rifle: p.role === 'soldier' });
+      if (act === 'handsUp' || act === 'sit' || act === 'ask') applyActPose(this.pose, act, this.time + i);
       if (p.watching && i % 2 && !lying) applyDancePose(this.pose, this.time + i * 0.37, i >> 1);
       if (brawl) applyMeleePose(this.pose, 'fists', p.punchMove, p.punchT > 0 ? Math.min(1, p.punchT / PUNCH_TOTAL) : -1, NPC_PUNCH.windup / PUNCH_TOTAL, false, p.speed > 0.2);
       if (p.flinch > 0 && !lying) applyFlinch(this.pose, p.flinch / FLINCH);

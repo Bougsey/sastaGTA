@@ -6,7 +6,7 @@
  * show it converted to their currency (cosmetic, see EXCHANGE). In-game days come from the
  * day/night clock (see advanceDay), so a visa "valid 5 days" lasts five in-game midnights.
  */
-import { CITIES, COUNTRIES, type CityId, type CountryId } from './theme';
+import { CITIES, COUNTRIES, DEFAULT_CITY, type CityId, type CountryId } from './theme';
 
 export type TravelMode = 'flight' | 'ferry';
 /** how the player arrived in the current city (boat = smuggled in on your own boat) */
@@ -38,17 +38,18 @@ export const FLIGHT_INTERNATIONAL = 420;
 export const FLIGHT_DOMESTIC = 140;
 export const FERRY_PRICE = 160;
 
-export function createTravel(home: CountryId = 'usa'): TravelState {
-  return { home, visas: {}, illegal: {}, day: 0, trips: 0, visited: ['sasta'] };
+/** A fresh passport. New games start in India; `start` is the city you begin in. */
+export function createTravel(home: CountryId = CITIES[DEFAULT_CITY].country, start: CityId = home === 'usa' ? 'sasta' : DEFAULT_CITY): TravelState {
+  return { home, visas: {}, illegal: {}, day: 0, trips: 0, visited: [start] };
 }
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isCountry = (v: unknown): v is CountryId => typeof v === 'string' && v in COUNTRIES;
 const isCity = (v: unknown): v is CityId => typeof v === 'string' && v in CITIES;
 
-/** Validates untrusted save data (falls back to a fresh passport). */
-export function validateTravel(o: unknown): TravelState {
-  const t = createTravel();
+/** Validates untrusted save data (falls back to a fresh passport of the country the save is in). */
+export function validateTravel(o: unknown, city: CityId = DEFAULT_CITY): TravelState {
+  const t = createTravel(CITIES[city].country, city);
   if (!o || typeof o !== 'object') return t;
   const r = o as Record<string, unknown>;
   if (isCountry(r.home)) t.home = r.home;
@@ -62,7 +63,7 @@ export function validateTravel(o: unknown): TravelState {
   }
   if (Array.isArray(r.visited)) {
     const v = r.visited.filter(isCity);
-    t.visited = v.length ? [...new Set(v)] : ['sasta'];
+    t.visited = v.length ? [...new Set(v)] : [city];
   }
   return t;
 }

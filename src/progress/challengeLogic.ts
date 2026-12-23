@@ -22,14 +22,14 @@ export const CHALLENGE_TEMPLATES: Template[] = [
   { kind: 'drift', targets: [1500, 2500, 4000], mode: 'max', text: (t) => `Bank a ${t.toLocaleString()}-point drift`, coins: 40, xp: 150 },
   { kind: 'air', targets: [1.5, 2.5, 3.5], mode: 'max', text: (t) => `Get ${t} s of airtime in one jump`, coins: 40, xp: 150 },
   { kind: 'escape', targets: [2, 3, 4], mode: 'max', text: (t) => `Escape from a ${t}★ wanted level`, coins: 60, xp: 200 },
-  { kind: 'hydrant', targets: [3, 5, 8], mode: 'sum', text: (t) => `Burst ${t} fire hydrants`, coins: 30, xp: 100 },
+  { kind: 'hydrant', targets: [3, 5, 8], mode: 'sum', text: (t) => `Knock over ${t} hydrants or street taps`, coins: 30, xp: 100 },
   { kind: 'wreck', targets: [3, 5, 8], mode: 'sum', text: (t) => `Wreck ${t} cars`, coins: 35, xp: 120 },
   { kind: 'distance', targets: [3000, 6000, 10000], mode: 'sum', text: (t) => `Drive ${(t / 1000).toFixed(0)} km`, coins: 30, xp: 100 },
   { kind: 'bikeSpeed', targets: [150, 180, 200], mode: 'max', text: (t) => `Hit ${t} km/h on a motorbike`, coins: 45, xp: 150 },
   { kind: 'snatch', targets: [2, 3, 5], mode: 'sum', text: (t) => `Grab ${t} guns off the street`, coins: 30, xp: 100 },
   { kind: 'tips', targets: [3, 5, 8], mode: 'sum', text: (t) => `Collect ${t} tips street-dancing (B)`, coins: 30, xp: 100 },
   { kind: 'jack', targets: [3, 5, 8], mode: 'sum', text: (t) => `Pull ${t} drivers out of their cars`, coins: 35, xp: 120 },
-  { kind: 'thief', targets: [1, 2], mode: 'sum', text: (t) => `Catch ${t === 1 ? 'a bag snatcher' : `${t} bag snatchers`}`, coins: 45, xp: 150 },
+  { kind: 'thief', targets: [1, 2], mode: 'sum', text: (t) => `Stop ${t === 1 ? 'a street crook' : `${t} street crooks`}`, coins: 45, xp: 150 },
 ];
 
 export interface Challenge {

@@ -2,10 +2,17 @@
  * "What's new" (lazy chunk): shown once on the title screen after an update with new things to
  * try, and any time from the ✨ button. `NEWS_ID` goes up with each batch of notes.
  */
-export const NEWS_ID = 44;
+export const NEWS_ID = 45;
 const SEEN_KEY = 'sasta.news.seen';
 
 const NOTES: [string, string][] = [
+  ['🇮🇳 You start in India now', 'New games begin in Mumbai or Bengaluru: pick on the title screen. The US is a trip: get a visa at the consulate, buy a ticket, then fly or sail. Old saves stay where they were.'],
+  ['🛺 Streets that look the part', 'Black-and-yellow kerbs, zig-zag pavers, potholes with water in them, speed breakers, dust, patched roads, shaded avenues and shops stacked to the ceiling. A metro runs over the main avenue. Mumbai has its arch and sea link, Bengaluru its grand assembly house and rows of trees.'],
+  ['🎵 A soundtrack', 'The music follows what you are doing: easy when you wander, tense when shots go off, all drums when the cops are on you. Two new radio stations too. Settings has a music slider.'],
+  ['🚨 The US got rough', 'Muggings, armed hold-ups and crew shootouts break out around you. Crooks wear masks or crew colours and show red on the map. Stop them for cash, or catch them running for a bigger reward.'],
+  ['🙏 Street life in India', 'People ask for help outside temples and at signals: F gives a few rupees and gets you a blessing. Now and then two men come to blows over a scooter; F breaks it up.'],
+  ['💰 Double your pay', 'After a job, press Y to watch a short ad and get paid twice. The pause menu has more free stuff: coins, ammo, a car repair, and losing the cops.'],
+  ['🛟 Fewer crashes', 'If one part of the game trips up, the rest keeps running. Falling through the map puts you back on the street, and if the game does stop you get a clear message and your save is safe.'],
   ['🧢 Hats & shades', 'The Look tab in your profile now has a cap, beanie, fedora, straw hat or bandana in seven colours, plus sunglasses. They show up on your character straight away.'],
   ['🎯 Rifles held properly', 'Rifles, shotguns, SMGs and the sniper are now carried across the chest in both hands, and when you aim the stock tucks into your shoulder with your other hand on the foregrip. The bazooka rides on your shoulder. Reloading lowers the gun while your other hand swaps the magazine, and sprinting widens the view a touch.'],
   ['👮 Slip the search', 'Once the cops lose sight of you they search with their eyes forward: their sight cones show on the minimap in yellow. Stay out of the cones (and out of the red search circle) and the stars fade. Right up close they still notice you.'],
