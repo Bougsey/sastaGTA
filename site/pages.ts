@@ -86,6 +86,22 @@ export const PAGES: Page[] = [
       <p><a class="btn" href="/">Play Sasta City</a></p>`,
   },
   {
+    slug: 'pass',
+    title: 'Sasta Pass and coins',
+    desc: 'What the Sasta Pass gives you, what it costs in rupees, and how to get it in Sasta City.',
+    when: (c) => c.payments,
+    body: () => `<p class="lead">The whole game is free. The Sasta Pass takes the ads out, and gives you for nothing what other players watch one for.</p>
+      <h2>What you get</h2>
+      <ul><li>No ads anywhere in the game.</li><li>Double pay after jobs, ammo refills, car repairs, free coins and losing the cops, all without an ad.</li><li>Pass Gold paint for every car.</li></ul>
+      <h2>Prices</h2>
+      <div class="scroll"><table>${PLAN_IDS.map((i) => `<tr><td>${PLANS[i].name}</td><td>${formatRupees(PLANS[i].amount)}</td></tr>`).join('')}</table></div>
+      <p>One payment each time. Nothing renews by itself. Coins buy car paint, underglow and outfits in the in-game shop. They are for looks: nothing you can buy makes you stronger.</p>
+      <h2>How to get it</h2>
+      <p>Start the game, press Esc and choose Sasta Pass. Payments go through Razorpay (UPI, cards and more). It is active within a minute, on the device you bought it on, and a pass can be moved to another device with its payment id. No account needed.</p>
+      <p>If something goes wrong, see <a href="/refunds">refunds and delivery</a>.</p>
+      <p><a class="btn" href="/">Play Sasta City</a></p>`,
+  },
+  {
     slug: 'privacy',
     title: 'Privacy',
     desc: 'What Sasta City stores, what leaves your browser, and how to delete it.',
@@ -194,7 +210,7 @@ table{border-collapse:collapse;width:100%}td{padding:9px 14px 9px 0;border-botto
 footer{margin-top:70px;padding:22px 0 44px;border-top:1px solid var(--rule);display:flex;flex-wrap:wrap;gap:6px 20px;font-size:15px}
 @media(max-width:560px){td:last-child{white-space:normal}}`;
 
-const LABELS: Record<string, string> = { guide: 'How to play', about: 'About', privacy: 'Privacy', terms: 'Terms', refunds: 'Refunds', contact: 'Contact', advertise: 'Advertise' };
+const LABELS: Record<string, string> = { guide: 'How to play', about: 'About', pass: 'Sasta Pass', privacy: 'Privacy', terms: 'Terms', refunds: 'Refunds', contact: 'Contact', advertise: 'Advertise' };
 
 /** <head> tags shared by the game page and the pages here: share cards, site checks */
 export function shareTags(title: string, desc: string, path: string, c: SiteConfig): string {

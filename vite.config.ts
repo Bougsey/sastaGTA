@@ -31,6 +31,7 @@ function sitePages(env: Record<string, string | undefined>): Plugin {
     name: 'sasta-site',
     transformIndexHtml: (html) =>
       html
+        .replace('<a href="/privacy">', c.payments ? '<a href="/pass">Sasta Pass</a><a href="/privacy">' : '<a href="/privacy">')
         .replace(/<title>[^<]*<\/title>/, `<title>${GAME_TITLE}</title>`)
         .replace(/<meta name="description"[^>]*>/, `<meta name="description" content="${GAME_DESC}" />\n    ${shareTags(GAME_TITLE, GAME_DESC, '', c)}\n    <script type="application/ld+json">${GAME_LD}</script>`),
     configureServer(server) {
@@ -86,9 +87,13 @@ function serviceWorker(): Plugin {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
+  const site = { ...process.env, ...env };
+  // On Vercel the shop only opens once the server can take the money: no secret, no buy buttons.
+  // (Only checks that the secret exists. The site's pages may already show prices: reviewers want them.)
+  if (process.env.VERCEL && !process.env.RAZORPAY_KEY_SECRET) process.env.VITE_RAZORPAY_KEY_ID = '';
   return {
     base: './',
-    plugins: [serviceWorker(), adsTxt(env.VITE_ADSENSE_CLIENT ?? process.env.VITE_ADSENSE_CLIENT ?? ''), sitePages({ ...process.env, ...env })],
+    plugins: [serviceWorker(), adsTxt(env.VITE_ADSENSE_CLIENT ?? process.env.VITE_ADSENSE_CLIENT ?? ''), sitePages(site)],
     build: {
       target: 'es2022',
       chunkSizeWarningLimit: 6000, // the lazily loaded Rapier chunk inlines its WASM as base64

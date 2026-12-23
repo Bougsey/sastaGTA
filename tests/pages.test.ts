@@ -15,6 +15,7 @@ describe('site pages', () => {
   });
   it('contact and advertise exist only with an address, and no page links to a missing one', () => {
     expect(pagesFor(bare).map((p) => p.slug)).not.toContain('contact');
+    expect(pagesFor(bare).map((p) => p.slug)).not.toContain('pass');
     expect(pagesFor(full).map((p) => p.slug)).toContain('advertise');
     for (const c of [bare, full]) {
       const have = new Set(['', ...pagesFor(c).map((p) => p.slug)]);

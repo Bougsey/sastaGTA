@@ -82,6 +82,8 @@ Plans and default prices (`src/online/shared/plans.ts`), all overridable in pais
 | 500 coins | ₹49 | `PRICE_COINS_500_PAISE` |
 | 1500 coins | ₹99 | `PRICE_COINS_1500_PAISE` |
 
+On Vercel the buy buttons stay hidden until `RAZORPAY_KEY_SECRET` is set (checked at build time, see `vite.config.ts`), so redeploy after adding it. The `/pass` page with the prices shows as soon as the key id is set.
+
 Hide plans with `DISABLED_PLANS=pass-year,coins-1500`. The server sets the price when it creates the order. The buttons in the game show the default prices, so if you override a price, update the defaults in `plans.ts` too so the labels match.
 
 Flow: the client calls `/api/razorpay/order` (with the player's Firebase ID token), opens Razorpay Checkout, then calls `/api/razorpay/verify`. The server checks the HMAC-SHA256 signature, re-fetches the order and writes `premium` / `premiumUntil` / `coinsPurchased` to `users/{uid}` with Firebase Admin. The webhook does the same thing as a backup, and a payment is never counted twice (`payments/{paymentId}`). The client can't write those fields: `firestore.rules` blocks it.
