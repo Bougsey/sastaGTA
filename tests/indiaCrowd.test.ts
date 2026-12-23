@@ -1,3 +1,4 @@
+import { openingSpots, walkAlong } from '../src/ai/crowdLogic';
 import { describe, expect, it } from 'vitest';
 import { generateCity, insideBuilding } from '../src/world/CityGen';
 import { CITIES } from '../src/world/theme';
@@ -58,5 +59,27 @@ describe('birds', () => {
     expect(c.mode).toBe('perched');
     birdStep(c, { ...calm(), playerX: 3, playerZ: 0, playerSpeed: 6 }, 1 / 60, r);
     expect(c.mode).toBe('flying');
+  });
+});
+
+describe('the street you start on', () => {
+  it('has people near you on both pavements, spread out', () => {
+    const s = openingSpots(12, () => 0.5);
+    expect(s).toHaveLength(12);
+    expect(s.filter((q) => q.side < 0)).toHaveLength(6);
+    expect(s.filter((q) => q.ahead < 20).length).toBeGreaterThanOrEqual(5);
+    for (let i = 2; i < s.length; i++) expect(s[i].ahead - s[i - 2].ahead).toBeGreaterThan(3); // same pavement
+    expect(openingSpots(1, () => 0)).toHaveLength(1);
+  });
+  it('sends them along the pavement they are on, not across the block', () => {
+    const b = { minX: 0, maxX: 60, minZ: 0, maxZ: 60 }, corner = [[0, 0], [60, 0], [60, 60], [0, 60]];
+    for (const [x, z] of [[5, 30], [55, 30], [30, 4], [30, 57]]) for (const forward of [true, false]) {
+      const w = walkAlong(b, x, z, forward), [cx, cz] = corner[w.corner];
+      if (w.side === 'minX' || w.side === 'maxX') expect(cx).toBe(b[w.side]);
+      else expect(cz).toBe(b[w.side]);
+      // and on round the corner rather than straight back
+      const [nx, nz] = corner[(w.corner + w.dir + 4) % 4];
+      expect(w.side.endsWith('X') ? nx !== cx : nz !== cz).toBe(true);
+    }
   });
 });

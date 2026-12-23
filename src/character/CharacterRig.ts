@@ -45,6 +45,8 @@ export interface Appearance {
   height: number;
   width: number;
   hairStyle: 0 | 1 | 2; // short, long, bald
+  /** which body on the 3D models (left out: long hair means a woman's) */
+  female?: boolean;
   /** headwear on the skinned model (accessories.ts); the box rig uses `extras` */
   hat?: number;
   hatColor?: number;

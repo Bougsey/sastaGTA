@@ -352,15 +352,22 @@ export class Environment {
     // Re-bake the reflection environment from the sky now and then
     if (this.pmrem) {
       this.envTimer -= dt;
-      if (this.envTimer <= 0) {
-        this.envTimer = 3;
-        const rt = this.pmrem.fromScene(this.envScene, 0, 0.1, 200);
-        this.envRT?.dispose();
-        this.envRT = rt;
-        ctx.scene.environment = rt.texture;
-        ctx.scene.environmentIntensity = 0.6 + (1 - n) * 0.4;
-      }
+      if (this.envTimer <= 0) this.bakeReflections();
     }
+  }
+
+  /**
+   * Also called once while loading: whether there is a reflection map decides how every
+   * material's shader is built, so it has to be there before they are compiled.
+   */
+  bakeReflections(): void {
+    if (!this.pmrem) return;
+    this.envTimer = 3;
+    const rt = this.pmrem.fromScene(this.envScene, 0, 0.1, 200);
+    this.envRT?.dispose();
+    this.envRT = rt;
+    this.ctx.scene.environment = rt.texture;
+    this.ctx.scene.environmentIntensity = 0.6 + (1 - this.night) * 0.4;
   }
 
   private disposed = false;

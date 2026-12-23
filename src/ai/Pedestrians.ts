@@ -7,6 +7,7 @@ import { G, groups } from '../core/Physics';
 import { insideBuilding, type Block } from '../world/CityGen';
 import { applyFlinch, applyMeleePose, baseMatrix, computePose, copAppearance, newPartMatrices, newPose, PART_COLOR, PARTS, partGeometry, PLAYER_APPEARANCE, RigEvaluator, type Appearance, type CharacterVisual, type PartName } from '../character/CharacterRig';
 import { characterModelsLoaded, createNpcVisual, createPooledNpcVisual, hasBody, hasCharacterModel, type SkinnedCharacter } from '../character/CharacterAssets';
+import { openingSpots, walkAlong } from './crowdLogic';
 import { NEAR_HOLD, NEAR_RANGE, NEAR_SKINNED, pickNear, pickBody } from './pedLodLogic';
 import { applyActPose, applyDancePose } from '../character/CharacterRig';
 import { explosionDamage } from '../vehicles/damage';
@@ -16,6 +17,7 @@ import { blockedDamage, NPC_PUNCH } from '../combat/meleeLogic';
 import { copLook, generateAppearance, type PeoplePool } from '../character/appearance';
 import { EXTRA_KINDS, EXTRA_PART, type ExtraKind } from '../character/extraKinds';
 import { extraGeometry } from '../character/extras';
+import { isWoman } from '../character/tailorLogic';
 import { peakFactor, pedLane } from './indiaTraffic';
 import { DRAG_OUT_DELAY, DRAG_SPEED, dragStep, type JackReaction } from './jackLogic';
 import type { Vehicle } from '../vehicles/Vehicle';
@@ -205,6 +207,29 @@ export class Pedestrians {
     return i;
   }
 
+  /** People already out on the pavements when the game opens, along the way the player looks. */
+  openingCrowd(yaw: number): void {
+    const { player, layout } = this.ctx, fx = Math.sin(yaw), fz = Math.cos(yaw);
+    for (const s of openingSpots(Math.min(this.indian ? 12 : 7, this.civTarget()), Math.random)) {
+      const x = player.position.x + fx * s.ahead + fz * s.side, z = player.position.z + fz * s.ahead - fx * s.side;
+      const bi = this.nearestBlock(x, z), b = layout.blocks[bi], way = walkAlong(b, x, z, Math.random() < 0.5);
+      const i = this.spawnCivilian(bi, way.corner);
+      if (i < 0) return;
+      const p = this.peds[i], inset = this.indian ? Math.max(0.6, p.lane) : layout.sidewalk / 2;
+      p.x = way.side === 'minX' ? b.minX + inset : way.side === 'maxX' ? b.maxX - inset : THREE.MathUtils.clamp(x, b.minX + 1, b.maxX - 1);
+      p.z = way.side === 'minZ' ? b.minZ + inset : way.side === 'maxZ' ? b.maxZ - inset : THREE.MathUtils.clamp(z, b.minZ + 1, b.maxZ - 1);
+      p.px = p.x;
+      p.pz = p.z;
+      p.y = p.py = this.groundAt(p.x, p.z);
+      p.corner = way.corner;
+      p.dir = way.dir;
+      this.cornerOf(b, way.corner, _v, p.lane);
+      p.tx = _v.x;
+      p.tz = _v.z;
+      p.yaw = Math.atan2(p.tx - p.x, p.tz - p.z);
+    }
+  }
+
   /** turn ped `i` into a fleeing thief (or keep them running), away from (x, z) */
   runThief(i: number, x: number, z: number, speed: number): void {
     const p = this.peds[i];
@@ -366,10 +391,12 @@ export class Pedestrians {
   }
 
   /** Applies a ped's appearance (instanced colors, or a skinned visual in .glb mode). */
+  /** High: 3D bodies nobody is using (making one takes several ms) */
+  private spares: SkinnedCharacter[] = [];
   private setAppearance(i: number, p: Ped, prev: Ped): void {
     if (this.skinned) {
       // one skinned body per slot, reused across spawns: always re-dressed for whoever it is now
-      const woman = p.app.hairStyle === 1;
+      const woman = isWoman(p.app);
       const src = pickBody(i, this.peds, hasBody(woman) ? woman : !woman);
       p.visual = prev.visual;
       if (src >= 0 && src !== i) {
@@ -379,12 +406,17 @@ export class Pedestrians {
         q.visual = prev.visual;
         if (q.visual) q.visual.root.visible = false;
       } else if (src < 0) {
+        // nobody can lend one: take a spare, or make one, and keep the old body as a spare
+        const k = this.spares.findIndex((v) => v.female === (hasBody(woman) ? woman : !woman));
         if (prev.visual) {
-          this.ctx.scene.remove(prev.visual.root);
-          prev.visual.dispose();
+          prev.visual.root.visible = false;
+          this.spares.push(prev.visual);
         }
-        p.visual = createNpcVisual(p.app);
-        if (p.visual) this.ctx.scene.add(p.visual.root);
+        if (k >= 0) p.visual = this.spares.splice(k, 1)[0];
+        else {
+          p.visual = createNpcVisual(p.app);
+          if (p.visual) this.ctx.scene.add(p.visual.root);
+        }
       }
       p.visual?.retint(p.app);
       return;
@@ -1532,7 +1564,8 @@ export class Pedestrians {
     for (let i = 0; i < this.peds.length; i++) {
       const p = this.peds[i];
       let show = p.active && (p.x - camPos.x) ** 2 + (p.z - camPos.z) ** 2 <= viewDist * viewDist;
-      if (show && !this.skinned) show = _frustum.intersectsSphere(_sphere.set(_v.set(p.x, p.y + 0.9, p.z), 1.4));
+      // (High: a little wider, so a shadow doesn't vanish before its owner is out of the picture)
+      if (show) show = _frustum.intersectsSphere(_sphere.set(_v.set(p.x, p.y + 0.9, p.z), this.skinned ? 4 : 1.4));
       if (this.skinned && p.visual) p.visual.root.visible = show;
       if (!show) continue;
       const x = p.px + (p.x - p.px) * alpha;
@@ -1638,7 +1671,7 @@ export class Pedestrians {
       const i = this.nearOut[j];
       if (this.nearSlot[i] >= 0) continue;
       const p = this.peds[i];
-      const female = p.app.hairStyle === 1;
+      const female = isWoman(p.app);
       let slot = -1;
       for (let s = 0; s < this.nearPool.length; s++) {
         const e = this.nearPool[s];
@@ -1670,6 +1703,11 @@ export class Pedestrians {
       this.ctx.scene.remove(p.visual.root);
       p.visual.dispose();
     }
+    for (const v of this.spares) {
+      this.ctx.scene.remove(v.root);
+      v.dispose();
+    }
+    this.spares.length = 0;
     this.material.dispose();
   }
 }

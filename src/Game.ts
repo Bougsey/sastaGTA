@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { warmShaders } from './core/warmup';
 import { TouchControls } from './ui/TouchControls';
 import { applyLookToAppearance, recolorModel } from './progress/lookApply';
 import { loadProfile, saveProfile } from './progress/profileStore';
@@ -137,7 +138,9 @@ export class Game {
   private raf = 0;
   private last = 0;
   private bloomPass: { threshold: number; strength: number } | null = null;
-  private composer: { render(dt?: number): void; setSize(w: number, h: number): void; setPixelRatio?(r: number): void; dispose?(): void } | null = null;
+  /** the glow's own shaders, compiled with the rest while loading */
+  private glowMaterials: THREE.Material[] = [];
+  private composer: { renderTarget1: THREE.WebGLRenderTarget; render(dt?: number): void; setSize(w: number, h: number): void; setPixelRatio?(r: number): void; dispose?(): void } | null = null;
   readonly dynRes = new DynamicRes();
   /** on-screen controls on phones / tablets (null on desktop) */
   private touch: TouchControls | null = null;
@@ -324,7 +327,7 @@ export class Game {
     ctx.vehicles.spawn('bike', layout.spawn.x + 3.4, layout.spawn.z - 7, Math.PI, 0xd8262b);
 
     if (quality.bloom) {
-      progress(0.92, 'Post-processing');
+      progress(0.87, 'Post-processing');
       await game.setupBloom();
     }
     game.setupUI();
@@ -333,8 +336,15 @@ export class Game {
     if (opts.save) game.applySave(opts.save);
     if (opts.arrival) game.placeArrival(opts.arrival);
     game.applyScenario(opts.scenario);
+    if (!opts.arrival && !opts.scenario) ctx.peds.openingCrowd(ctx.cameraRig.yaw);
     window.addEventListener('resize', game.onResize);
     if (import.meta.env.DEV || opts.debug) (window as unknown as { __game: Game }).__game = game;
+    // compile the shaders behind the loading bar, then draw once: pressing play starts at full speed
+    progress(0.88, 'Warming up the engine');
+    await new Promise((r) => setTimeout(r, 0));
+    ctx.env.bakeReflections();
+    await warmShaders(renderer, scene, camera, game.composer?.renderTarget1 ?? null, game.glowMaterials, (done) => progress(0.88 + done * 0.11, 'Warming up the engine'));
+    game.frame(0);
     progress(1, 'Ready');
     return game;
   }
@@ -354,6 +364,7 @@ export class Game {
     const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.4, 0.35, 0.95);
     composer.addPass(bloom);
     this.bloomPass = bloom;
+    this.glowMaterials = [bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial, bloom.blendMaterial];
     composer.addPass(new OutputPass());
     this.composer = composer;
   }

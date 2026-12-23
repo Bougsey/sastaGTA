@@ -5,6 +5,8 @@ import { WEAPONS, WEAPON_ORDER, type WeaponId } from '../combat/weapons/configs'
 import { strafeHips } from './locomotionLogic';
 import { GUN_HOLD, elbowPosition } from './armIkLogic';
 import { makeHeadwear, makeShades } from './accessories';
+import { Tailor, tidyClothes, releaseOutfit } from './tailor';
+import { dressPlan, isWoman, type DressPlan } from './tailorLogic';
 import type { MeleeAnim } from '../combat/meleeLogic';
 import type { Look } from '../progress/lookLogic';
 
@@ -32,7 +34,11 @@ interface Template {
   yOffset: number;
   /** long-haired / female body (picked for NPCs with long hair) */
   female: boolean;
+  /** cuts clothes for this body (null = a model it can't read) */
+  tailor: Tailor | null;
 }
+/** every NPC outfit: one shared material, a colour per garment */
+let clothMat: THREE.MeshStandardMaterial | null = null;
 const templates: Template[] = [];
 /** animation clips shared by every model on the same skeleton (taken from the first file that has any) */
 let sharedClips: THREE.AnimationClip[] = [];
@@ -74,10 +80,13 @@ export async function preloadCharacterModel(enabled = true, npcs = true): Promis
     loaded.forEach((gltf, i) => {
       if (!gltf) return;
       gltf.scene.updateMatrixWorld(true);
+      tidyClothes(gltf.scene);
       const box = new THREE.Box3().setFromObject(gltf.scene);
       const h = Math.max(0.01, box.max.y - box.min.y);
       const scale = TARGET_HEIGHT / h;
-      templates.push({ gltf, scale, yOffset: -box.min.y * scale, female: /woman|female/i.test(urls[i]) });
+      const tailor = Tailor.measure(gltf.scene);
+      tailor?.prepare();
+      templates.push({ gltf, scale, yOffset: -box.min.y * scale, female: /woman|female/i.test(urls[i]), tailor });
       if (!sharedClips.length && gltf.animations.length) sharedClips = gltf.animations;
     });
     if (templates.length) console.info(`[character] ${templates.length} model(s), ${sharedClips.length} clips (${sharedClips.map((c) => c.name).join(', ')})`);
@@ -235,30 +244,55 @@ export class SkinnedCharacter implements CharacterVisual {
 
   /** Re-dress this NPC visual for another person (pooled near-camera visuals). */
   retint(app: Appearance): void {
+    const plan = dressPlan(app);
     for (const t of this.tints) {
       const c = t.mat.color.copy(t.base);
-      if (t.exact === 'shirt') c.setHex(app.shirt);
+      if (t.exact === 'shirt') c.setHex(plan.shirt);
       else if (t.exact === 'pants') c.setHex(app.pants);
       else if (t.exact === 'shoes') c.setHex(app.shoes);
       else if (t.exact === 'hair') c.setHex(app.hair);
       else if (t.exact === 'skin') c.setHex(app.skin).lerp(_white, 0.35);
-      else if (/shirt|top|jacket|torso|body|cloth|hoodie/.test(t.name)) c.lerp(_tc.setHex(app.shirt), 0.55);
+      else if (/shirt|top|jacket|torso|body|cloth|hoodie/.test(t.name)) c.lerp(_tc.setHex(plan.shirt), 0.55);
       else if (/pant|trouser|jean|leg|bottom/.test(t.name)) c.lerp(_tc.setHex(app.pants), 0.55);
       else if (/hair/.test(t.name)) c.lerp(_tc.setHex(app.hair), 0.6);
     }
     this.model.scale.setScalar(this.baseScale * app.height);
+    this.wear(plan);
     // masks and bandanas (street crooks); the next person in this body gets a bare head again
     if (app.hat || this.hatOn) this.setAccessories({ hat: app.hat ?? 0, hatColor: app.hatColor ?? 0x111111, shades: false });
     this.hatOn = !!app.hat;
   }
   private hatOn = false;
 
+  /** saree, kurta, lungi, turban, sleeves...: one extra mesh on the same bones */
+  private cloth: THREE.SkinnedMesh | null = null;
+  private body: THREE.SkinnedMesh | null = null;
+  private legMeshes: THREE.Object3D[] = [];
+  private hairMeshes: THREE.Object3D[] = [];
+  private tailor: Tailor | null = null;
+  private wear(plan: DressPlan): void {
+    const geo = this.tailor?.dress(plan) ?? null;
+    const old = this.cloth?.geometry;
+    if (geo && !this.cloth) {
+      clothMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
+      this.cloth = new THREE.SkinnedMesh(geo, clothMat);
+      this.cloth.castShadow = true;
+      this.cloth.frustumCulled = false;
+      this.body!.parent!.add(this.cloth);
+      this.cloth.bind(this.body!.skeleton, this.body!.bindMatrix);
+    } else if (this.cloth && geo) this.cloth.geometry = geo;
+    if (this.cloth) this.cloth.visible = !!geo;
+    if (old && geo) releaseOutfit(old);
+    for (const m of this.legMeshes) m.visible = !(geo && plan.hideLegs);
+    for (const m of this.hairMeshes) m.visible = !plan.hideHair;
+  }
+
   /** the player's own material copies, by slot name (character creator / shop outfits) */
   private slots = new Map<string, THREE.MeshStandardMaterial[]>();
 
   constructor(app: Appearance | null, look?: Look) {
-    // the player picks a body in the character creator; NPCs with long hair get a female body when there is one
-    const wantFemale = app ? app.hairStyle === 1 : look?.body === 'woman';
+    // the player picks a body in the character creator; women get a female body when there is one
+    const wantFemale = app ? isWoman(app) : look?.body === 'woman';
     const pool = templates.filter((x) => x.female === wantFemale);
     const t = !app ? (pool[0] ?? templates[0]) : pool.length ? pool[(app.shirt + app.pants) % pool.length] : templates[(app.shirt + app.pants) % templates.length];
     this.isFemale = t.female;
@@ -271,12 +305,15 @@ export class SkinnedCharacter implements CharacterVisual {
       if (m.isMesh) {
         m.castShadow = true;
         m.frustumCulled = false; // skinned bounds are unreliable once animated
+        if (app && (m as THREE.SkinnedMesh).isSkinnedMesh) this.body ??= m as THREE.SkinnedMesh;
         if (app) {
           // NPC variety: clone materials and tint clothing-like materials
           const tint = (mat: THREE.Material) => {
             const c = mat.clone() as THREE.MeshStandardMaterial;
             const name = `${mat.name} ${m.name}`.toLowerCase();
-            const exact = mat.name.toLowerCase();
+            const exact = mat.name.toLowerCase().replace(/\.?\d+$/, ''); // "skin.001" is skin too
+            if (exact === 'pants') this.legMeshes.push(m);
+            else if (exact === 'hair' && !/brow/i.test(m.name)) this.hairMeshes.push(m);
             if (c.color) this.tints.push({ mat: c, exact, name, base: c.color.clone() });
             this.materials.push(c);
             return c;
@@ -337,7 +374,10 @@ export class SkinnedCharacter implements CharacterVisual {
     if (look) this.setAccessories(look);
     this.spineOff = this.spines.map(() => new THREE.Quaternion());
     this.baseScale = t.scale;
-    if (app) this.retint(app);
+    if (app) {
+      this.tailor = this.body ? t.tailor : null;
+      this.retint(app);
+    }
 
     this.mixer = new THREE.AnimationMixer(this.model);
     const clips = t.gltf.animations.length ? t.gltf.animations : sharedClips;
@@ -633,6 +673,7 @@ export class SkinnedCharacter implements CharacterVisual {
     this.mixer.stopAllAction();
     for (const m of this.materials) m.dispose();
     for (const m of this.accMats) m.dispose();
+    if (this.cloth) releaseOutfit(this.cloth.geometry);
     for (const g of Object.values(this.guns)) g.geometry.dispose();
   }
 }

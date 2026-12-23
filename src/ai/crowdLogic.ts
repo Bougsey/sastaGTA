@@ -101,3 +101,25 @@ export function standable(L: CityLayout, x: number, z: number, edge = 1.2): bool
   }
   return false;
 }
+
+/**
+ * Where people already are when the game opens: metres ahead of the player and to the side
+ * (- left, + right), both pavements, never on top of each other and mostly within 30 m.
+ */
+export function openingSpots(n: number, r: () => number): { ahead: number; side: number }[] {
+  const out: { ahead: number; side: number }[] = [];
+  for (let i = 0; i < n; i++) out.push({ ahead: 6 + (i * 30) / Math.max(1, n - 1) + r() * 2, side: (i % 2 ? 1 : -1) * 14 });
+  return out;
+}
+
+/**
+ * Walking along the side of a block that (x, z) is nearest to: the corner to head for and which
+ * way round the block that is. Corners: 0 = min x, min z; 1 = max x, min z; 2 = max, max; 3 = min x, max z.
+ */
+export function walkAlong(b: { minX: number; maxX: number; minZ: number; maxZ: number }, x: number, z: number, forward: boolean): { side: 'minX' | 'maxX' | 'minZ' | 'maxZ'; corner: number; dir: 1 | -1 } {
+  const d = { minZ: z - b.minZ, maxX: b.maxX - x, maxZ: b.maxZ - z, minX: x - b.minX };
+  const sides = ['minZ', 'maxX', 'maxZ', 'minX'] as const; // side k runs from corner k to k + 1
+  let k = 0;
+  for (let i = 1; i < 4; i++) if (d[sides[i]] < d[sides[k]]) k = i;
+  return { side: sides[k], corner: forward ? (k + 1) % 4 : k, dir: forward ? 1 : -1 };
+}

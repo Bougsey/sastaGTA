@@ -463,5 +463,10 @@ Still open from the wishlist:
 - [x] High graphics: reused 3D people were never re-dressed (no masks, crew colours or police uniforms); now `pickBody` + `retint` on every spawn
 - [x] Medium / High: the midday photo sky hid every sunset; it now warms and thins out as the sun sinks (`world/skyLogic.ts`)
 - [x] India geometry: smaller cells, shared materials, merged shop signs, shadow-only batches: about 30% fewer triangles, same picture. The FPS gain is not proven: timings on the test laptop swing too much between runs of the same build
+- [x] Clothes on the 3D bodies (`character/tailor.ts`): garments cut to each body's measurements and skinned to the same bones, one draw call per person; before, everyone near the camera wore a T-shirt and trousers. Also: women in hijabs or with short hair got a man's body; women's skin was tinted with the shirt colour
+- [x] `tidyClothes`: straight sleeves, waist and hems on both models, cracks between pieces closed (player included)
+- [x] First visit froze for about 13 s after Play (54 shaders compiled one by one on the first frame): `core/warmup.ts` compiles them in parallel while loading; no new shaders appear mid-game on Low
+- [x] High: spare 3D bodies are kept instead of rebuilt (body change 49 ms worst -> 6 ms); people outside the picture aren't animated
+- [x] People already on the pavements around you when the game opens (`Pedestrians.openingCrowd`); it used to start empty
 - [ ] Next for speed: fewer draw calls in Mumbai (about 750 on Low, the US has about 360)
 - [ ] Owner: Razorpay ReKYC + website approval, `RAZORPAY_KEY_SECRET` and `VITE_SUPPORT_EMAIL` in Vercel, approve refund wording; then a real test payment
