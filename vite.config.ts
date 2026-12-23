@@ -3,6 +3,7 @@ import { loadEnv, type Plugin } from 'vite';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { GAME_DESC, GAME_LD, GAME_TITLE, pagesFor, renderPage, ROBOTS, shareTags, siteConfig, sitemap } from './site/pages';
 
 /**
  * ads.txt for AdSense: generated into the build only when VITE_ADSENSE_CLIENT is set
@@ -16,6 +17,35 @@ function adsTxt(client: string): Plugin {
       const m = /^(?:ca-)?(pub-\d{10,20})$/.exec(client.trim());
       if (!m) return;
       this.emitFile({ type: 'asset', fileName: 'ads.txt', source: `google.com, ${m[1]}, DIRECT, f08c47fec0942fa0\n` });
+    },
+  };
+}
+
+/**
+ * The pages around the game (site/pages.ts), sitemap, robots.txt and the game page's share tags.
+ * Listed after the service worker plugin, so none of this lands in the offline cache.
+ */
+function sitePages(env: Record<string, string | undefined>): Plugin {
+  const c = siteConfig(env);
+  return {
+    name: 'sasta-site',
+    transformIndexHtml: (html) =>
+      html
+        .replace(/<title>[^<]*<\/title>/, `<title>${GAME_TITLE}</title>`)
+        .replace(/<meta name="description"[^>]*>/, `<meta name="description" content="${GAME_DESC}" />\n    ${shareTags(GAME_TITLE, GAME_DESC, '', c)}\n    <script type="application/ld+json">${GAME_LD}</script>`),
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const p = pagesFor(c).find((x) => `/${x.slug}` === (req.url ?? '').split('?')[0]);
+        if (!p) return next();
+        res.setHeader('content-type', 'text/html; charset=utf-8');
+        res.end(renderPage(p, c));
+      });
+    },
+    generateBundle() {
+      const emit = (fileName: string, source: string) => this.emitFile({ type: 'asset', fileName, source });
+      for (const p of pagesFor(c)) emit(`${p.slug}.html`, renderPage(p, c));
+      emit('sitemap.xml', sitemap(c));
+      emit('robots.txt', ROBOTS);
     },
   };
 }
@@ -58,7 +88,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   return {
     base: './',
-    plugins: [serviceWorker(), adsTxt(env.VITE_ADSENSE_CLIENT ?? process.env.VITE_ADSENSE_CLIENT ?? '')],
+    plugins: [serviceWorker(), adsTxt(env.VITE_ADSENSE_CLIENT ?? process.env.VITE_ADSENSE_CLIENT ?? ''), sitePages({ ...process.env, ...env })],
     build: {
       target: 'es2022',
       chunkSizeWarningLimit: 6000, // the lazily loaded Rapier chunk inlines its WASM as base64

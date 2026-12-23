@@ -22,7 +22,7 @@ interface WebhookBody {
 export default async function handler(req: Req, res: Res): Promise<void> {
   if (!onlyPost(req, res)) return;
   const secret = env('RAZORPAY_WEBHOOK_SECRET');
-  if (!secret || !razorpayConfigured() || !adminConfigured()) return send(res, 503, { error: 'not configured' });
+  if (!secret || !razorpayConfigured()) return send(res, 503, { error: 'not configured' });
   let raw: string;
   try {
     raw = await readRaw(req);
@@ -45,6 +45,8 @@ export default async function handler(req: Req, res: Res): Promise<void> {
   try {
     // re-fetch the order so we act on Razorpay's current data (amount, notes)
     const order = await fetchOrder(orderId);
+    // no account to credit: the buyer's device has the receipt, or restores it with the payment id
+    if (order.notes?.guest === '1' || !adminConfigured()) return send(res, 200, { ignored: 'guest' });
     const g = await grantFromOrder(order, paymentId, 'webhook');
     send(res, 200, { ok: true, result: g.result });
   } catch (e) {

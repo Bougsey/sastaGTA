@@ -5,6 +5,8 @@
  * The client never decides what was paid for.
  */
 import type { OnlineHub } from './hub';
+import { post } from './guestPurchases';
+import { track } from './analytics';
 import { PLANS, type PlanId } from './shared/plans';
 
 interface RzpResponse {
@@ -37,27 +39,16 @@ function loadCheckout(): Promise<RzpCtor> {
   }));
 }
 
-async function post(path: string, token: string, body: unknown): Promise<{ ok: boolean; data: Record<string, unknown> }> {
-  const res = await fetch(path, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-    body: JSON.stringify(body),
-  });
-  let data: Record<string, unknown> = {};
-  try {
-    data = (await res.json()) as Record<string, unknown>;
-  } catch {
-    /* empty body */
-  }
-  return { ok: res.ok, data };
-}
-
 export async function buyPlan(hub: OnlineHub, plan: PlanId): Promise<string> {
   const keyId = hub.cfg.razorpay?.keyId;
+  // signed in: the purchase goes to the account. Otherwise it stays on this device
   const token = await hub.getIdToken();
-  if (!keyId || !token) return 'Sign in first.';
+  if (!keyId) return 'Payments are not available';
+  if (hub.user && !token) return 'Sign in again first.';
+  const item = { item_id: plan, item_name: PLANS[plan].name, price: PLANS[plan].amount / 100, quantity: 1 };
+  track('begin_checkout', { currency: 'INR', value: item.price, items: [item] });
   try {
-    const [Razorpay, order] = await Promise.all([loadCheckout(), post('/api/razorpay/order', token, { plan })]);
+    const [Razorpay, order] = await Promise.all([loadCheckout(), post('/api/razorpay/order', { plan }, token)]);
     if (!order.ok) return String(order.data.error ?? 'Could not start the payment.');
     const u = hub.user;
     return await new Promise<string>((resolve) => {
@@ -73,8 +64,11 @@ export async function buyPlan(hub: OnlineHub, plan: PlanId): Promise<string> {
         theme: { color: '#3ef0c8' },
         handler: async (r: RzpResponse) => {
           const t = (await hub.getIdToken()) ?? token;
-          const v = await post('/api/razorpay/verify', t, r).catch(() => ({ ok: false, data: {} as Record<string, unknown> }));
-          resolve(v.ok ? 'Payment successful. Thank you! Perks unlock in a few seconds.' : String(v.data.error ?? 'Payment received but not verified yet: it will apply shortly (webhook).'));
+          const v = await post('/api/razorpay/verify', r, t);
+          if (v.ok) track('purchase', { transaction_id: r.razorpay_payment_id, currency: 'INR', value: item.price, items: [item] });
+          if (token) return resolve(v.ok ? 'Payment successful. Thank you! Perks unlock in a few seconds.' : String(v.data.error ?? 'Payment received but not verified yet: it will apply shortly.'));
+          if (v.ok && hub.addReceipt(v.data.receipt)) return resolve(PLANS[plan].kind === 'coins' ? 'Thank you! The coins are in your wallet.' : `Thank you! It is active on this device. Keep your payment id to restore it elsewhere: ${r.razorpay_payment_id}`);
+          resolve(`${String(v.data.error ?? 'Your payment went through but we could not confirm it yet.')} Your payment id is ${r.razorpay_payment_id}: use it under "Already paid?" in a minute.`);
         },
         modal: { ondismiss: () => resolve('Payment cancelled.') },
       });

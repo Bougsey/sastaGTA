@@ -104,11 +104,11 @@ export class ShopSystem {
     const kinds: ShopKind[] = ['paint', 'underglow', 'outfit'];
     panel.innerHTML = `
       <div class="shop">
-        <div class="shop-balance"><i></i> ${coins.toLocaleString()} coins <small>Earn coins by levelling up (XP from stunts, escapes and jobs), unlocking secrets and finding hidden stashes.</small></div>
+        <div class="shop-balance"><i></i> ${coins.toLocaleString()} coins <small>Earn coins by levelling up (XP from stunts, escapes and jobs), unlocking secrets and finding hidden stashes.</small>${this.ctx.online?.paymentsEnabled ? ' <button data-coins="1">Get coins</button>' : ''}</div>
         ${kinds.map((k) => `
           <h3>${KIND_TITLES[k]}</h3>
           <div class="shop-grid">
-            ${SHOP_ITEMS.filter((i) => i.kind === k && (!i.premium || this.ctx.online?.configured)).map((i) => {
+            ${SHOP_ITEMS.filter((i) => i.kind === k && (!i.premium || this.ctx.online?.configured || this.ctx.online?.paymentsEnabled)).map((i) => {
               const owned = s.owned.includes(i.id);
               const on = s.equipped[k] === i.id;
               const sw = i.rainbow ? 'linear-gradient(90deg,#f33,#fd3,#3f6,#3cf,#93f)' : i.kind === 'outfit' ? `linear-gradient(180deg,${hex(i.color)} 55%,${hex(i.pants ?? i.color)} 55%)` : hex(i.color);
@@ -123,6 +123,7 @@ export class ShopSystem {
     panel.querySelector('.shop')!.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest('button');
       if (!b) return;
+      if (b.dataset.coins) return this.ctx.online?.openPass();
       let msg = '';
       if (b.dataset.buy) msg = this.buy(b.dataset.buy);
       else if (b.dataset.equip) this.equip(b.dataset.equip);

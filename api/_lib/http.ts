@@ -3,6 +3,7 @@
  * Files in `api/_lib` start with `_` so Vercel does not expose them as endpoints.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { rateLimitStep, type RateWindow } from '../../src/online/shared/rateLimit.js';
 
 export type Req = IncomingMessage & { body?: unknown };
 export type Res = ServerResponse;
@@ -55,6 +56,17 @@ export function onlyPost(req: Req, res: Res): boolean {
   res.setHeader('allow', 'POST');
   send(res, 405, { error: 'Method not allowed' });
   return false;
+}
+
+/** Best-effort limit per caller and per function instance (no storage needed). True = too many. */
+const hits = new Map<string, RateWindow>();
+export function tooMany(req: Req, limit: number, windowMs = 60_000): boolean {
+  const fwd = req.headers['x-forwarded-for'];
+  const ip = (Array.isArray(fwd) ? fwd[0] : fwd ?? '').split(',')[0].trim() || 'unknown';
+  if (hits.size > 5000) hits.clear();
+  const r = rateLimitStep(hits.get(ip), Date.now(), limit, windowMs);
+  hits.set(ip, r.next);
+  return !r.allowed;
 }
 
 export function env(name: string): string {

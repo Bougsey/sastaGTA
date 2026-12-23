@@ -55,8 +55,11 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(abs('index.html'), copy)).catch(() => {});
+          // only the game itself is the offline start page, not /privacy and friends
+          if (res.ok && (url.pathname === '/' || url.pathname.endsWith('/index.html'))) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(abs('index.html'), copy)).catch(() => {});
+          }
           return res;
         })
         .catch(async () => (await caches.match(abs('index.html'))) || (await caches.match(abs('./'))) || Response.error()),

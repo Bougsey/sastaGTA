@@ -14,7 +14,7 @@ const CW = 512, CH = 170;
 const BOARD_BG = [0xf2c200, 0xd2232a, 0x1e7b3a, 0x2a6fb0, 0xffffff, 0xf59e0b, 0x7a2430, 0x111111, 0x00838f, 0xede3c8];
 
 /** road notices and public signs in the string lists: not names for a shop */
-const NOT_A_SHOP = new Set(['CAUTION', 'ENTRY', 'DRIVE SLOWLY', 'GO SLOW', 'WELCOME', 'BUS STOP', 'SCHOOL', 'HOSPITAL', 'RUGNALAYA']);
+const NOT_A_SHOP = new Set(['CAUTION', 'ENTRY', 'DRIVE SLOWLY', 'GO SLOW', 'WELCOME', 'BUS STOP', 'SCHOOL', 'HOSPITAL', 'RUGNALAYA', 'PETROL PUMP']);
 
 let fontsPromise: Promise<void> | null = null;
 /** Loads the Devanagari / Kannada faces once (FontFace API). Resolves even if loading fails. */

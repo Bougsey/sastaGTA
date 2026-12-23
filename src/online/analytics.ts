@@ -3,7 +3,7 @@
  * no-op otherwise. Loaded after the first paint; ad and analytics storage start denied in
  * the EEA, UK and Switzerland (Consent Mode v2), so no cookies are set there without a yes.
  */
-type Params = Record<string, string | number | boolean>;
+type Params = Record<string, string | number | boolean | Record<string, string | number>[]>;
 type W = Window & { dataLayer?: unknown[]; gtag?: (...a: unknown[]) => void };
 
 const EEA = ['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE', 'IS', 'LI', 'NO', 'GB', 'CH'];

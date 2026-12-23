@@ -49,8 +49,8 @@ export function parseOnlineConfig(env: Env): OnlineConfig {
     : null;
 
   const keyId = str(env.VITE_RAZORPAY_KEY_ID);
-  // payments need accounts (the server needs to know who paid)
-  const razorpay = firebase && /^rzp_(test|live)_[A-Za-z0-9]{6,}$/.test(keyId) ? { keyId } : null;
+  // with accounts a purchase goes to the account, without them it stays on the device
+  const razorpay = /^rzp_(test|live)_[A-Za-z0-9]{6,}$/.test(keyId) ? { keyId } : null;
 
   return {
     firebase,

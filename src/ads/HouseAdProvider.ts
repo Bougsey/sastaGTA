@@ -20,7 +20,7 @@ export class HouseAdProvider implements AdProvider {
   }
 
   show(kind: AdKind, _slot: AdSlotName): Promise<{ completed: boolean; shown: boolean }> {
-    const c = pickCard(today(), this.turn++);
+    const c = pickCard(today(), this.turn++, undefined, undefined, !!import.meta.env.VITE_SUPPORT_EMAIL);
     if (document.pointerLockElement) document.exitPointerLock();
     return new Promise((resolve) => {
       const root = document.createElement('div');

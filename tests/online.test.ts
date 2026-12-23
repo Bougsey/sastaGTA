@@ -39,10 +39,10 @@ describe('online config', () => {
     expect(c.aiChat).toBe(true);
   });
 
-  it('rejects malformed ids; payments need accounts', () => {
+  it('rejects malformed ids; payments work without accounts', () => {
     const c = parseOnlineConfig({ VITE_ADSENSE_CLIENT: 'ca-pub-12', VITE_RAZORPAY_KEY_ID: 'rzp_test_AbCdEf123456' });
     expect(c.adsense).toBeNull();
-    expect(c.razorpay).toBeNull();
+    expect(c.razorpay?.keyId).toBe('rzp_test_AbCdEf123456');
     // a secret pasted by mistake into a VITE_ var is not a key id
     expect(parseOnlineConfig({ VITE_FIREBASE_API_KEY: 'a', VITE_FIREBASE_PROJECT_ID: 'b', VITE_FIREBASE_APP_ID: 'c', VITE_RAZORPAY_KEY_ID: 'secret-thing' }).razorpay).toBeNull();
   });

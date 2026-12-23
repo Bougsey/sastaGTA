@@ -5,6 +5,7 @@
  * /verify is not counted again by the webhook (or a retried request).
  */
 import { applyPlan, isPlanId, planAmount, type PlanId } from '../../src/online/shared/plans.js';
+import { isPaymentId, judgePayment, makeReceipt, type Receipt, type RECEIPT_ERRORS } from '../../src/online/shared/receipt.js';
 import { db } from './firebaseAdmin.js';
 import { env } from './http.js';
 
@@ -34,15 +35,16 @@ async function rzp<T>(path: string, init?: { method?: string; body?: unknown }):
   return data;
 }
 
-export function createOrder(plan: PlanId, uid: string): Promise<RzpOrder> {
+/** `uid` null = bought without an account: the buyer gets a signed receipt instead */
+export function createOrder(plan: PlanId, uid: string | null): Promise<RzpOrder> {
   return rzp<RzpOrder>('/orders', {
     method: 'POST',
     body: {
       amount: planAmount(plan, process.env),
       currency: 'INR',
       // receipt: max 40 chars
-      receipt: `sc_${uid.slice(0, 20)}_${Date.now().toString(36)}`,
-      notes: { uid, plan },
+      receipt: `sc_${(uid ?? 'guest').slice(0, 20)}_${Date.now().toString(36)}`,
+      notes: uid ? { uid, plan } : { guest: '1', plan },
     },
   });
 }
@@ -50,6 +52,32 @@ export function createOrder(plan: PlanId, uid: string): Promise<RzpOrder> {
 export function fetchOrder(orderId: string): Promise<RzpOrder> {
   if (!/^order_[A-Za-z0-9]+$/.test(orderId)) return Promise.reject(new Error('bad order id'));
   return rzp<RzpOrder>(`/orders/${orderId}`);
+}
+
+export interface RzpPayment {
+  id: string;
+  status: string;
+  amount: number;
+  currency: string;
+  order_id: string | null;
+  amount_refunded?: number;
+  created_at: number;
+}
+
+/** Guest purchase: ask Razorpay about the payment and its order, and sign a receipt if it holds up. */
+export async function guestReceipt(paymentId: string, restore: boolean): Promise<{ receipt: Receipt } | { code: keyof typeof RECEIPT_ERRORS }> {
+  if (!isPaymentId(paymentId)) return { code: 'wrong' };
+  const p = await rzp<RzpPayment>(`/payments/${paymentId}`);
+  if (!p.order_id) return { code: 'wrong' };
+  const order = await fetchOrder(p.order_id);
+  const plan = order.notes?.plan;
+  const v = judgePayment(
+    { status: p.status, currency: p.currency, amount: p.amount, refunded: p.amount_refunded ?? 0, plan, guest: order.notes?.guest === '1' },
+    isPlanId(plan) ? planAmount(plan, process.env) : Infinity,
+    restore,
+  );
+  if (!v.ok) return { code: v.code };
+  return { receipt: await makeReceipt(v.plan, p.id, p.created_at * 1000, env('RAZORPAY_KEY_SECRET')) };
 }
 
 export type GrantResult = 'granted' | 'duplicate';

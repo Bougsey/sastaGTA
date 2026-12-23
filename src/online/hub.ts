@@ -10,6 +10,7 @@
 import { onlineConfig, type OnlineConfig } from './config';
 import { Debouncer, planUpload, parseCloudSave, statsSummary } from './cloudSaveLogic';
 import { isPremiumActive, unclaimedCoins, type PlanId } from './shared/plans';
+import { GuestPurchases } from './guestPurchases';
 import type { SaveData } from '../save/SaveSystem';
 import type { Backend, OnlineServices, OnlineUser, UserDoc } from './types';
 
@@ -36,9 +37,12 @@ export class OnlineHub implements OnlineServices {
   private listeners = new Set<() => void>();
   private offDoc: (() => void) | null = null;
   private claiming = false;
+  /** bought without an account */
+  readonly guest: GuestPurchases;
   private uploader = new Debouncer<SaveData>((s) => void this.upload(s), UPLOAD_DELAY_MS, UPLOAD_MAX_WAIT_MS);
 
   constructor(private storage: KV | null) {
+    this.guest = new GuestPurchases(storage);
     if (typeof document !== 'undefined') {
       // don't lose the last save when the tab closes
       document.addEventListener('visibilitychange', () => {
@@ -51,13 +55,13 @@ export class OnlineHub implements OnlineServices {
     return !!this.cfg.firebase;
   }
   get paymentsEnabled(): boolean {
-    return !!this.cfg.razorpay && !!this.user;
+    return !!this.cfg.razorpay;
   }
   get premium(): boolean {
-    return this.fakePremium || isPremiumActive(this.doc, Date.now());
+    return this.fakePremium || isPremiumActive(this.doc, Date.now()) || isPremiumActive(this.guest.entitlement, Date.now());
   }
   get unclaimedCoins(): number {
-    return unclaimedCoins(this.doc?.coinsPurchased, this.doc?.coinsClaimed);
+    return unclaimedCoins(this.doc?.coinsPurchased, this.doc?.coinsClaimed) + this.guest.coinsLeft;
   }
   /** was signed in last session (so restore the session right away) */
   get remembered(): boolean {
@@ -104,6 +108,7 @@ export class OnlineHub implements OnlineServices {
   /** Title screen boot: restore the session only if the player was signed in before. */
   boot(): void {
     if (this.configured && this.remembered) void this.load().catch(() => {});
+    if (this.paymentsEnabled) void this.guest.recheck().then((c) => c && this.emit());
   }
 
   private setUser(u: OnlineUser | null): void {
@@ -191,7 +196,12 @@ export class OnlineHub implements OnlineServices {
 
   // ------------------------------------------------------------ coins + premium
   async claimCoins(): Promise<number> {
-    const n = this.unclaimedCoins;
+    const acc = await this.claimAccountCoins().catch(() => 0);
+    return acc + this.guest.takeCoins(); // last, so a failed account can't lose them
+  }
+
+  private async claimAccountCoins(): Promise<number> {
+    const n = unclaimedCoins(this.doc?.coinsPurchased, this.doc?.coinsClaimed);
     const u = this.user;
     if (n <= 0 || !u || !this.backend || this.claiming) return 0;
     this.claiming = true;
@@ -212,7 +222,23 @@ export class OnlineHub implements OnlineServices {
     return buyPlan(this, plan);
   }
 
+  /** a receipt from the server for something bought without an account */
+  addReceipt(o: unknown): boolean {
+    const ok = this.guest.add(o);
+    if (ok) this.emit();
+    return ok;
+  }
+  async restorePass(paymentId: string): Promise<string> {
+    const m = await this.guest.restore(paymentId);
+    this.emit();
+    return m;
+  }
+
   // ------------------------------------------------------------ UI (lazy)
+  /** plans, prices, restore */
+  openPass(): void {
+    void import('./PassPanel').then((m) => m.openPassPanel(this)).catch(() => {});
+  }
   openPanel(): void {
     if (!this.configured) return;
     void import('./AccountPanel').then((m) => m.openAccountPanel(this));

@@ -59,7 +59,7 @@ Where ads appear (see `src/ads/slots.ts`): an interstitial on respawn, after a j
 
 ## 4. Payments: Razorpay ("Sasta Pass" + coin packs)
 
-Payments need accounts (section 1) to know who paid.
+Accounts (section 1) are optional. Without them a purchase stays on the player's device as a signed receipt, and a pass can be moved to another device with its Razorpay payment id ("Already paid?" in the Sasta Pass window). Signed-in players get it on their account.
 
 1. Sign up at <https://dashboard.razorpay.com>. You start in **Test mode** (no KYC needed for test).
 2. **Account & Settings → API Keys → Generate Test Key**. You get:
@@ -86,6 +86,8 @@ Hide plans with `DISABLED_PLANS=pass-year,coins-1500`. The server sets the price
 
 Flow: the client calls `/api/razorpay/order` (with the player's Firebase ID token), opens Razorpay Checkout, then calls `/api/razorpay/verify`. The server checks the HMAC-SHA256 signature, re-fetches the order and writes `premium` / `premiumUntil` / `coinsPurchased` to `users/{uid}` with Firebase Admin. The webhook does the same thing as a backup, and a payment is never counted twice (`payments/{paymentId}`). The client can't write those fields: `firestore.rules` blocks it.
 
+Without an account: `/verify` answers with a receipt signed by the server (`shared/receipt.ts`), kept in `localStorage`. `/api/razorpay/restore` looks a payment id up at Razorpay and signs a new one (passes only, never refunded ones). The game asks again about once a week, so a refunded pass stops. The webhook has nothing to do for these and answers `200 ignored`. Changing `RAZORPAY_KEY_SECRET` is safe: devices keep their receipts.
+
 Sasta Pass perks: no ads (free rewards), AI conversations, the **Sasta Pass Gold** paint in the Shop, and a ★ badge on the profile.
 
 ## 5. AI conversations: Google Gemini API (free tier)
@@ -110,7 +112,9 @@ Note: on the Gemini free tier, Google may use prompts to improve its products. D
 | `VITE_FIREBASE_APP_ID` | same | public | accounts |
 | `VITE_FIREBASE_STORAGE_BUCKET` | same (optional) | public | — |
 | `VITE_FIREBASE_MESSAGING_SENDER_ID` | same (optional) | public | — |
-| `FIREBASE_SERVICE_ACCOUNT` | Firebase → Service accounts → private key JSON, **base64** | **secret** | payments, AI chat |
+| `FIREBASE_SERVICE_ACCOUNT` | Firebase → Service accounts → private key JSON, **base64** | **secret** | purchases on accounts, AI chat |
+| `VITE_SUPPORT_EMAIL` | an address you're happy to show in public | public | /contact and /advertise pages, house ads |
+| `VITE_GA_ID` | Google Analytics → Admin → Data streams → `G-…` | public | Google Analytics |
 | `VITE_ADSENSE_CLIENT` | AdSense → Account → publisher id `ca-pub-…` | public | ads, ads.txt |
 | `VITE_ADSENSE_TEST` | `1` while testing | public | ads |
 | `VITE_ADSENSE_FREQUENCY` | optional, e.g. `120s` | public | ads |
@@ -158,6 +162,7 @@ Copy `.env.example` to `.env.local` and fill in what you need (it's git-ignored)
 
 ## 7. Checklist after the first deploy
 
+- `/guide`, `/about`, `/privacy`, `/terms`, `/refunds` (and `/contact`, `/advertise` once `VITE_SUPPORT_EMAIL` is set) open. AdSense and Razorpay reviewers look for them. They are written in `site/pages.ts`: read the refund rules and change them if you'd rather promise something else.
 - Title screen shows **Account**. Sign in with Google and with email works. If you see "unauthorized domain", repeat step 1.3.
 - Save in game, wait about 20 s, and check that Firestore → `saves/{uid}` exists.
 - Debug panel (`?debug=1` or F3): **test ad break** / **test rewarded ad** shows Google test ads when `VITE_ADSENSE_TEST=1`. **Fake premium** (dev server only) previews premium UI without paying (the server still refuses AI chat).

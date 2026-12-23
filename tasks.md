@@ -455,6 +455,6 @@ Still open from the wishlist:
 - [x] System guards: a failing system is benched, critical ones and a dead renderer end with a message and the save kept; fall-out-of-map recovery; WebGL context loss; stale-build reload
 - [x] Ads: 10 slots (6 the player's choice), double-pay offer (Y), free-stuff menu, sponsor card fallback, 18-26 billboards sold through `ads/sponsors.ts`, `ad_result` analytics event
 - [x] Browser checks (silent): US events, alms, brawl, ad flow, crash paths. No console errors
-- [ ] Info pages (about, privacy, terms, refunds, contact, advertise), sitemap, share tags
-- [ ] Razorpay without accounts
+- [x] Info pages (`site/pages.ts`: guide, about, privacy, terms, refunds; contact + advertise once `VITE_SUPPORT_EMAIL` is set), sitemap, robots, share picture + tags; title screen on a Mumbai street
+- [x] Razorpay without accounts: signed receipts, restore by payment id, Sasta Pass window (`PassPanel.ts`). Server functions tested against a fake Razorpay (`guestCheckout.test.ts`). Not yet tried with real test keys
 - [ ] AdSense / Analytics / Razorpay dashboards; reels

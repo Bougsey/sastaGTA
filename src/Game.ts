@@ -389,6 +389,7 @@ export class Game {
         this.opts.onQuit();
       },
       claimFree: (slot) => ctx.offers.claim(slot),
+      openPass: ctx.online?.paymentsEnabled ? () => ctx.online!.openPass() : undefined,
       renderProfile: (panel) =>
         renderDashboard(panel, {
           storage: safeStorage(),

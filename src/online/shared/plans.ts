@@ -27,7 +27,7 @@ export interface Plan {
 export const PLANS: Record<PlanId, Plan> = {
   'pass-month': { id: 'pass-month', kind: 'pass', name: 'Sasta Pass · 30 days', amount: 9900, days: 30, envKey: 'PRICE_PASS_MONTH_PAISE' },
   'pass-year': { id: 'pass-year', kind: 'pass', name: 'Sasta Pass · 1 year', amount: 79900, days: 365, envKey: 'PRICE_PASS_YEAR_PAISE' },
-  'pass-life': { id: 'pass-life', kind: 'pass', name: 'Sasta Pass · lifetime', amount: 199900, days: 0, envKey: 'PRICE_PASS_LIFE_PAISE' },
+  'pass-life': { id: 'pass-life', kind: 'pass', name: 'Sasta Pass · Lifetime', amount: 199900, days: 0, envKey: 'PRICE_PASS_LIFE_PAISE' },
   'coins-500': { id: 'coins-500', kind: 'coins', name: '500 coins', amount: 4900, coins: 500, envKey: 'PRICE_COINS_500_PAISE' },
   'coins-1500': { id: 'coins-1500', kind: 'coins', name: '1500 coins', amount: 9900, coins: 1500, envKey: 'PRICE_COINS_1500_PAISE' },
 };

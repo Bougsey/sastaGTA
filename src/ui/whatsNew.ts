@@ -2,10 +2,11 @@
  * "What's new" (lazy chunk): shown once on the title screen after an update with new things to
  * try, and any time from the ✨ button. `NEWS_ID` goes up with each batch of notes.
  */
-export const NEWS_ID = 45;
+export const NEWS_ID = 46;
 const SEEN_KEY = 'sasta.news.seen';
 
 const NOTES: [string, string][] = [
+  ['📖 A proper guide', 'How to play, on the title screen: how the cops think, how to make steady money, how to get to the US, and every control.'],
   ['🇮🇳 You start in India now', 'New games begin in Mumbai or Bengaluru: pick on the title screen. The US is a trip: get a visa at the consulate, buy a ticket, then fly or sail. Old saves stay where they were.'],
   ['🛺 Streets that look the part', 'Black-and-yellow kerbs, zig-zag pavers, potholes with water in them, speed breakers, dust, patched roads, shaded avenues and shops stacked to the ceiling. A metro runs over the main avenue. Mumbai has its arch and sea link, Bengaluru its grand assembly house and rows of trees.'],
   ['🎵 A soundtrack', 'The music follows what you are doing: easy when you wander, tense when shots go off, all drums when the cops are on you. Two new radio stations too. Settings has a music slider.'],

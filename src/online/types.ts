@@ -64,6 +64,8 @@ export interface OnlineServices {
   readonly unclaimedCoins: number;
   claimCoins(): Promise<number>;
   openPanel(): void;
+  /** Sasta Pass and coin packs */
+  openPass(): void;
   renderProfile(panel: HTMLElement): void;
   buy(plan: PlanId): Promise<string>;
 }

@@ -18,16 +18,19 @@ button { font-family: var(--font); }
 #title {
   position: fixed; inset: 0; z-index: 30; display: grid; place-items: center;
   background:
-    radial-gradient(ellipse at 70% 20%, rgba(255, 61, 139, 0.35), transparent 55%),
-    radial-gradient(ellipse at 20% 80%, rgba(62, 240, 200, 0.25), transparent 55%),
-    linear-gradient(180deg, #0b0f1a, #05060a);
+    linear-gradient(180deg, rgba(14, 10, 8, 0.45), rgba(14, 10, 8, 0.84) 62%),
+    url('/title.webp') center / cover, #0e0a08;
   transition: opacity 0.4s;
 }
 #title.hidden { opacity: 0; pointer-events: none; }
+/* the painted kerb from the streets of the game */
+#title::after { content: ''; position: absolute; inset: auto 0 0 0; height: 10px; background: repeating-linear-gradient(90deg, #17130f 0 48px, #e8b90f 48px 96px); }
 .title-inner { text-align: center; padding: 16px; }
 #title h1 { font-size: clamp(56px, 12vw, 132px); margin: 0; letter-spacing: 0.06em; line-height: 0.9; font-weight: 700; }
-#title h1 span { color: var(--accent-2); text-shadow: 0 0 30px rgba(255, 61, 139, 0.6); }
-#title .tag { color: var(--muted); letter-spacing: 0.3em; text-transform: uppercase; font-size: 15px; margin: 14px 0 32px; }
+#title h1 span { color: #ffd23c; }
+#title button.primary { background: #ffd23c; border-color: #ffd23c; color: #1a1200; }
+#title button.primary:hover { background: #ffe07a; }
+#title .tag { color: #e6dfd3; letter-spacing: 0.3em; text-transform: uppercase; font-size: 15px; margin: 14px 0 32px; }
 .title-buttons { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
 .title-buttons button, .menu button, .hud-death button {
   font-size: 19px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
@@ -47,6 +50,9 @@ button:disabled { opacity: 0.5; cursor: default; }
 .title-start i { display: block; font-style: normal; font-size: 13px; color: #ffb866; }
 .title-start small { display: block; font-size: 13px; color: var(--muted); }
 .title-start p { flex-basis: 100%; margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+.title-links { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 20px; margin-top: 26px; font-size: 15px; }
+.title-links a { color: var(--muted); }
+.title-links a:hover { color: var(--text); }
 #title .hint { color: var(--muted); font-size: 14px; margin-top: 36px; }
 
 #loader { position: fixed; inset: 0; z-index: 25; display: none; place-items: center; align-content: center; gap: 14px; background: #05060a; }
@@ -151,6 +157,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 .house-ad-card .close.ready { background: var(--ad); color: #101010; }
 .menu-sub { margin: 18px 0 8px; font-size: 17px; }
 .menu-sub small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+.menu .menu-pass { width: 100%; margin-bottom: 8px; background: #ffb020; border-color: #ffb020; color: #1a1200; }
+.menu .menu-pass:hover { background: #ffc552; }
 .menu-free { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
 /* ---------------- pause menu ---------------- */
@@ -369,12 +377,11 @@ body.photo-mode .hud-xp, body.photo-mode .hud-achievement, body.photo-mode .debu
 @media (max-width: 700px) { .hud-vehhelp { display: none !important; } }
 
 /* title music toggle */
-.title-music { position: absolute; right: 18px; bottom: 18px; padding: 6px 12px; font-size: 13px; opacity: 0.75; }
-.title-music:hover { opacity: 1; }
-.title-gfx { position: absolute; left: 18px; bottom: 18px; padding: 6px 12px; font-size: 13px; opacity: 0.75; }
-.title-gfx:hover { opacity: 1; }
-.title-news { position: absolute; left: 130px; bottom: 18px; padding: 6px 12px; font-size: 13px; opacity: 0.85; }
-.title-news:hover { opacity: 1; }
+.title-music, .title-gfx, .title-news { position: absolute; z-index: 1; bottom: 26px; padding: 8px 14px; font-size: 15px; font-weight: 600; color: var(--text); background: rgba(14, 10, 8, 0.7); border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 4px; cursor: pointer; }
+.title-music:hover, .title-gfx:hover, .title-news:hover { background: rgba(60, 48, 36, 0.85); }
+.title-music { right: 18px; }
+.title-gfx { left: 18px; }
+.title-news { left: 138px; }
 .title-install { position: absolute; right: 18px; top: 16px; padding: 8px 14px; font-size: 15px; }
 .menu-adv { margin: 6px 0; padding: 6px 10px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 6px; }
 .menu-adv summary { cursor: pointer; font-weight: 600; }

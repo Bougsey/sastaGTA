@@ -65,7 +65,7 @@ export class Billboards {
       ...(rail?.piers ?? []).map((p) => ({ x: p.x, z: p.z, r: 1.4 })),
     ];
     this.spots = boardSpots(L, theme.seed, clear, rail ? rail.z : null, ctx.settings.quality === 'low' ? 18 : 26);
-    const designs = boardDesigns(theme.country, today(), theme.id);
+    const designs = boardDesigns(theme.country, today(), theme.id, undefined, !!import.meta.env.VITE_SUPPORT_EMAIL);
     const which = assignBoards(this.spots.length, designs);
 
     const canvas = document.createElement('canvas');

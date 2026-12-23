@@ -38,6 +38,9 @@ export type BoardDesign = Pick<Sponsor, 'name' | 'line' | 'bg' | 'fg' | 'accent'
 
 const HOUSE: BoardDesign = { name: 'YOUR AD HERE', line: 'sasta-city.vercel.app/advertise', bg: '#101820', fg: '#ffffff', accent: '#3ef0c8' };
 
+/** while there's no address to sell from */
+const PLUG: BoardDesign = { name: 'SASTA CITY', line: 'You are here. Sorry', bg: '#101820', fg: '#ffffff', accent: '#3ef0c8' };
+
 /** made-up brands and films */
 const FILLER: Record<CountryId, BoardDesign[]> = {
   india: [
@@ -61,10 +64,10 @@ const FILLER: Record<CountryId, BoardDesign[]> = {
 };
 
 export const BOARD_DESIGNS = 8;
-/** The eight pictures up in a city: paying brands first, one house ad, made-up ones for the rest. */
-export function boardDesigns(country: CountryId, day: string, city?: CityId, list: readonly Sponsor[] = SPONSORS): BoardDesign[] {
+/** The eight pictures up in a city: paying brands first, one house ad, made-up ones for the rest. `selling`: /advertise exists. */
+export function boardDesigns(country: CountryId, day: string, city?: CityId, list: readonly Sponsor[] = SPONSORS, selling = true): BoardDesign[] {
   const paid = activeSponsors(day, 'boards', city, list).slice(0, BOARD_DESIGNS - 1).map((s) => ({ ...s, sold: true }));
-  return [...paid, HOUSE, ...FILLER[country]].slice(0, BOARD_DESIGNS);
+  return [...paid, selling ? HOUSE : PLUG, ...FILLER[country]].slice(0, BOARD_DESIGNS);
 }
 
 /** Which design each board shows: every sold one gets twice the boards a made-up one does. */
@@ -84,10 +87,10 @@ export function today(d = new Date()): string {
 export interface SponsorCard { name: string; line: string; url: string; cta: string; bg: string; fg: string; accent: string; sold: boolean }
 
 /** What the full-screen card shows: a paying sponsor if there is one (they take turns), else ours. */
-export function pickCard(day: string, turn: number, city?: CityId, list: readonly Sponsor[] = SPONSORS): SponsorCard {
+export function pickCard(day: string, turn: number, city?: CityId, list: readonly Sponsor[] = SPONSORS, selling = true): SponsorCard {
   const s = activeSponsors(day, 'card', city, list);
   if (s.length) return { ...s[turn % s.length], cta: 'Visit sponsor', sold: true };
-  return turn % 2
+  return selling && turn % 2
     ? { name: 'Your brand, in the middle of the traffic', line: 'Billboards and this screen are for sale.', url: 'https://sasta-city.vercel.app/advertise', cta: 'Advertise here', bg: '#101820', fg: '#ffffff', accent: '#3ef0c8', sold: false }
     : { name: 'Know someone who drives like this?', line: 'Send them Sasta City. Free, in the browser, no download.', url: 'https://sasta-city.vercel.app/', cta: 'Open in a new tab', bg: '#3b0d3f', fg: '#ffd76a', accent: '#ff4d6d', sold: false };
 }
