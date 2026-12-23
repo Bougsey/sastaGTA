@@ -4,7 +4,7 @@ import type { GameContext } from '../../core/GameContext';
 import { G, groups } from '../../core/Physics';
 import type { DistrictId, Lot } from '../CityGen';
 import type { DistrictStyle } from '../theme';
-import { ChunkedInstances } from '../chunks';
+import { ChunkedInstances, MergedChunks, type Culled } from '../chunks';
 import { makeBuildingMaterial } from '../materials';
 import { CITY_MARGIN } from '../harborLogic';
 import { inRampCorridor, rampLayout } from '../Ramps';
@@ -32,7 +32,8 @@ import { assignWorship, hillLayout, isIndianStyle, potholeLayout, seafrontLayout
  * into chunked InstancedMeshes; solid pieces get cuboid colliders.
  */
 
-const CHUNK_CELL = 250;
+/** Small enough that what is behind the camera is skipped (250 m cells drew most of the city). */
+const CHUNK_CELL = 120;
 const FAR = 600;
 const _q = new THREE.Quaternion();
 const _p = new THREE.Vector3();
@@ -40,12 +41,19 @@ const _s = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 const _e = new THREE.Euler();
 /** chunk cell size / draw distance per piece LOD class (small clutter is culled early) */
-const LOD = { near: { cell: 150, far: 170, shadow: false }, mid: { cell: 200, far: 320, shadow: true } } as const;
+/** shadow batches: small cells, since the shadow area is only 140 m wide (far = 150 m towards a low sun + that) */
+const SHADOW = { cell: 60, far: 240 };
+const LOD = { near: { cell: 80, far: 170, shadow: false }, mid: { cell: 110, far: 320, shadow: true } } as const;
 
-function unitGeometry(shape: Exclude<Shape, 'sign'>): THREE.BufferGeometry {
+/** materials that look the same share one, so their pieces share draw calls */
+const SAME: Partial<Record<Mat, Mat>> = { stone: 'concrete', trunk: 'concrete', lawn: 'concrete', tarp: 'trim' };
+/** sides of a cylinder: cables are centimetres thick, small clutter is a few pixels wide */
+const sidesFor = (p: Piece): number => (p.mat === 'wire' ? 5 : p.lod === 'near' ? 9 : 14);
+
+function unitGeometry(shape: Exclude<Shape, 'sign'>, sides = 14): THREE.BufferGeometry {
   switch (shape) {
     case 'box': return new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-    case 'cyl': return new THREE.CylinderGeometry(0.5, 0.5, 1, 14).translate(0, 0.5, 0);
+    case 'cyl': return new THREE.CylinderGeometry(0.5, 0.5, 1, sides).translate(0, 0.5, 0);
     case 'cone4': return new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 3).translate(0, 0.5, 0);
     case 'dome': return new THREE.SphereGeometry(0.5, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 2, 1);
     case 'prism': {
@@ -86,8 +94,9 @@ function unitGeometry(shape: Exclude<Shape, 'sign'>): THREE.BufferGeometry {
 export class IndiaCity {
   private geos = new Map<string, THREE.BufferGeometry>();
   private mats = new Map<Mat, THREE.Material>();
-  private chunkSets: ChunkedInstances[] = [];
-  private disposables: { dispose(): void }[] = [];
+  private chunkSets: Culled[] = [];
+  private readonly shadowMats = [new THREE.MeshBasicMaterial(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })];
+  private disposables: { dispose(): void }[] = [...this.shadowMats];
   readonly group = new THREE.Group();
   readonly signs: SignAtlas;
   /** lot id → place of worship (theme.landmarks counts) */
@@ -171,12 +180,12 @@ export class IndiaCity {
     return mat!;
   }
 
-  private geometry(shape: Shape, sign = 0): THREE.BufferGeometry {
-    if (shape === 'sign') return this.signs.geometries[sign % this.signs.geometries.length];
-    let g = this.geos.get(shape);
+  private geometry(shape: Exclude<Shape, 'sign'>, sides = 14): THREE.BufferGeometry {
+    const key = shape === 'cyl' ? `cyl${sides}` : shape;
+    let g = this.geos.get(key);
     if (!g) {
-      g = unitGeometry(shape);
-      this.geos.set(shape, g);
+      g = unitGeometry(shape, sides);
+      this.geos.set(key, g);
       this.disposables.push(g);
     }
     return g;
@@ -186,16 +195,30 @@ export class IndiaCity {
   addPieces(pieces: Piece[], far = FAR): void {
     const { R, world } = this.ctx.physics;
     const staticGroups = groups(G.STATIC, G.ALL);
-    type Bucket = { shape: Shape; mat: Mat; sign: number; layer: PieceLayer | ''; lod: 'near' | 'mid' | ''; m: THREE.Matrix4[]; c: number[] };
+    type Bucket = { p: Piece; mat: Mat; sides: number; m: THREE.Matrix4[]; c: number[] };
     const buckets = new Map<string, Bucket>();
+    const casters = new Map<string, { p: Piece; m: THREE.Matrix4[] }>();
+    const signs: { geo: THREE.BufferGeometry; m: THREE.Matrix4 }[] = [];
     for (const p of pieces) {
-      const key = `${p.shape}|${p.mat}|${p.sign ?? 0}|${p.layer ?? ''}|${p.lod ?? ''}`;
-      let b = buckets.get(key);
-      if (!b) buckets.set(key, (b = { shape: p.shape, mat: p.mat, sign: p.sign ?? 0, layer: p.layer ?? '', lod: p.lod ?? '', m: [], c: [] }));
       if (p.pitch) _q.setFromEuler(_e.set(p.pitch, p.yaw, 0, 'YXZ'));
       else _q.setFromAxisAngle(UP, p.yaw);
-      b.m.push(new THREE.Matrix4().compose(_p.set(p.x, p.y, p.z), _q, _s.set(p.sx, p.sy, p.sz)));
-      b.c.push(p.color);
+      const m = new THREE.Matrix4().compose(_p.set(p.x, p.y, p.z), _q, _s.set(p.sx, p.sy, p.sz));
+      if (p.shape === 'sign') signs.push({ geo: this.signs.geometries[(p.sign ?? 0) % this.signs.geometries.length], m });
+      else {
+        const mat = SAME[p.mat] ?? p.mat, sides = p.shape === 'cyl' ? sidesFor(p) : 0;
+        const key = `${p.shape}${sides}|${mat}|${p.layer ?? ''}|${p.lod ?? ''}`;
+        let b = buckets.get(key);
+        if (!b) buckets.set(key, (b = { p, mat, sides, m: [], c: [] }));
+        b.m.push(m);
+        b.c.push(p.color);
+        if (p.mat !== 'lawn' && p.mat !== 'cloth' && p.mat !== 'wire' && (p.lod ? LOD[p.lod].shadow : true)) {
+          // shadows: every material together, one batch per shape
+          const ck = `${p.shape}|${p.mat === 'leaf'}|${p.layer ?? ''}`;
+          let c = casters.get(ck);
+          if (!c) casters.set(ck, (c = { p, m: [] }));
+          c.m.push(m);
+        }
+      }
       if (p.perch && this.perches.length < 6000) this.perches.push({ x: p.x, y: p.y + p.sy, z: p.z });
       if (p.solid) {
         const desc = R.ColliderDesc.cuboid(p.sx / 2, p.sy / 2, p.sz / 2).setTranslation(p.x, p.y + p.sy / 2, p.z).setCollisionGroups(staticGroups);
@@ -203,15 +226,22 @@ export class IndiaCity {
         world.createCollider(desc);
       }
     }
-    for (const b of buckets.values()) {
-      const lod = b.lod ? LOD[b.lod] : null;
-      const cast = b.shape !== 'sign' && b.mat !== 'lawn' && b.mat !== 'cloth' && b.mat !== 'wire' && (lod ? lod.shadow : true);
-      // view distances follow the graphics preset (medium = as designed; low draws less, high more)
-      const vd = Math.min(1.4, Math.max(0.6, (this.ctx.quality?.drawDistance ?? 380) / 380));
-      const ch = new ChunkedInstances(this.geometry(b.shape, b.sign), this.material(b.mat), b.m, { cell: lod ? lod.cell : CHUNK_CELL, maxDist: (lod ? lod.far : far) * vd, castShadow: cast, receiveShadow: b.mat !== 'wire', colors: b.c });
+    // view distances follow the graphics preset (medium = as designed; low draws less, high more)
+    const dd = this.ctx.quality?.drawDistance ?? 380, vd = Math.min(1.4, Math.max(0.6, dd / 380));
+    // ordinary streets stop where the fog is solid; landmarks (a larger `far`) stay on the skyline
+    const reach = far > FAR ? far * vd : Math.min(far * vd, dd * 1.05);
+    const add = (ch: Culled, layer?: PieceLayer) => {
       this.chunkSets.push(ch);
-      (b.layer ? this.layers[b.layer] : this.group).add(ch.group);
+      (layer ? this.layers[layer] : this.group).add(ch.group);
+    };
+    for (const { p, mat, sides, m, c } of buckets.values()) {
+      const lod = p.lod ? LOD[p.lod] : null;
+      add(new ChunkedInstances(this.geometry(p.shape as Exclude<Shape, 'sign'>, sides || undefined), this.material(mat), m, { cell: lod ? lod.cell : CHUNK_CELL, maxDist: lod ? Math.min(lod.far * vd, reach) : reach, receiveShadow: mat !== 'wire', colors: c }), p.layer);
     }
+    for (const { p, m } of casters.values()) {
+      add(new ChunkedInstances(this.geometry(p.shape as Exclude<Shape, 'sign'>, 9), this.shadowMats[p.mat === 'leaf' ? 1 : 0], m, { cell: SHADOW.cell, maxDist: SHADOW.far, shadowOnly: true }), p.layer);
+    }
+    if (signs.length) add(new MergedChunks(signs, this.material('sign'), { cell: CHUNK_CELL, maxDist: reach }));
   }
 
   /** Debug: show / hide a layer (street clutter, overhead wires). */

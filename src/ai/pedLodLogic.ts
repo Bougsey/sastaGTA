@@ -38,3 +38,14 @@ export function pickNear(dist: ArrayLike<number>, holding: ArrayLike<boolean>, n
   }
   return m;
 }
+
+/**
+ * High: every person has their own 3D body, kept from whoever had slot `i` before. Which slot's body
+ * should the new person wear? Their own if it fits, else a fitting one from a slot nobody is
+ * using, else -1 (make a new one).
+ */
+export function pickBody(i: number, slots: readonly { active: boolean; visual: { female: boolean } | null }[], female: boolean): number {
+  if (slots[i]?.visual?.female === female) return i;
+  for (let k = 0; k < slots.length; k++) if (k !== i && !slots[k].active && slots[k].visual?.female === female) return k;
+  return -1;
+}

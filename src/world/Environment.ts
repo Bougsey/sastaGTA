@@ -1,3 +1,4 @@
+import { photoSky } from './skyLogic';
 import * as THREE from 'three';
 import { lookOf, type StreetLook } from './india/streetLook';
 import { FLASH_TIME, flashAt, strikeChance, thunderFor } from './stormLogic';
@@ -309,8 +310,9 @@ export class Environment {
     ctx.renderer.toneMappingExposure = 0.88 + n * 0.37; // a touch darker by day: richer colours, no chalky roads
     if (this.hdrMat) {
       // the photo sky shows by day and fades out at dusk; overcast weather hides it
-      const day = Math.max(0, 1 - n * 1.8);
-      this.hdrMat.opacity = day * (1 - Math.max(this.rain, this.fogAmount) * 0.85) * (1 - hz * 0.95);
+      const { opacity, warm } = photoSky(this.sunDir.y, n);
+      this.hdrMat.color.setRGB(0.62 * (1 + warm * 0.3), 0.62 * (1 - warm * 0.3), 0.62 * (1 - warm * 0.48));
+      this.hdrMat.opacity = opacity * (1 - Math.max(this.rain, this.fogAmount) * 0.85) * (1 - hz * 0.95);
       this.hdrMeshes[0].visible = this.hdrMat.opacity > 0.01;
       this.hdrMeshes[0].position.copy(ctx.camera.position);
     }

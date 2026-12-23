@@ -98,7 +98,7 @@ export function createPlayerVisual(look?: Look): CharacterVisual | null {
   return templates.length ? new SkinnedCharacter(null, look) : null;
 }
 
-export function createNpcVisual(app: Appearance): CharacterVisual | null {
+export function createNpcVisual(app: Appearance): SkinnedCharacter | null {
   return templates.length ? new SkinnedCharacter(app) : null;
 }
 
@@ -106,6 +106,9 @@ export function createNpcVisual(app: Appearance): CharacterVisual | null {
 export function createPooledNpcVisual(app: Appearance): SkinnedCharacter | null {
   return templates.length ? new SkinnedCharacter(app) : null;
 }
+
+/** is there a model with this body? */
+export const hasBody = (female: boolean): boolean => templates.some((t) => t.female === female);
 
 /** are the skinned character models loaded at all (any quality)? */
 export function characterModelsLoaded(): boolean {

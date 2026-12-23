@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /**
  * Spatial chunking for instanced content. One huge InstancedMesh spanning the whole city
@@ -52,10 +53,16 @@ export interface ChunkedOptions {
   castShadow?: boolean;
   receiveShadow?: boolean;
   colors?: readonly number[];
+  /**
+   * Draw only into the sun's shadow map, never on screen. A shadow has no material or colour, so
+   * many visible sets can share one batch per shape here (with small cells, as the shadow area is
+   * small) and leave `castShadow` off themselves.
+   */
+  shadowOnly?: boolean;
 }
 
 /** Instances of one geometry + material split into grid cells (see top of file). */
-export class ChunkedInstances {
+export class ChunkedInstances implements Culled {
   readonly meshes: THREE.InstancedMesh[] = [];
   readonly group = new THREE.Group();
   private cellOf: Int32Array;
@@ -84,6 +91,15 @@ export class ChunkedInstances {
       mesh.computeBoundingSphere();
       const bs = mesh.boundingSphere!;
       this.centers.push({ x: bs.center.x, z: bs.center.z, r: bs.radius });
+      if (o.shadowOnly) {
+        // no instances in the main pass; the shadow pass puts them back for its own draw
+        const n = mesh.count;
+        mesh.castShadow = true;
+        mesh.receiveShadow = false;
+        mesh.count = 0;
+        mesh.onBeforeShadow = () => { mesh.count = n; };
+        mesh.onAfterShadow = () => { mesh.count = 0; };
+      }
       this.meshes.push(mesh);
       this.group.add(mesh);
     }
@@ -111,6 +127,53 @@ export class ChunkedInstances {
   /** Disposes the instance buffers (not the shared geometry/material). */
   dispose(): void {
     for (const m of this.meshes) m.dispose();
+    this.group.removeFromParent();
+  }
+}
+
+/** Something split into cells that can be hidden by distance. */
+export interface Culled {
+  readonly meshes: THREE.Mesh[];
+  readonly group: THREE.Group;
+  cull(camX: number, camZ: number, maxDist?: number): void;
+  dispose(): void;
+}
+
+/**
+ * Small one-off shapes that share a material but not a geometry (shop signs: one quad each, its
+ * own part of the atlas), baked into one mesh per cell. Instancing them needs a draw call per
+ * design; this needs one per cell.
+ */
+export class MergedChunks implements Culled {
+  readonly meshes: THREE.Mesh[] = [];
+  readonly group = new THREE.Group();
+  private r: { x: number; z: number; r: number }[] = [];
+
+  constructor(items: readonly { geo: THREE.BufferGeometry; m: THREE.Matrix4 }[], mat: THREE.Material, private o: { cell: number; maxDist: number; receiveShadow?: boolean }) {
+    const pts = items.map((it) => { _p.setFromMatrixPosition(it.m); return { x: _p.x, z: _p.z }; });
+    for (const c of partitionByCell(pts, o.cell).cells) {
+      const parts = c.items.map((i) => items[i].geo.clone().applyMatrix4(items[i].m));
+      const geo = mergeGeometries(parts);
+      for (const p of parts) p.dispose();
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.receiveShadow = o.receiveShadow ?? true;
+      geo.computeBoundingSphere();
+      const bs = geo.boundingSphere!;
+      this.r.push({ x: bs.center.x, z: bs.center.z, r: bs.radius });
+      this.meshes.push(mesh);
+      this.group.add(mesh);
+    }
+  }
+
+  cull(camX: number, camZ: number, maxDist = this.o.maxDist): void {
+    for (let i = 0; i < this.meshes.length; i++) {
+      const c = this.r[i];
+      this.meshes[i].visible = cellVisible(c.x, c.z, c.r, camX, camZ, maxDist);
+    }
+  }
+
+  dispose(): void {
+    for (const m of this.meshes) m.geometry.dispose();
     this.group.removeFromParent();
   }
 }

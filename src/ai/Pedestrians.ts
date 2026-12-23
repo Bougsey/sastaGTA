@@ -6,8 +6,8 @@ import type { GameContext } from '../core/GameContext';
 import { G, groups } from '../core/Physics';
 import { insideBuilding, type Block } from '../world/CityGen';
 import { applyFlinch, applyMeleePose, baseMatrix, computePose, copAppearance, newPartMatrices, newPose, PART_COLOR, PARTS, partGeometry, PLAYER_APPEARANCE, RigEvaluator, type Appearance, type CharacterVisual, type PartName } from '../character/CharacterRig';
-import { characterModelsLoaded, createNpcVisual, createPooledNpcVisual, hasCharacterModel, type SkinnedCharacter } from '../character/CharacterAssets';
-import { NEAR_HOLD, NEAR_RANGE, NEAR_SKINNED, pickNear } from './pedLodLogic';
+import { characterModelsLoaded, createNpcVisual, createPooledNpcVisual, hasBody, hasCharacterModel, type SkinnedCharacter } from '../character/CharacterAssets';
+import { NEAR_HOLD, NEAR_RANGE, NEAR_SKINNED, pickNear, pickBody } from './pedLodLogic';
 import { applyActPose, applyDancePose } from '../character/CharacterRig';
 import { explosionDamage } from '../vehicles/damage';
 import { pushOutOfBox } from '../world/breakLogic';
@@ -75,7 +75,7 @@ export interface Ped {
   punchHit: boolean;
   punchMove: number;
   app: Appearance;
-  visual: CharacterVisual | null;
+  visual: SkinnedCharacter | null;
   /** random per spawn: picks this ped's voice and lines (ai/dialogue) */
   seed: number;
   /** soldiers: guard post */
@@ -368,9 +368,25 @@ export class Pedestrians {
   /** Applies a ped's appearance (instanced colors, or a skinned visual in .glb mode). */
   private setAppearance(i: number, p: Ped, prev: Ped): void {
     if (this.skinned) {
-      // one skinned visual per slot, reused across spawns
-      p.visual = prev.visual ?? createNpcVisual(p.app);
-      if (p.visual && !prev.visual) this.ctx.scene.add(p.visual.root);
+      // one skinned body per slot, reused across spawns: always re-dressed for whoever it is now
+      const woman = p.app.hairStyle === 1;
+      const src = pickBody(i, this.peds, hasBody(woman) ? woman : !woman);
+      p.visual = prev.visual;
+      if (src >= 0 && src !== i) {
+        // an unused slot has the right body: swap
+        const q = this.peds[src];
+        p.visual = q.visual;
+        q.visual = prev.visual;
+        if (q.visual) q.visual.root.visible = false;
+      } else if (src < 0) {
+        if (prev.visual) {
+          this.ctx.scene.remove(prev.visual.root);
+          prev.visual.dispose();
+        }
+        p.visual = createNpcVisual(p.app);
+        if (p.visual) this.ctx.scene.add(p.visual.root);
+      }
+      p.visual?.retint(p.app);
       return;
     }
     for (const part of PARTS) {

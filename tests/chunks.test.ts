@@ -39,4 +39,20 @@ describe('chunked instances', () => {
     expect(ch.meshes.find((x) => x !== far)!.visible).toBe(true);
     ch.dispose();
   });
+  it('shadow-only batches draw nothing on screen and every instance in the shadow pass', () => {
+    const geo = new THREE.BoxGeometry(), mat = new THREE.MeshBasicMaterial();
+    const ch = new ChunkedInstances(geo, mat, [at(0, 0, 0), at(5, 0, 5), at(300, 0, 0)], { cell: 60, maxDist: 240, shadowOnly: true });
+    expect(ch.meshes.length).toBe(2);
+    let drawn = 0;
+    for (const m of ch.meshes) {
+      expect([m.count, m.castShadow, m.receiveShadow]).toEqual([0, true, false]);
+      expect(m.boundingSphere!.radius).toBeGreaterThan(0.5); // still culled by where the instances are
+      (m.onBeforeShadow as () => void)();
+      drawn += m.count;
+      (m.onAfterShadow as () => void)();
+      expect(m.count).toBe(0);
+    }
+    expect(drawn).toBe(3);
+    ch.dispose();
+  });
 });

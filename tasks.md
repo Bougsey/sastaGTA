@@ -460,4 +460,8 @@ Still open from the wishlist:
 - [x] Dashboards: AdSense site added and sent for review; Google Analytics property live; Razorpay public key in place
 - [x] Three vertical ad reels cut from real gameplay with the game's own music (kept outside the repo)
 - [x] Found while filming: the boat driver's head floated above the body (fixed); crews no longer include grey-haired people (test: this doesn't change the mix of people cast)
+- [x] High graphics: reused 3D people were never re-dressed (no masks, crew colours or police uniforms); now `pickBody` + `retint` on every spawn
+- [x] Medium / High: the midday photo sky hid every sunset; it now warms and thins out as the sun sinks (`world/skyLogic.ts`)
+- [x] India geometry: smaller cells, shared materials, merged shop signs, shadow-only batches: about 30% fewer triangles, same picture. The FPS gain is not proven: timings on the test laptop swing too much between runs of the same build
+- [ ] Next for speed: fewer draw calls in Mumbai (about 750 on Low, the US has about 360)
 - [ ] Owner: Razorpay ReKYC + website approval, `RAZORPAY_KEY_SECRET` and `VITE_SUPPORT_EMAIL` in Vercel, approve refund wording; then a real test payment
